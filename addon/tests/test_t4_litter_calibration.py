@@ -85,6 +85,14 @@ def test_t4_completed_calibration_stays_idle_after_normal_telemetry():
     assert device.state["workingState"] == -1
 
 
+def test_empty_calibration_history_does_not_clear_active_mode():
+    device = Device(device_type="t4", petkit_id=1)
+    device.state = {"workingState": 6}
+    device.config["local"] = {"litter_calibration": {}}
+    clear_completed_t4_calibration(device)
+    assert device.state["workingState"] == 6
+
+
 def test_late_completion_does_not_finish_a_newer_t4_calibration():
     device = Device(device_type="t4", petkit_id=1)
     now = time.time()

@@ -455,7 +455,7 @@ def clear_completed_t4_calibration(device: Device) -> None:
     # A completion is authoritative even if the add-on began observing after
     # the start. When a newer start is known, it must still win over a delayed
     # completion from the previous run.
-    if started is None or completed >= started:
+    if completed > 0 and (started is None or completed >= started):
         device.state["workingState"] = -1
 
 
