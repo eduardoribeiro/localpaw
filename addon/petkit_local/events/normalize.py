@@ -472,8 +472,7 @@ def _apply_t4_calibration_event(device: Device, event_type: str, content: dict,
         return
     now = time.time()
     timestamp = now if event_time is None else to_float(event_time, None)
-    if (timestamp is None or not math.isfinite(timestamp) or timestamp > now + 300
-            or timestamp < device.last_state_report - 60):
+    if timestamp is None or not math.isfinite(timestamp) or timestamp > now + 300:
         return
     local = device.config.setdefault("local", {})
     if not isinstance(local, dict):

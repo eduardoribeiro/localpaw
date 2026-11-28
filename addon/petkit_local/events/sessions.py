@@ -167,14 +167,14 @@ def _episode_parents(events: list[dict]) -> dict:
     return parents
 
 
-def _is_primary_completion(event: dict) -> bool:
+def _is_primary_completion(event: dict, device_type: str | None = None) -> bool:
     """Whether this row is the model-specific, card-heading completion.
 
     Numeric HTTP event types are only meaningful alongside their device type.
     A T4's code 18 is a completion while the generic litter definition is a
     detail step, so the legacy global code set cannot select it correctly.
     """
-    code = codes.lookup(event.get("event_type"), event.get("device_type"))
+    code = codes.lookup(event.get("event_type"), event.get("device_type") or device_type)
     return bool(code and code.role == codes.ROLE_DONE and not code.detail)
 
 
@@ -214,7 +214,7 @@ def _assign_episode_media(session: dict, events: list[dict]) -> None:
         if not media:
             continue
         carrier = next(
-            (s for s in subs if _is_primary_completion(s)),
+            (s for s in subs if _is_primary_completion(s, session.get("device_type"))),
             subs[-1],
         )
         carrier["media"] = media

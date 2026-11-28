@@ -446,6 +446,19 @@ def test_episode_media_lands_on_one_line_only():
     assert carriers[0]["event_type"] == "5"
 
 
+def test_t4_calibration_completion_carries_episode_media():
+    waste = {"category": "wasteCheck", "file_id": "w1"}
+    events = [
+        _ev(1, 1, 100.0, "10", "toilet_visit", related_event="visit"),
+        _ev(2, 1, 110.0, "18", "cleaning", related_event="ep", parent_event="visit", media=[waste]),
+        _ev(3, 1, 120.0, "17", "cleaning", related_event="ep", parent_event="visit"),
+    ]
+    for event in events:
+        event["device_type"] = "t4"
+    subs = ingest.group_sessions(events)[0]["sub_events"]
+    assert next(s for s in subs if s["media"])["event_type"] == "18"
+
+
 def test_sub_events_are_flagged_primary_vs_detail():
     events = [
         _ev(1, 1, 100.0, "10", "toilet_visit", related_event="visit"),

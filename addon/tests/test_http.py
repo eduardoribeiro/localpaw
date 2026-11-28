@@ -91,6 +91,27 @@ async def test_full_boot_sequence():
         await client.close()
 
 
+async def test_delayed_t4_calibration_completion_with_snapshot(event_store):
+    reg = DeviceRegistry()
+    app = create_app(reg, CONFIG)
+    app["event_store"] = event_store
+    client = TestClient(TestServer(app))
+    await client.start_server()
+    try:
+        await client.post("/6/t4/dev_signup", headers=HDR)
+        device = reg.get(100)
+        completed = int(time.time()) - 120
+        response = await client.post("/6/t4/dev_event_report", headers=HDR, json={
+            "event_type": "18", "event_id": "calibration", "timestamp": completed,
+            "content": {"result": 1}, "state": {"workState": 6},
+        })
+        assert response.status == 200
+        assert device.config["local"]["litter_calibration"]["completed_at"] == completed
+        assert device.state["workingState"] == -1
+    finally:
+        await client.close()
+
+
 # --- a device that puts its identity in the body ----------------------------
 #
 # The Ingenic models send `X-Device: id=...&sn=...` on every request. An ESP32
