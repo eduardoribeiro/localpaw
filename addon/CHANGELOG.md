@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.0 — 2026-11-29
+
+- Retain the last reported device telemetry across add-on restarts and replay it
+  to Home Assistant after its MQTT connection returns, so previously reported
+  readings do not become unknown while a device is waiting for its next state
+  report.
+- Keep HA availability, MQTT transport sessions, command queues and contact
+  timestamps live-only; restored telemetry is marked as cached in the panel and
+  never makes a device appear online.
+- Preserve feeder daily totals and their feed-episode retry ledger across a
+  restart, preventing a repeated completion report from being counted twice.
+
 ## 2.2.6 — 2026-11-29
 
 - Decode quoted D4S event reports and their state snapshots, and avoid counting

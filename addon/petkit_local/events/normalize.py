@@ -449,6 +449,7 @@ def apply_state_snapshot(device: Device, state: Any) -> bool:
     clear_completed_t4_calibration(device)
     apply_consumable_state(device)
     device.last_state_report = time.time()
+    device.note_state_update(device.last_state_report)
     return True
 
 
@@ -520,6 +521,11 @@ def apply_derived_state(device: Device, event_type: str, content: dict, *,
     if code is None:
         return
 
+    # An event is fresh device traffic even when its only state contribution is
+    # a timestamp below.  Do not use `last_state_report`: these are partial
+    # event payloads, not state snapshots, and liveness is tracked elsewhere.
+    device.note_state_update()
+
     _apply_t4_calibration_event(device, event_type, content, event_time)
 
     if code.kind == codes.KIND_CLEANING and code.role == codes.ROLE_DONE:
@@ -557,9 +563,10 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
     feed that dispensed nothing — a jam, an outlet block — is not a dispense,
     so it neither counts nor adds.
 
-    NOT persisted: `Device.to_dict` deliberately excludes `state`, and this
-    stays inside it. The totals are lost on restart and rebuilt from the day's
-    remaining feeds, which is the same trade every other `state` key makes.
+    The current-day total and its per-episode retry ledger are checkpointed
+    with telemetry, so an add-on restart does not blank HA or double a retried
+    completion.  The device's next day still resets the accumulator using its
+    own `day` value.
     """
     grams = sum(
         to_float(content.get(key), 0) or 0

@@ -454,6 +454,7 @@ class MQTTBridge:
                 device.state.update(normalize_property_params(device.device_type, params))
                 clear_completed_t4_calibration(device)
                 apply_consumable_state(device)
+                device.note_state_update()
                 self._sync_settings_from_device(device, params)
                 self._registry.mark_dirty()
                 k3 = self._ble_relay._update_linked_k3(device, params)

@@ -136,6 +136,7 @@ async def handle_state_report(request: web.Request) -> web.Response:
             device.state["ip"] = request.remote
         apply_consumable_state(device)
         device.last_state_report = time.time()
+        device.note_state_update(device.last_state_report)
         device.online = True
         log.info("State report from %s (id=%d): %d state keys", device.device_type, device.petkit_id, len(device.state))
         registry.mark_dirty()
