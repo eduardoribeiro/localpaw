@@ -254,6 +254,11 @@ def test_d4s_two_portion_report_is_counted_as_two_portions():
     apply_derived_state(dev, "4", report, event_id="test-feed")
     assert dev.state["feedState"]["times"] == 1
     assert dev.state["feedState"]["realAmountTotal"] == 2
+    hopper2 = {"day": 20261130, "real_amount1": 0, "real_amount2": 1, "result": 0}
+    apply_derived_state(dev, "4", hopper2, event_id="test-feed-2")
+    apply_derived_state(dev, "4", hopper2, event_id="test-feed-2")
+    assert dev.state["feedState"]["times"] == 2
+    assert dev.state["feedState"]["realAmountTotal"] == 3
 
 
 def test_a_jammed_feed_dispensed_nothing_and_counts_as_nothing():
