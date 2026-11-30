@@ -15,8 +15,8 @@
   calibration after restoring cached telemetry.
 - Show D4S feeding/eating activity and separate hopper readings from device
   snapshots. Interpret a D4S result 4 as an inferred empty-hopper stop.
-- Remove the unverified gram unit from D4S dispensed totals; values remain in
-  the device's reported units until their scale is confirmed.
+- Show D4S dispensed totals in portions instead of grams, based on a confirmed
+  two-portion hopper-1 feed. Actual food weight varies with the kibble.
 
 ## 2.2.6 — 2026-11-29
 

@@ -570,7 +570,7 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
     completion.  The device's next day still resets the accumulator using its
     own `day` value.
     """
-    grams = sum(
+    amount = sum(
         to_float(content.get(key), 0) or 0
         for key in ("real_amount", "real_amount1", "real_amount2",
                     "realAmount", "realAmount1", "realAmount2")
@@ -587,13 +587,13 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
         totals = {"day": day, "times": 0, "realAmountTotal": 0}
         device.feed_event_amounts.clear()
     previous = device.feed_event_amounts.get(event_id, 0) if event_id else 0
-    if grams <= 0 and previous <= 0:
+    if amount <= 0 and previous <= 0:
         return
     if event_id:
-        device.feed_event_amounts[event_id] = max(grams, 0)
-    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + int(grams > 0) - int(previous > 0)
+        device.feed_event_amounts[event_id] = max(amount, 0)
+    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + int(amount > 0) - int(previous > 0)
     totals["realAmountTotal"] = round(
-        (to_float(totals.get("realAmountTotal"), 0) or 0) + max(grams, 0) - previous, 1)
+        (to_float(totals.get("realAmountTotal"), 0) or 0) + max(amount, 0) - previous, 1)
     device.state["feedState"] = totals
 
 

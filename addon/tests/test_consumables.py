@@ -245,6 +245,17 @@ def test_a_dual_hopper_feed_counts_toward_the_daily_totals():
                                       "realAmountTotal": 15}
 
 
+def test_d4s_two_portion_report_is_counted_as_two_portions():
+    from petkit_local.events.normalize import apply_derived_state
+
+    dev = Device(device_type="d4s", petkit_id=1)
+    report = {"day": 20261130, "real_amount1": 2, "real_amount2": 0, "result": 0}
+    apply_derived_state(dev, "4", report, event_id="test-feed")
+    apply_derived_state(dev, "4", report, event_id="test-feed")
+    assert dev.state["feedState"]["times"] == 1
+    assert dev.state["feedState"]["realAmountTotal"] == 2
+
+
 def test_a_jammed_feed_dispensed_nothing_and_counts_as_nothing():
     from petkit_local.events import normalize
 

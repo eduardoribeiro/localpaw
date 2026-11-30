@@ -184,7 +184,7 @@ def test_d4s_food_low_is_unknown_until_the_hoppers_report():
     assert _render(payload["value_template"], {"state": {"foodLow": True}}) == "ON"
     assert _render(payload["value_template"], {"state": {"foodLow": False}}) == "OFF"
     total, config = next((e, p) for e, p in _build_all(device) if e.key == "total_dispensed")
-    assert total.unit == "" and "unit_of_measurement" not in config
+    assert total.unit == "portions" and config["unit_of_measurement"] == "portions"
 
 
 def test_device_status_decodes_the_work_mode_instead_of_publishing_a_number():

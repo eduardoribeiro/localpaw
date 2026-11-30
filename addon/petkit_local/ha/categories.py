@@ -410,7 +410,7 @@ def get_entities_for_device(device: Device) -> list[EntityDef]:
         entities = [replace(e, value_path="state.feederActivity") if e.key == "device_status"
                     else replace(e, value_path="state.foodLow", unknown_if_missing=True)
                     if e.key == "food_low"
-                    else replace(e, name="Total Dispensed (device units)", unit="")
+                    else replace(e, name="Total Dispensed", unit="portions")
                     if e.key == "total_dispensed" else e for e in entities]
     return entities
 
