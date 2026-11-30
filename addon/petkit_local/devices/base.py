@@ -162,6 +162,8 @@ class Device:
     state_updated_at: float = 0.0
     #: True only between restoring a checkpoint and the first fresh telemetry.
     state_restored: bool = False
+    #: Cached safety readings cannot authorize a command until reported again.
+    cached_safety_keys: set[str] = field(default_factory=set, repr=False)
     last_seen: float = 0.0  # any HTTP contact from the device
     #: Last frame received from the device over MQTT. A device that gets onto
     #: the broker STOPS polling `poll/{type}/heartbeat` — confirmed on a T5,
@@ -461,6 +463,7 @@ class Device:
         checkpoint = data.get("state")
         if isinstance(checkpoint, dict):
             d.state = deepcopy(checkpoint)
+            d.cached_safety_keys = {"workingState", "petInTime"} & d.state.keys()
             d.state_updated_at = to_float(data.get("state_updated_at"), 0.0) or 0.0
             d.state_restored = bool(d.state)
         amounts = data.get("feed_event_amounts")

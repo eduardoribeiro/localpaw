@@ -11,6 +11,8 @@
   never makes a device appear online.
 - Preserve feeder daily totals and their feed-episode retry ledger across a
   restart, preventing a repeated completion report from being counted twice.
+- Require fresh T4 idle and occupancy readings before allowing litter-level
+  calibration after restoring cached telemetry.
 
 ## 2.2.6 — 2026-11-29
 

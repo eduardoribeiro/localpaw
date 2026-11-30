@@ -444,8 +444,10 @@ def apply_state_snapshot(device: Device, state: Any) -> bool:
         return False
 
     device.state.update(state)  # raw, for the panel's Debug info and the echoes
-    device.state.update(parse_state_report(device.device_type, state))
-    device.state.update(normalize_property_params(device.device_type, state))
+    parsed = parse_state_report(device.device_type, state)
+    parsed.update(normalize_property_params(device.device_type, state))
+    device.state.update(parsed)
+    device.cached_safety_keys.difference_update(parsed)
     clear_completed_t4_calibration(device)
     apply_consumable_state(device)
     device.last_state_report = time.time()
@@ -521,10 +523,10 @@ def apply_derived_state(device: Device, event_type: str, content: dict, *,
     if code is None:
         return
 
-    # An event is fresh device traffic even when its only state contribution is
-    # a timestamp below.  Do not use `last_state_report`: these are partial
-    # event payloads, not state snapshots, and liveness is tracked elsewhere.
-    device.note_state_update()
+    # An event without a snapshot cannot make cached telemetry fresh. Preserve
+    # the checkpoint marker and its timestamp until a state report arrives.
+    if not device.state_restored:
+        device.note_state_update()
 
     _apply_t4_calibration_event(device, event_type, content, event_time)
 

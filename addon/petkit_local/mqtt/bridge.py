@@ -451,7 +451,9 @@ class MQTTBridge:
                 device.state.update(telemetry_only(params))
                 # Overlay the flat keys the entities read (MQTT nests differently
                 # from the HTTP state_report).
-                device.state.update(normalize_property_params(device.device_type, params))
+                parsed = normalize_property_params(device.device_type, params)
+                device.state.update(parsed)
+                device.cached_safety_keys.difference_update(parsed)
                 clear_completed_t4_calibration(device)
                 apply_consumable_state(device)
                 device.note_state_update()
