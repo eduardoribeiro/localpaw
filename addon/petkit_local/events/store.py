@@ -33,8 +33,9 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from petkit_local.events import codes
-from petkit_local.events.feeding_history import feeding_episode
-from petkit_local.events.models import Base, BlockedAttempt, Event, FeedingEpisode, Media, Pet, PetFace
+from petkit_local.events.feeding_history import episode_key, feeding_episode
+from petkit_local.events.models import (Base, BlockedAttempt, Event, FeedingEpisode,
+                                        HistoryMigration, Media, Pet, PetFace)
 from petkit_local.utils.timeutil import local_day_start
 
 log = logging.getLogger(__name__)
@@ -315,6 +316,24 @@ class EventStore:
             return obj.id
 
     @staticmethod
+    def _merge_feeding(existing: FeedingEpisode, values: dict[str, Any]) -> None:
+        """Keep the best timestamp and latest report; preserve manual attribution."""
+        priority = {"receipt": 0, "device_day": 1, "device": 2}
+        old_priority = priority.get(existing.time_source, 0)
+        new_priority = priority.get(values["time_source"], 0)
+        if new_priority < old_priority or (new_priority == old_priority and
+                                         (new_priority < 2 or values["received_at"] < existing.received_at)):
+            values["occurred_at"] = existing.occurred_at
+            values["time_source"] = existing.time_source
+        if existing.origin == "manual":
+            values["origin"] = "manual"
+        if values["received_at"] < existing.received_at:
+            for name in ("event_uid", "received_at", "hopper1", "hopper2", "result", "error_code"):
+                values[name] = getattr(existing, name)
+        for key, value in values.items():
+            setattr(existing, key, value)
+
+    @staticmethod
     async def _save_feeding_episode(session: AsyncSession, event: Event,
                                     *, backfill: bool = False,
                                     origin: str | None = None) -> None:
@@ -327,25 +346,47 @@ class EventStore:
         existing = await session.get(FeedingEpisode, values["key"])
         if existing is None:
             session.add(FeedingEpisode(**values))
-        elif not backfill:
-            if existing.origin == "manual":
-                values["origin"] = "manual"
-            for key, value in values.items():
-                setattr(existing, key, value)
+        else:
+            EventStore._merge_feeding(existing, values)
 
     async def backfill_feeding_history(self, batch_size: int = 500) -> int:
         """Project retained events in restart-safe batches before retention runs."""
-        after = 0
+        migration = "feeding_history_session_v2"
         processed = 0
         while True:
             async with self._write() as session:
+                progress = await session.get(HistoryMigration, migration)
+                if progress is None:
+                    # Preserve even legacy contributions whose raw event was pruned.
+                    old = list(await session.scalars(select(FeedingEpisode)))
+                    for entry in old:
+                        key = episode_key(entry.device_id, entry.event_uid, None)
+                        if not entry.event_uid or key == entry.key:
+                            continue
+                        values = entry.as_dict()
+                        values["key"] = key
+                        await session.delete(entry)
+                        await session.flush()
+                        target = await session.get(FeedingEpisode, key)
+                        if target is None:
+                            session.add(FeedingEpisode(**values))
+                            await session.flush()
+                        else:
+                            self._merge_feeding(target, values)
+                    progress = HistoryMigration(name=migration, cursor=0, complete=0)
+                    session.add(progress)
+                    await session.flush()
+                if progress.complete:
+                    return processed
                 rows = list(await session.scalars(
-                    select(Event).where(Event.id > after).order_by(Event.id).limit(batch_size)))
+                    select(Event).where(Event.id > progress.cursor).order_by(Event.id).limit(batch_size)))
                 for row in rows:
                     await self._save_feeding_episode(session, row, backfill=True)
                 if rows:
-                    after = rows[-1].id
+                    progress.cursor = rows[-1].id
                     processed += len(rows)
+                if len(rows) < batch_size:
+                    progress.complete = 1
             if len(rows) < batch_size:
                 return processed
 

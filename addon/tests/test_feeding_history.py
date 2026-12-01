@@ -51,7 +51,7 @@ async def test_backfill_existing_events_without_changing_originals(tmp_path):
     store = EventStore(path)
     try:
         assert await store.backfill_feeding_history(batch_size=1) == 1
-        assert await store.backfill_feeding_history(batch_size=1) == 1
+        assert await store.backfill_feeding_history(batch_size=1) == 0
         assert len(await store.feeding_history(42, 0, 4102444800)) == 1
         assert len(await store.all_events()) == 1
     finally:
@@ -163,3 +163,48 @@ def test_manual_command_ids_survive_device_registry_restart(tmp_path):
     registry.save()
     restored = DeviceRegistry(persist_path=path).get(42)
     assert manual_feed_origin(restored, {'id': cmd['params']['id']}) == 'manual'
+
+
+async def test_http_and_mqtt_completions_share_one_episode(event_store):
+    http = completion('same:4', 2, 0)
+    mqtt = {**completion('same:feed_over', 2, 0), 'event_type': 'feed_over'}
+    await event_store.upsert_event(http)
+    await event_store.upsert_event(mqtt)
+    assert len(await event_store.all_events()) == 2
+    rows = await event_store.feeding_history(42, 0, 4102444800)
+    assert len(rows) == 1 and rows[0]['hopper1'] == 2
+
+
+async def test_late_retry_preserves_receipt_day_and_accepts_better_device_day(event_store):
+    row = completion('late:4', ts=1796078969)
+    del row['content_json']['completed_at']
+    await event_store.upsert_event(row)
+    await event_store.prune_events(4102444800)
+    row['ts'] += 86400
+    await event_store.upsert_event(row)
+    saved = (await event_store.feeding_history(42, 0, 4102444800))[0]
+    assert saved['occurred_at'] == 1796078969 and saved['time_source'] == 'receipt'
+    row['content_json']['day'] = 20261129
+    await event_store.upsert_event(row)
+    saved = (await event_store.feeding_history(42, 0, 4102444800))[0]
+    assert datetime.fromtimestamp(saved['occurred_at']).strftime('%Y%m%d') == '20261129'
+    assert saved['time_source'] == 'device_day'
+
+
+async def test_legacy_pruned_contribution_migrates_to_session_key(tmp_path):
+    import sqlite3
+    path = tmp_path / 'old.db'
+    store = EventStore(path)
+    await store.upsert_event(completion('legacy:4'))
+    await store.prune_events(4102444800)
+    await store.close()
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE feeding_episodes SET key = '42:uid:legacy:4'")
+    store = EventStore(path)
+    try:
+        await store.backfill_feeding_history()
+        await store.upsert_event({**completion('legacy:feed_over'), 'event_type': 'feed_over'})
+        rows = await store.feeding_history(42, 0, 4102444800)
+        assert len(rows) == 1 and rows[0]['key'] == '42:session:legacy'
+    finally:
+        await store.close()

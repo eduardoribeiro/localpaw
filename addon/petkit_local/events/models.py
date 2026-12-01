@@ -119,6 +119,15 @@ class FeedingEpisode(Base):
     time_source: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class HistoryMigration(Base):
+    """Durable progress for a versioned historical backfill."""
+
+    __tablename__ = "history_migrations"
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    cursor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    complete: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class Media(Base):
     """One file the device uploaded, from `dev_upload_file_info_v2`.
 

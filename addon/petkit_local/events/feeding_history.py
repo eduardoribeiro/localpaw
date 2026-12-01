@@ -6,10 +6,22 @@ interpreted: the owner's manually initiated feeds also carried manual=0.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 from petkit_local.events import codes
 from petkit_local.utils.coerce import to_float, to_int
+from petkit_local.utils.timeutil import local_day_bounds
+
+
+def episode_key(device_id: int, uid: str | None, session: str | None,
+                row_id: int | None = None) -> str:
+    """Use the device's session across both HTTP and MQTT completion names."""
+    if not session and uid and ':' in uid:
+        session = uid.rsplit(':', 1)[0]
+    if session:
+        return f"{device_id}:session:{session}"
+    return f"{device_id}:uid:{uid}" if uid else f"{device_id}:row:{row_id}"
 
 
 def record_manual_feed(device: Any, feed_id: str) -> None:
@@ -62,7 +74,16 @@ def feeding_episode(row: dict[str, Any]) -> dict[str, Any] | None:
     # Do not silently use implausible device clocks as historical dates.
     time_source = "device" if occurred is not None and 946684800 <= occurred <= 4102444800 else "receipt"
     if time_source == "receipt":
-        occurred = received
+        day = str(content.get("day") or "")
+        try:
+            parsed = datetime.strptime(day, "%Y%m%d") if len(day) == 8 and day.isascii() and day.isdigit() else None
+        except ValueError:
+            parsed = None
+        if parsed is not None and 2000 <= parsed.year <= 2099:
+            occurred = local_day_bounds(parsed.date().isoformat())[0]
+            time_source = "device_day"
+        else:
+            occurred = received
 
     def amount(snake: str, camel: str) -> float | None:
         value = to_float(content.get(snake, content.get(camel)), None)
@@ -70,7 +91,7 @@ def feeding_episode(row: dict[str, Any]) -> dict[str, Any] | None:
 
     device_id = row["device_id"]
     return {
-        "key": f"{device_id}:uid:{uid}" if uid else f"{device_id}:row:{row['id']}",
+        "key": episode_key(device_id, uid, row.get("related_event"), row.get("id")),
         "device_id": device_id, "event_uid": uid,
         "occurred_at": occurred, "received_at": received,
         "hopper1": amount("real_amount1", "realAmount1"),
