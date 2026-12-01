@@ -33,7 +33,8 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from petkit_local.events import codes
-from petkit_local.events.models import Base, BlockedAttempt, Event, Media, Pet, PetFace
+from petkit_local.events.feeding_history import feeding_episode
+from petkit_local.events.models import Base, BlockedAttempt, Event, FeedingEpisode, Media, Pet, PetFace
 from petkit_local.utils.timeutil import local_day_start
 
 log = logging.getLogger(__name__)
@@ -303,12 +304,55 @@ class EventStore:
                 for key, value in data.items():
                     setattr(existing, key, value)
                 await session.flush()
+                await self._save_feeding_episode(session, existing)
                 return existing.id
 
             obj = Event(created_at=_created_at(row), **data)
             session.add(obj)
             await session.flush()
+            await self._save_feeding_episode(session, obj)
             return obj.id
+
+    @staticmethod
+    async def _save_feeding_episode(session: AsyncSession, event: Event,
+                                    *, backfill: bool = False) -> None:
+        """Update the durable contribution in the event's transaction."""
+        values = feeding_episode(event.as_dict())
+        if values is None:
+            return
+        existing = await session.get(FeedingEpisode, values["key"])
+        if existing is None:
+            session.add(FeedingEpisode(**values))
+        elif not backfill:
+            for key, value in values.items():
+                setattr(existing, key, value)
+
+    async def backfill_feeding_history(self, batch_size: int = 500) -> int:
+        """Project retained events in restart-safe batches before retention runs."""
+        after = 0
+        processed = 0
+        while True:
+            async with self._write() as session:
+                rows = list(await session.scalars(
+                    select(Event).where(Event.id > after).order_by(Event.id).limit(batch_size)))
+                for row in rows:
+                    await self._save_feeding_episode(session, row, backfill=True)
+                if rows:
+                    after = rows[-1].id
+                    processed += len(rows)
+            if len(rows) < batch_size:
+                return processed
+
+    async def feeding_history(self, device_id: int, start: float,
+                              end: float) -> list[dict[str, Any]]:
+        """Read retained contributions for one device and an epoch range."""
+        async with self._read() as session:
+            rows = await session.scalars(select(FeedingEpisode).where(
+                FeedingEpisode.device_id == device_id,
+                FeedingEpisode.occurred_at >= start,
+                FeedingEpisode.occurred_at < end,
+            ).order_by(FeedingEpisode.occurred_at, FeedingEpisode.key))
+            return [row.as_dict() for row in rows]
 
     async def get_event(self, event_id: int) -> dict[str, Any] | None:
         """One event row by primary key, or None if it no longer exists."""
