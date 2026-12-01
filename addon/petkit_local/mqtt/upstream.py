@@ -253,6 +253,8 @@ class UpstreamMQTT:
         self._ha_publisher = ha_publisher
         self._live_config = live_config if live_config is not None else {}
         self._tasks: dict[int, asyncio.Task] = {}
+        self._notify_tasks: dict[int, asyncio.Task] = {}
+        self._notify_pending: set[int] = set()
         # The live client per device, present only while that connection is up.
         # `forward_up` publishes through it and treats a missing one as "not
         # connected", which is the normal state whenever proxy mode is off.
@@ -315,8 +317,10 @@ class UpstreamMQTT:
 
     async def stop(self) -> None:
         """Drop every upstream connection. Idempotent, and safe to call twice."""
-        tasks = list(self._tasks.values())
+        tasks = list(self._tasks.values()) + list(self._notify_tasks.values())
         self._tasks.clear()
+        self._notify_tasks.clear()
+        self._notify_pending.clear()
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -437,6 +441,7 @@ class UpstreamMQTT:
 
     async def _on_upstream(self, device: Device, creds: dict, message: Any) -> None:
         """Bring one frame down from the cloud, blocking or redacting it first."""
+        revisions = dict(device.setting_revisions)
         topic = str(message.topic)
         raw = bytes(message.payload or b"")
 
@@ -530,9 +535,10 @@ class UpstreamMQTT:
 
         # Last: after the publish and the panel record, so recording what the
         # device was told can never delay, change or hide telling it.
-        await self._learn_from_downlink(device, parsed, result.body)
+        await self._learn_from_downlink(device, parsed, result.body, revisions)
 
-    async def _learn_from_downlink(self, device: Device, parsed: Any, body: Any) -> None:
+    async def _learn_from_downlink(self, device: Device, parsed: Any, body: Any,
+                                   revisions: dict[str, int]) -> None:
         """Record the settings a relayed `thing.service.property.set` carried.
 
         This is how the official app changes a setting, and for a device that
@@ -556,17 +562,42 @@ class UpstreamMQTT:
             if frame.get("method", "thing.service.property.set") != "thing.service.property.set":
                 return
             learned = learn_settings(device, frame.get("params"),
-                                     source="the cloud's property.set (proxy)")
+                                     source="the cloud's property.set (proxy)",
+                                     revisions=revisions)
             if not learned:
                 return
             self._registry.mark_dirty()
             if self._ha_publisher is not None:
-                await self._ha_publisher.publish_state(device)
+                self._queue_state_publish(device)
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("Could not learn settings from a relayed property.set "
                           "for device %d", device.petkit_id)
+
+    def _queue_state_publish(self, device: Device) -> None:
+        """Coalesce notifications, with at most one worker per device."""
+        key = device.petkit_id
+        if key not in self._notify_tasks and len(self._notify_tasks) >= 64:
+            log.warning("Skipping proxy state notification: worker limit reached")
+            return
+        self._notify_pending.add(key)
+        if key not in self._notify_tasks:
+            self._notify_tasks[key] = asyncio.create_task(self._publish_learned_state(device))
+
+    async def _publish_learned_state(self, device: Device) -> None:
+        key = device.petkit_id
+        try:
+            while key in self._notify_pending:
+                self._notify_pending.discard(key)
+                try:
+                    await self._ha_publisher.publish_state(device)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("Could not publish learned state for device %d", key)
+        finally:
+            self._notify_tasks.pop(key, None)
 
     async def _block_ota(self, device: Device, topic: str, raw: bytes) -> None:
         """Refuse a firmware push and keep a record of it.

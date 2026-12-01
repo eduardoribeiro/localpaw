@@ -96,7 +96,8 @@ def _scalar(value: Any) -> Any:
 
 
 def learn_settings(device: Device, params: Any, *, source: str,
-                   only_missing: bool = False) -> dict[str, Any]:
+                   only_missing: bool = False,
+                   revisions: dict[str, int] | None = None) -> dict[str, Any]:
     """Store the settings in a cloud->device payload, as a local write would.
 
     Args:
@@ -127,6 +128,10 @@ def learn_settings(device: Device, params: Any, *, source: str,
     learned: dict[str, Any] = {}
     for field, raw in params.items():
         if field in NEVER_LEARNED:
+            continue
+        section = "multi_config" if field in ranges else "settings"
+        key = f"{section}.{field}"
+        if revisions is not None and device.setting_revisions.get(key, 0) != revisions.get(key, 0):
             continue
         if field in ranges:
             value = _RANGE_CLEANERS[ranges[field]](_decode_range(field, raw))

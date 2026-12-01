@@ -6,6 +6,7 @@ reply (HTTP) are the only places the value ever crosses this add-on. Both must b
 recorded the way a write from Home Assistant is — and only while proxy mode is
 on, and never by touching what the device receives.
 """
+import asyncio
 import json
 
 from aiohttp import web
@@ -81,6 +82,7 @@ async def test_a_relayed_property_set_is_stored_and_published(tmp_path):
     up, device, registry, publisher, local = _upstream(tmp_path, live=PROXY_ON)
 
     await up._on_upstream(device, REAL, _set({"waterChangeCycle": 4, "fountainMode": 2}))
+    await asyncio.sleep(0)
 
     assert device.config["settings"]["waterChangeCycle"] == 4
     assert device.config["settings"]["fountainMode"] == 2
@@ -97,6 +99,7 @@ async def test_a_multi_range_string_lands_where_the_schedule_editor_reads(tmp_pa
     assert isinstance(wire, str)
 
     await up._on_upstream(device, REAL, _set({"awDisturbMultiRange": wire}))
+    await asyncio.sleep(0)
 
     assert device.config["multi_config"]["awDisturbMultiRange"] == [[1140, 660]]
     assert "awDisturbMultiRange" not in device.config["settings"]
@@ -328,3 +331,49 @@ async def test_device_info_does_not_revert_a_value_set_locally():
         assert settings["flushCycle"] == 2
     finally:
         await _close(up, client)
+
+
+async def test_local_write_during_cloud_publish_wins_even_after_aba(tmp_path):
+    from petkit_local.ha.commands import store_setting
+
+    up, device, _, _, _ = _upstream(tmp_path, live=PROXY_ON)
+    device.config['settings']['volume'] = 0
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def blocked_publish(_topic, _payload):
+        started.set()
+        await release.wait()
+
+    up._publish_local = blocked_publish
+    task = asyncio.create_task(up._on_upstream(device, REAL, _set({'volume': 3, 'fountainMode': 2})))
+    await started.wait()
+    store_setting(device, 'volume', 2)
+    store_setting(device, 'volume', 0)
+    release.set()
+    await task
+    assert device.config['settings']['volume'] == 0
+    assert device.config['settings']['fountainMode'] == 2
+    # The local generation changed twice; learning must not perform a third write.
+    assert device.setting_revisions['settings.volume'] == 2
+    await up.stop()
+
+
+async def test_blocked_ha_publish_does_not_delay_subsequent_cloud_frames(tmp_path):
+    up, device, _, publisher, local = _upstream(tmp_path, live=PROXY_ON)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def blocked_state(_device):
+        started.set()
+        await release.wait()
+
+    publisher.publish_state = blocked_state
+    try:
+        await up._on_upstream(device, REAL, _set({'volume': 1}))
+        await asyncio.wait_for(started.wait(), 1)
+        await asyncio.wait_for(up._on_upstream(device, REAL, _set({'volume': 2})), 1)
+        assert len(local) == 2
+        assert device.config['settings']['volume'] == 2
+        assert len(up._notify_tasks) == 1
+    finally:
+        release.set()
+        await up.stop()

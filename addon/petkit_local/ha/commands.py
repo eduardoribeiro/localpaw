@@ -514,6 +514,8 @@ def store_setting(device: Device, field: str, value: Any) -> None:
     `to_device_info` and the HA entities read it.
     """
     device.config.setdefault("settings", {})[field] = value
+    key = f"settings.{field}"
+    device.setting_revisions[key] = device.setting_revisions.get(key, 0) + 1
 
 
 def store_multi_range(device: Device, target: str, value: list) -> None:
@@ -524,6 +526,8 @@ def store_multi_range(device: Device, target: str, value: list) -> None:
     `ha/learn.py` both write through here, so both show the same window.
     """
     device.config.setdefault("multi_config", {})[target] = value
+    key = f"multi_config.{target}"
+    device.setting_revisions[key] = device.setting_revisions.get(key, 0) + 1
 
 
 def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Command | None:
@@ -641,12 +645,11 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         if value is None:
             log.warning("Could not coerce payload %r for entity '%s'", payload, entity.key)
             return None
-        settings = device.config.setdefault("settings", {})
-        settings["surplusControl"] = value
+        store_setting(device, "surplusControl", value)
         params = {"surplusControl": value}
         level = SURPLUS_CONTROL_TO_STANDARD.get(value)
         if level is not None:
-            settings["surplusStandard"] = level
+            store_setting(device, "surplusStandard", level)
             params["surplusStandard"] = level
         log.info("Setting surplusControl=%s (surplusStandard=%s) for device %d",
                  value, level, device.petkit_id)
