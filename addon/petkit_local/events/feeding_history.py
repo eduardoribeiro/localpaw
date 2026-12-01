@@ -12,6 +12,31 @@ from petkit_local.events import codes
 from petkit_local.utils.coerce import to_float, to_int
 
 
+def record_manual_feed(device: Any, feed_id: str) -> None:
+    """Remember command IDs, including collisions, in the device registry."""
+    if device.device_type.lower() != "d4s":
+        return
+    local = device.config.setdefault("local", {})
+    if not isinstance(local, dict):
+        return
+    ids = local.get("manualFeedIds")
+    if not isinstance(ids, list):
+        ids = []
+    local["manualFeedIds"] = (ids + [feed_id])[-512:]
+
+
+def manual_feed_origin(device: Any, content: Any) -> str:
+    """Only a unique exact echoed ID establishes a local manual request."""
+    if device.device_type.lower() != "d4s" or not isinstance(content, dict):
+        return "unknown"
+    feed_id = content.get("id")
+    local = device.config.get("local")
+    ids = local.get("manualFeedIds") if isinstance(local, dict) else None
+    if isinstance(feed_id, str) and feed_id and isinstance(ids, list) and ids.count(feed_id) == 1:
+        return "manual"
+    return "unknown"
+
+
 def feeding_episode(row: dict[str, Any]) -> dict[str, Any] | None:
     """Return a durable completion projection, or None for unrelated reports."""
     if str(row.get("device_type") or "").lower() != "d4s":

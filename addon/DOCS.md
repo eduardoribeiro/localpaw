@@ -227,8 +227,9 @@ are inclusive and use the server's local timezone. The API reports **portions**,
 not measured grams. `coverage: unknown` means the server cannot prove all
 feeds were received, and `unknown_amount_episodes` counts reports without both
 hopper quantities. Empty periods are not returned. Feeding origin is currently
-unknown: the D4S field named `manual` has not been shown to reliably identify
-manual feeds. Only events retained at upgrade can be backfilled; reports lost
+identified as manual only when a completion echoes the unique ID of a
+feed requested from the panel or an HA entity. Other origins remain unknown;
+the D4S field named `manual` does not reliably identify manual feeds. Only events retained at upgrade can be backfilled; reports lost
 while the server was offline are included only if the device later resends them.
 
 The history is kept in the same persistent SQLite database as device events.

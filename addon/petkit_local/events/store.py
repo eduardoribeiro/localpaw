@@ -304,26 +304,32 @@ class EventStore:
                 for key, value in data.items():
                     setattr(existing, key, value)
                 await session.flush()
-                await self._save_feeding_episode(session, existing)
+                await self._save_feeding_episode(session, existing,
+                                                 origin=row.get("_feeding_origin"))
                 return existing.id
 
             obj = Event(created_at=_created_at(row), **data)
             session.add(obj)
             await session.flush()
-            await self._save_feeding_episode(session, obj)
+            await self._save_feeding_episode(session, obj, origin=row.get("_feeding_origin"))
             return obj.id
 
     @staticmethod
     async def _save_feeding_episode(session: AsyncSession, event: Event,
-                                    *, backfill: bool = False) -> None:
+                                    *, backfill: bool = False,
+                                    origin: str | None = None) -> None:
         """Update the durable contribution in the event's transaction."""
         values = feeding_episode(event.as_dict())
         if values is None:
             return
+        if origin == "manual":
+            values["origin"] = "manual"
         existing = await session.get(FeedingEpisode, values["key"])
         if existing is None:
             session.add(FeedingEpisode(**values))
         elif not backfill:
+            if existing.origin == "manual":
+                values["origin"] = "manual"
             for key, value in values.items():
                 setattr(existing, key, value)
 

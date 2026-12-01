@@ -60,7 +60,7 @@ async def test_backfill_existing_events_without_changing_originals(tmp_path):
 
 async def test_daily_and_monthly_api(event_store):
     ts = datetime(2026, 11, 30, 12).timestamp()
-    await event_store.upsert_event(completion('a:4', 2, 0, ts))
+    await event_store.upsert_event({**completion('a:4', 2, 0, ts), '_feeding_origin': 'manual'})
     await event_store.upsert_event(completion('b:4', 0, 1, ts))
     app = web.Application()
     app['event_store'] = event_store
@@ -76,7 +76,9 @@ async def test_daily_and_monthly_api(event_store):
             assert body['periods'][0]['period'] == period
             assert body['periods'][0]['hopper1_portions'] == 2
             assert body['periods'][0]['hopper2_portions'] == 1
-            assert body['periods'][0]['origin_unknown'] == 2
+            assert body['periods'][0]['origin_unknown'] == 1
+            assert body['periods'][0]['origin_manual'] == 1
+            assert body['periods'][0]['manual_hopper1_portions'] == 2
     finally:
         await client.close()
 
@@ -122,3 +124,42 @@ async def test_other_devices_and_non_feeding_events_are_not_projected(event_stor
         await event_store.upsert_event(row)
     assert len(await event_store.all_events()) == 3
     assert await event_store.feeding_history(42, 0, 4102444800) == []
+
+
+async def test_manual_origin_requires_echoed_locally_issued_feed_id(event_store):
+    from petkit_local.devices.base import Device
+    from petkit_local.events.feeding_history import manual_feed_origin
+    from petkit_local.ha.categories import get_entities_for_device
+    from petkit_local.ha.commands import handle_ha_command
+
+    device = Device(device_type='d4s', petkit_id=42)
+    entity = next(e for e in get_entities_for_device(device) if e.key == 'feed_hopper_1')
+    _, envelope = handle_ha_command(device, entity, '')
+    feed_id = envelope['params']['id']
+    row = completion('manual:4')
+    row['content_json']['id'] = feed_id
+    row['_feeding_origin'] = manual_feed_origin(device, row['content_json'])
+    assert row['_feeding_origin'] == 'manual'
+    await event_store.upsert_event(row)
+    await event_store.upsert_event({**row, '_feeding_origin': 'unknown'})
+    result = await event_store.feeding_history(42, 0, 4102444800)
+    assert result[0]['origin'] == 'manual'
+    assert manual_feed_origin(device, {'id': 'not-the-command'}) == 'unknown'
+    device.config['local']['manualFeedIds'].append(feed_id)
+    assert manual_feed_origin(device, {'id': feed_id}) == 'unknown'
+
+
+def test_manual_command_ids_survive_device_registry_restart(tmp_path):
+    from petkit_local.devices.registry import DeviceRegistry
+    from petkit_local.events.feeding_history import manual_feed_origin
+    from petkit_local.ha.categories import get_entities_for_device
+    from petkit_local.ha.commands import handle_ha_command
+
+    path = tmp_path / 'devices.json'
+    registry = DeviceRegistry(persist_path=path)
+    device = registry.get_or_create(petkit_id=42, device_type='d4s')
+    entity = next(e for e in get_entities_for_device(device) if e.key == 'feed_hopper_2')
+    _, cmd = handle_ha_command(device, entity, '')
+    registry.save()
+    restored = DeviceRegistry(persist_path=path).get(42)
+    assert manual_feed_origin(restored, {'id': cmd['params']['id']}) == 'manual'

@@ -6,6 +6,8 @@
   retention, and backfill retained events when the service starts.
 - Add a local daily and monthly per-hopper portion history API. Feeding origin
   and history coverage remain unknown when the device cannot establish them.
+- Identify completed manual D4S feeds from panel or HA commands when the feeder
+  echoes their unique command ID; unmatched reports remain unknown.
 
 ## 2.4.2 — 2026-12-01
 

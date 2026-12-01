@@ -33,10 +33,19 @@ async def api_feeding_history(request: web.Request) -> web.Response:
         period = periods.setdefault(label, {"period": label, "episodes": 0,
             "dispenses": 0, "hopper1_portions": 0.0, "hopper2_portions": 0.0,
             "unknown_amount_episodes": 0, "hopper1_missing": 0,
-            "hopper2_missing": 0, "origin_unknown": 0})
+            "hopper2_missing": 0, "origin_unknown": 0, "origin_manual": 0,
+            "manual_hopper1_portions": 0.0, "manual_hopper2_portions": 0.0,
+            "manual_hopper1_missing": 0, "manual_hopper2_missing": 0})
         period["episodes"] += 1
-        period["origin_unknown"] += 1
         a, b = row["hopper1"], row["hopper2"]
+        if row["origin"] == "manual":
+            period["origin_manual"] += 1
+            period["manual_hopper1_portions"] += a or 0
+            period["manual_hopper2_portions"] += b or 0
+            period["manual_hopper1_missing"] += int(a is None)
+            period["manual_hopper2_missing"] += int(b is None)
+        else:
+            period["origin_unknown"] += 1
         if a is None or b is None:
             period["unknown_amount_episodes"] += 1
         if a is None:
@@ -52,6 +61,10 @@ async def api_feeding_history(request: web.Request) -> web.Response:
             period["hopper1_portions"] = None
         if period["hopper2_missing"]:
             period["hopper2_portions"] = None
+        if period["manual_hopper1_missing"]:
+            period["manual_hopper1_portions"] = None
+        if period["manual_hopper2_missing"]:
+            period["manual_hopper2_portions"] = None
     return web.json_response({"device_id": device_id, "start": start_day.isoformat(),
         "end": end_day.isoformat(), "group": group, "unit": "portions",
         "coverage": "unknown", "periods": list(periods.values())})
