@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.8.0
+## Unreleased
 
 - New read-only, versioned API: `GET /api/v2/devices`,
   `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities` and
@@ -28,6 +28,9 @@
 - A feed, cancel-feed or `start` action (clean, dump, deodorize, W7H jobs)
   waiting for an HTTP device's next poll is dropped after 60 seconds instead of
   running whenever the device returns. Settings writes are unaffected.
+
+## 2.8.0
+
 - W5/CTW3 behind a relay parent: writes now wait for the parent's
   `ble_relay_over(result=0)` before the frame is sent (it was forwarded into a
   link that was not up yet, so mode writes never applied), the cmd-220 mode
