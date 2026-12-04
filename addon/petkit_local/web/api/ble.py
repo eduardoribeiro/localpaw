@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 from aiohttp import web
 
+from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.ble import (
     BLE_TYPES, CLOUD_BINDING_ENDPOINTS, ble_command_for, cloud_bindings, normalize_mac,
 )
@@ -139,15 +140,8 @@ async def _send_k3_link(request: web.Request, parent_id: int, k3_id: int) -> str
 
     params = {"k3Id": k3_id, "autoRefresh": 1} if k3_id else {"k3Id": 0}
     envelope = make_mqtt_property_set(params)
-    if parent.mqtt_connected and bridge is not None and getattr(bridge, "_client", None):
-        try:
-            await bridge.publish_to_device(parent, PROPERTY_SET_SUFFIX, envelope)
-            return "mqtt"
-        except Exception as e:
-            log.warning("panel: K3 link publish failed for device %d, queueing: %s", parent_id, e)
-    envelope["_service_suffix"] = PROPERTY_SET_SUFFIX
-    parent.command_queue.append(envelope)
-    return "heartbeat-queue"
+    receipt = await deliver(parent, PROPERTY_SET_SUFFIX, envelope, bridge=bridge)
+    return receipt.transport or "heartbeat-queue"
 
 
 async def _nudge_relay_list(request: web.Request, parent_id: int) -> None:

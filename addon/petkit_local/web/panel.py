@@ -57,6 +57,7 @@ from petkit_local.web.api.devices import (
     api_device_log_settings, api_timezone, api_product_key,
     api_devices, api_send_command,
 )
+from petkit_local.web.api.commands import api_command, api_commands
 from petkit_local.web.api.feeding_history import api_feeding_history
 from petkit_local.web.api.history import api_history
 from petkit_local.web.api.history_summary import api_history_summary
@@ -202,6 +203,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/devices/{id}", api_device_detail)
     app.router.add_delete("/api/devices/{id}", api_device_delete)
     app.router.add_post("/api/devices/{id}/command", api_send_command)
+    app.router.add_get("/api/commands", api_commands)
+    app.router.add_get("/api/commands/{request_id}", api_command)
     app.router.add_post("/api/devices/{id}/schedule", api_save_schedule)
     app.router.add_get("/api/devices/{id}/deferred-feed", api_deferred_feed)
     app.router.add_post("/api/devices/{id}/deferred-feed", api_deferred_feed)
