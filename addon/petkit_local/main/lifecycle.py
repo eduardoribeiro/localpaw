@@ -326,6 +326,11 @@ async def cleanup_background(services: Services, app_instance: web.Application) 
     await _stop_tasks(app_instance[BACKGROUND_TASKS])
     app_instance[BACKGROUND_TASKS].clear()
 
+    # Relayed BLE writes run beside the HA command loop (they can wait ~50 s
+    # for a link and a reply), so stopping that loop does not stop them.
+    if services.ha_publisher:
+        await services.ha_publisher.cancel_pending_writes()
+
     # The supervisor spawned these, so cancelling it does not close them —
     # they are per-device tasks of their own, holding live TLS connections
     # to Aliyun.

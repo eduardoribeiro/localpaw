@@ -242,6 +242,10 @@ class HAPublisher:
                         self._hub.publish("connect", device.petkit_id,
                                           f"offline (no contact for >{timeout}s)")
 
+    async def cancel_pending_writes(self) -> None:
+        """Cancel accessory writes still in flight (`CommandRouter`); shutdown only."""
+        await self._commands.cancel_ble_writes()
+
     async def publish_discovery(self, device: Device) -> None:
         """Announce every entity of `device` and rebuild its command index."""
         if not self._client or not self._connected:
