@@ -281,7 +281,7 @@ async def test_the_panel_asks_before_a_deep_clean_and_says_why():
 
 
 def test_a_queued_deep_clean_expires_like_any_actuator():
-    from petkit_local.ha.commands import ALL_ACTIONS
+    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
     from petkit_local.manufacturers.petkit.delivery import is_actuator
     from petkit_local.devices.base import Device
 

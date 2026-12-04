@@ -21,7 +21,8 @@ from typing import TYPE_CHECKING, Any, AsyncIterable, Iterable
 
 from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.ble import ble_command_for
-from petkit_local.ha.commands import Refused, handle_ha_command
+from petkit_local.ha.commands import handle_ha_command
+from petkit_local.devices.base import Refused
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.logtext import excerpt
 

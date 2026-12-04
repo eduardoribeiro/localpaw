@@ -19,7 +19,8 @@ from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.ble import (
     BLE_TYPES, CLOUD_BINDING_ENDPOINTS, ble_command_for, cloud_bindings, normalize_mac,
 )
-from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, Refused, make_mqtt_property_set
+from petkit_local.devices.base import Refused
+from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
 from petkit_local.ha.entities.ble import get_ble_entities
 from petkit_local.http.cloud_fetch import CLOUD_TIMEOUT, CloudRefused, fetch_as_device
 from petkit_local.utils.coerce import to_int

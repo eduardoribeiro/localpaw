@@ -8,7 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from petkit_local.core.commands import CommandState
 from petkit_local.devices.base import Device
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.commands import make_mqtt_property_set
+from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
 from petkit_local.http.server import create_app
 from petkit_local.manufacturers.petkit.delivery import (
     ACTUATOR_TTL_SECONDS, COMMAND_LOG, deliver, is_actuator,

@@ -35,7 +35,7 @@ from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.devices.state_parsers import (apply_consumable_state, normalize_property_params,
                                                 parse_state_report)
 from petkit_local.ha.categories import get_setting_fields
-from petkit_local.ha.commands import store_setting
+from petkit_local.manufacturers.petkit.commands import store_setting
 from petkit_local.events import codes, ingest
 from petkit_local.manufacturers.petkit.readings import record_report_readings
 from petkit_local.events.feeding_history import manual_feed_origin

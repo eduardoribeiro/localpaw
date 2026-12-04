@@ -22,7 +22,9 @@ from petkit_local.devices.base import TIMEZONE_PUSHED_KEY, Device
 from petkit_local.devices.state_parsers import apply_consumable_state
 from petkit_local.events import codes
 from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import ALL_ACTIONS, Refused, handle_ha_command
+from petkit_local.ha.commands import handle_ha_command
+from petkit_local.devices.base import Refused
+from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 from petkit_local.manufacturers.petkit.timezone_sync import push_timezone
 from petkit_local.media.go2rtc import stream_urls_with_rtsp
 from petkit_local.mqtt.broker import delivery_view

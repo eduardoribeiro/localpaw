@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 
 from petkit_local.devices.base import TIMEZONE_PUSHED_KEY
 from petkit_local.manufacturers.petkit.delivery import deliver
-from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
+from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
 from petkit_local.utils.coerce import to_float
 from petkit_local.utils.const import DEVICE_TYPES_TIMEZONE_PROPERTY_SET
 from petkit_local.utils.timeutil import offset_hours_for_locale

@@ -30,7 +30,7 @@ from petkit_local.core.identity import DeviceIdentity, DeviceRelations
 from petkit_local.devices.base import Refused
 from petkit_local.events import codes
 # PetKit command builders still live in `ha/`; P2.6 moves them here.
-from petkit_local.ha.commands import ALL_ACTIONS
+from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 from petkit_local.manufacturers.petkit.delivery import COMMAND_LOG, deliver
 from petkit_local.manufacturers.petkit.readings import MANUFACTURER, identity_for
 from petkit_local.mqtt.broker import start_broker
