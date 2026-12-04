@@ -42,6 +42,18 @@ DEVICE_TYPES_FEEDER = {"feeder", "feedermini", "d3", "d4", "d4s", "d4h", "d4sh"}
 # The D4H firmware instead reads `amount` -- see `ha/commands.py::_feed`.
 DEVICE_TYPES_FEEDER_DUAL = {"d4s", "d4sh"}
 
+# Feeders whose SCHEDULED meals carry a single `a`, not `a1`/`a2`.
+#
+# A D4H (fw 867; the D4H2 reports the same codename) served `a1`/`a2` runs the
+# feed cycle and dispenses nothing (`real_amount: 0, err_code: 8`). PetKit's own
+# cloud hands it `{"id","t","a"}` per meal, `a` in the device's raw unit (~10 per
+# portion, divided by a constant in its own config -- the same unit as its
+# manual-feed `amount`). Upstream alex-so-3/petkit-local issue #36 / PR #29,
+# hardware-tested there on a single-hopper YumShare. The ESP32 single-hopper
+# feeders (D3, D4, Feeder Mini) run different firmware; which key they read is
+# unknown, so they keep `a1` until a capture says otherwise.
+DEVICE_TYPES_FEEDER_SCHEDULE_A = {"d4h"}
+
 # Feeders running the embedded-Linux `ctrl` we have read (the D4SH 867 image
 # serves both D4SH and D4H). Everything taken from that disassembly is gated on
 # this set rather than applied to every feeder: the ESP32 models (D4, D3,
