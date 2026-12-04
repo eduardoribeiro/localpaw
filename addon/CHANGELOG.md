@@ -2,6 +2,12 @@
 
 ## 2.8.0
 
+- New read-only, versioned API: `GET /api/v2/devices`,
+  `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities` and
+  `/api/v2/commands/{id}`, with ids like `petkit:123`. An unknown online state
+  is `null`, never `false`, and BLE accessories name the parent that relays
+  them. Nothing on v2 changes a device. The existing `/api/*` routes are
+  unchanged.
 - W7H: Deep Clean (`start_action: 4`) and Reset Circulation Pump buttons, plus
   Deep Clean Stage, Last Deep Clean and Last Deep Clean Result sensors, from
   the official app's capture (upstream PR #54 / issue #52). The panel asks for

@@ -8,7 +8,7 @@ not yet implemented) or `superseded`.
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-python-modular-monolith.md) | Python modular monolith | accepted |
-| [0002](0002-thin-petkit-adapter.md) | Thin adapter around existing PetKit code | proposed |
+| [0002](0002-thin-petkit-adapter.md) | Thin adapter around existing PetKit code | accepted |
 | [0003](0003-namespaced-device-identity.md) | Namespaced device identity | accepted |
 | [0004](0004-event-and-reading-contracts.md) | Event and reading contracts | accepted |
 | [0005](0005-additive-persistence-evolution.md) | Additive persistence evolution | accepted |

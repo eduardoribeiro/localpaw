@@ -264,7 +264,8 @@ def _queue(device: Any, suffix: str, envelope: Any, request: CommandRequest) -> 
 async def deliver(device: Any, suffix: str, envelope: Any, *, bridge: Any = None,
                   hub: Any = None, transport: str = "auto",
                   now: float | None = None, log_summary: str | None = None,
-                  command_log: CommandLog | None = None) -> CommandReceipt:
+                  command_log: CommandLog | None = None,
+                  request: CommandRequest | None = None) -> CommandReceipt:
     """Send one already-built envelope by whichever transport is live.
 
     `transport` is `auto` (MQTT only when the device holds a session and the
@@ -274,11 +275,19 @@ async def deliver(device: Any, suffix: str, envelope: Any, *, bridge: Any = None
     command_log = COMMAND_LOG if command_log is None else command_log
     now = time.time() if now is None else now
     method = method_of(envelope)
-    request = CommandRequest(
-        device=identity_for(device.petkit_id),
-        capability=_CAPABILITY.get(method, "x-petkit.service"),
-        action=method or suffix, issued_at=now,
-        expires_at=now + ACTUATOR_TTL_SECONDS if is_actuator(envelope) else None)
+    if request is None:
+        request = CommandRequest(
+            device=identity_for(device.petkit_id),
+            capability=_CAPABILITY.get(method, "x-petkit.service"),
+            action=method or suffix, issued_at=now,
+            expires_at=now + ACTUATOR_TTL_SECONDS if is_actuator(envelope) else None)
+    elif request.expires_at is None and is_actuator(envelope):
+        # A caller's request keeps its id; an actuator still gets a deadline.
+        request = CommandRequest(
+            device=request.device, capability=request.capability,
+            action=request.action, arguments=request.arguments,
+            request_id=request.request_id, issued_at=request.issued_at,
+            expires_at=request.issued_at + ACTUATOR_TTL_SECONDS)
     receipt = CommandReceipt.for_request(request)
     command_log.record(receipt)
     command_log.expect(envelope, suffix, receipt)
