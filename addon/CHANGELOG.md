@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- W5/CTW3 behind a relay parent: writes now wait for the parent's
+  `ble_relay_over(result=0)` before the frame is sent (it was forwarded into a
+  link that was not up yet, so mode writes never applied), the cmd-220 mode
+  payload is `[power, mode]`, and a write is resent at most twice when the
+  accessory does not answer. Controls no longer reflect a write optimistically;
+  a confirmation read is requested and the panel shows the choice as pending
+  until the device reports it (upstream PR #60, field-verified there on a W5
+  and a CTW3). Home Assistant writes run beside the command loop, so a silent
+  accessory no longer delays other commands.
 - D4H/D4SH: the `dev_state_report` reply's `time` carries the device's own UTC
   offset instead of `+0000`. Their firmware sets its clock's timezone from it,
   so scheduled meals fired hours late on a non-UTC install (upstream PR #30,

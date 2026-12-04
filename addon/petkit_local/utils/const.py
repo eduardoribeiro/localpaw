@@ -65,7 +65,9 @@ DEVICE_TYPES_FEEDER_NEXT_GEN = {"d4h", "d4sh"}
 # `dev_state_report`'s reply `time` (`get_ctime_timezone`). Live D4H2 via proxy
 # mode: the cloud answered `+0200`, the box logged `timezone = 2.00` and a
 # scheduled meal fired on the wall-clock minute; our `+0000` fired it two hours
-# late (upstream alex-so-3/petkit-local PR #30). D4H and D4SH run the same
+# late (upstream alex-so-3/petkit-local PR #30). Also seen on a D4SH at UTC-5
+# (PR #60 notes, 2026-12-02): `+0000` reset its timezone at every boot.
+# D4H and D4SH run the same
 # `ctrl` image. Every other model keeps the historical UTC `+0000` until a
 # capture shows what it does with the offset.
 DEVICE_TYPES_STATE_REPORT_LOCAL_TIME = DEVICE_TYPES_FEEDER_NEXT_GEN
