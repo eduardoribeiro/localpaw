@@ -45,7 +45,7 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 - [ ] **D4SH proxy/schedules:** investigate [issue #49](https://github.com/alex-so-3/petkit-local/issues/49) (offline in MQTT, schedule and portions missing, RCE guard interaction) with sanitized captures. Proxy learning may help settings but does not by itself prove connectivity or delivery.
 - [ ] **Fountain import via feeder:** [issue #45](https://github.com/alex-so-3/petkit-local/issues/45) reports Eversweet Max not found when importing a feeder-linked fountain. Verify cloud fetch credentials, parent and accessory types and actual response; do not promise direct BLE solves relay import.
 - [ ] **MQTT 5 fallback:** evaluate [PR #41](https://github.com/alex-so-3/petkit-local/pull/41), which sends a v5-shaped unsupported-version response so T6 firmware can fall back to 3.1.1 faster. It is not MQTT 5 support; upstream has not observed the new path on hardware. Test concurrent sessions, amqtt versions and 3.1.1 regressions.
-- [ ] **W7H deep clean:** review [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52): captured Deep Clean, pump-fault reset, stage and result. Sequence after W7H safety work; keep the boiling-water prerequisite visible and result meanings model-specific.
+- [x] **W7H deep clean:** ported [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52) on `feat/w7h-deep-clean`, after the Step 1a guard: Deep Clean (`start_action: 4`), `reset_cycle_pump`, stage/last-run/result sensors and graded codes. The boiling-water prerequisite is in the panel's confirmation prompt; queued runs expire (ADR-0008). Fixture-tested; hardware-unverified here.
 - [x] **HTTP HA event types:** PR #15 declares numeric HTTP reports per device model using `events/codes.py`, preserving existing entity keys and MQTT event names. Hardware verification remains model-specific.
 
 ## Phase 2 delivery sequence (OpenPaw, 2.9.x)
@@ -79,7 +79,7 @@ in the sections below.
 | PR #29 / issue #36 single-hopper `a` | `a` ported for `d4h` (Step 1b); surplus-skip and entity paths open | Step 1b; rest as follow-up |
 | PR #30, PR #47 device time / DST | ported, model-gated (Step 1c) | Step 1c; widen with evidence |
 | PR #60 / issue #59 W5/CTW3 relay writes | ported (Step 1d); W7H labels open | Step 1d — hardware-verify W5 and CTW3 |
-| PR #54 / issue #52 W7H deep clean | open | P2.4, after Step 1a |
+| PR #54 / issue #52 W7H deep clean | ported (after P2.4) | done; hardware-verify |
 | PR #41 MQTT 5 refusal | open | Phase 2 side PR |
 | Issue #62 D4SH fw 916, issue #56 `httpd -f` | open | patcher safety; investigate before any change |
 | PR #46 CLI BLE provisioner | open | Phase 3 manufacturer-aware provisioning |

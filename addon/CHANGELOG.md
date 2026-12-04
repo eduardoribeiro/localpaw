@@ -2,6 +2,12 @@
 
 ## 2.8.0
 
+- W7H: Deep Clean (`start_action: 4`) and Reset Circulation Pump buttons, plus
+  Deep Clean Stage, Last Deep Clean and Last Deep Clean Result sensors, from
+  the official app's capture (upstream PR #54 / issue #52). The panel asks for
+  confirmation and says that boiling water must be poured in; without it the
+  run aborts and latches a pump fault that Reset Circulation Pump clears. A
+  queued Deep Clean expires like any other actuator command.
 - Command receipts now use evidence the devices already send: a matching
   MQTT `_reply` marks a command `acknowledged` (received, effect unproven); a
   feed report echoing our feed id with a dispensed amount marks it

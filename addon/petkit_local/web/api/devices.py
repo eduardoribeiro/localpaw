@@ -81,6 +81,18 @@ if TYPE_CHECKING:
 # as the one you are recovering from is exactly backwards.
 DESTRUCTIVE_ACTIONS = {
     "dump_litter", "maintenance_start", "reset_n50", "reset_n60", "reset_desiccant",
+    "fountain_deep_clean",
+}
+
+#: The confirmation an action asks for when the generic "Send X?" would hide a
+#: prerequisite. A W7H Deep Clean needs boiling water poured in by a person;
+#: without it the run aborts (result 16) and latches a pump fault that blocks
+#: every later Deep Clean until it is reset (upstream PR #54).
+ACTION_PROMPTS = {
+    "fountain_deep_clean": (
+        "Deep Clean needs you at the fountain to pour in boiling water when it asks. "
+        "Without it the run aborts and latches a pump fault; clear that with "
+        "Reset Circulation Pump. Start Deep Clean now?"),
 }
 
 
@@ -276,7 +288,8 @@ async def api_device_detail(request: web.Request) -> web.Response:
         # to hit by accident were in the middle of the ones you press daily.
         "actions": sorted(
             ({"key": e.key, "name": e.name,
-              "destructive": e.key in DESTRUCTIVE_ACTIONS}
+              "destructive": e.key in DESTRUCTIVE_ACTIONS,
+              "prompt": ACTION_PROMPTS.get(e.key)}
              for e in entities if e.component == "button" and e.key in ALL_ACTIONS),
             key=lambda a: a["destructive"]),
         # The sidecars, so rendering one device costs one request. With a panel
