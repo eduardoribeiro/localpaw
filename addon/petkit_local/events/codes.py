@@ -1074,6 +1074,21 @@ FOUNTAIN_W7H_START_ACTIONS = frozenset({
 #: Neither belongs behind a button labelled with a cleaning cycle.
 FOUNTAIN_W7H_START_ACTIONS_NOT_WORK = frozenset({7, 32})
 
+#: Accepted values that take the device down. Never built, never relayed.
+#:
+#: Being on the accept list above is not proof a value is safe. Upstream
+#: alex-so-3/petkit-local PR #39 captured the official app driving a W7H on
+#: firmware 456 (2026-10-04): the app has no control that sends 5, and every
+#: one of three `start_action: 5` publishes dropped the MQTT session within
+#: 8 ms, killed `ctrl` and ended in a watchdog reboot (`reboot_reason=3`),
+#: with signup 30-75 s later. An unsynced forced reboot risks the UBIFS app
+#: partition. Over 8 days `1`, `2` and every `property.set` caused no drop.
+#: `FOUNTAIN_W7H_WORK_MODES[5]` stays: a device REPORTING that mode is still
+#: decoded; only sending it is forbidden.
+FOUNTAIN_W7H_START_ACTIONS_CRASH: dict[int, tuple[str, str]] = {
+    5: ("crashes ctrl (watchdog reboot, reboot_reason=3); upstream PR #39", CONFIRMED),
+}
+
 
 def work_modes_for(device_type: str | None = None) -> dict[int, str]:
     """The `action`/`workMode` enum for this device model.

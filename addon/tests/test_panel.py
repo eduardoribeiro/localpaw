@@ -1834,3 +1834,56 @@ async def test_an_impossible_offset_is_refused():
         assert "timezone" not in reg.get(1).config
     finally:
         await c.close()
+
+
+async def test_w7h_refuses_water_change_and_litter_actions_by_name():
+    """`start_action: 5` crashes a W7H (upstream PR #39). Neither the removed
+    button's name nor a litter action's `start_action` may reach it."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="w7h", serial_number="W")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        for action in ("fountain_water_change", "cleaning_start", "dump_litter"):
+            r = await c.post("/api/devices/1/command", json={"action": action})
+            assert r.status == 400, action
+        r = await c.post("/api/devices/1/command", json={"action": "fountain_flush"})
+        assert r.status == 200
+        assert len(reg.get(1).command_queue) == 1
+    finally:
+        await c.close()
+
+
+@pytest.mark.parametrize("payload", [
+    {"method": "thing.service.start", "params": {"start_action": 5}},
+    {"method": "thing.service.start", "params": {"start_action": "5"}},
+    json.dumps({"method": "thing.service.start", "params": {"start_action": 5}}),
+])
+async def test_w7h_raw_command_cannot_send_the_crashing_action(payload):
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="w7h", serial_number="W")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/devices/1/command",
+                         json={"suffix": "start", "payload": payload})
+        assert r.status == 400
+        assert not reg.get(1).command_queue
+    finally:
+        await c.close()
+
+
+async def test_raw_start_action_5_still_reaches_a_litter_box():
+    """5 is a litter-box action too; the guard is W7H-only."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/devices/1/command", json={
+            "suffix": "start",
+            "payload": {"method": "thing.service.start", "params": {"start_action": 5}}})
+        assert r.status == 200
+        assert reg.get(1).command_queue
+    finally:
+        await c.close()

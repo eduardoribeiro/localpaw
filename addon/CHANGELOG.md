@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- W7H: remove Water Change. It sent `start_action: 5`, which the official app
+  never sends and which crashed the device (watchdog reboot) every time it was
+  captured on firmware 456 (upstream PR #39). The command can no longer be
+  built, the panel refuses it on the raw-command path and refuses litter-box
+  actions on a W7H by name, and its Home Assistant entity is cleared on the
+  next discovery publish. A reported water-change mode is still decoded.
+  Hardware-unverified here.
+
 ## 2.7.0
 
 - Browse retained device reports, readings and observed summaries from the
