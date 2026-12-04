@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.0
 
 - W5/CTW3 behind a relay parent: writes now wait for the parent's
   `ble_relay_over(result=0)` before the frame is sent (it was forwarded into a
@@ -33,6 +33,12 @@
   actions on a W7H by name, and its Home Assistant entity is cleared on the
   next discovery publish. A reported water-change mode is still decoded.
   Hardware-unverified here.
+
+Upgrade note: the W7H Water Change button is removed, so an automation that
+presses it will stop working. None of these changes has been validated on
+physical devices yet; each comes from an upstream report or capture and passes
+the automated tests. Please report anything odd with W5/CTW3 controls, D4H
+schedules or device clocks after a daylight-saving change.
 
 ## 2.7.0
 

@@ -1,6 +1,6 @@
 # PetKit Home — context and roadmap
 
-Snapshot: 2026-12-04, 2.7.0 released (`f941eea`); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
+Snapshot: 2026-12-04, 2.8.0 release candidate (2.7.0 released at `f941eea`, plus the upstream safety ports); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below for 2.9.x. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
 
 ## Context and goals
 
@@ -15,7 +15,7 @@ Fork work already released: 2.2.1 includes local D4S support (upstream [PR #43](
 ## Recommended order
 
 1. **Upstream safety and correctness ports (Step 1, before Phase 2):** W7H water-change crash (#39), single-hopper scheduled feeds (#29/#36), device time/DST (#30/#47), BLE relay write sequencing (#60). One small PR each; see [Upstream tracking](#upstream-tracking). Investigate the D4SH firmware-916 command/patcher report and hardware-verify the released proxy redaction fix.
-2. **OpenPaw Phase 2 — manufacturer abstraction (2.8.x):** core contracts, manufacturer-neutral history, one command-delivery path with actuator expiry, command evidence, thin PetKit adapter and an HA integration boundary. See [Phase 2 delivery sequence](#phase-2-delivery-sequence-openpaw-28x).
+2. **OpenPaw Phase 2 — manufacturer abstraction (2.9.x):** core contracts, manufacturer-neutral history, one command-delivery path with actuator expiry, command evidence, thin PetKit adapter and an HA integration boundary. See [Phase 2 delivery sequence](#phase-2-delivery-sequence-openpaw-29x).
 3. **Durable history follow-ups:** the [Phase 1 follow-ups](#phase-1-follow-ups-non-blocking) and longer-term reporting below. See [the storage audit and staged design](docs/PERSISTENT_HISTORY.md).
 4. **User-facing fundamentals, in parallel:** start a separately scoped panel redesign, state clarity and pet visibility. Improve D4S/T4 data coverage from evidence. Hardware-verify the proxy settings learning shipped in 2.6.0.
 5. **BLE fountain architecture:** validate integration boundaries and pairing on real hardware before adding transport. Maintain a standalone path.
@@ -48,7 +48,7 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 - [ ] **W7H deep clean:** review [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52): captured Deep Clean, pump-fault reset, stage and result. Sequence after W7H safety work; keep the boiling-water prerequisite visible and result meanings model-specific.
 - [x] **HTTP HA event types:** PR #15 declares numeric HTTP reports per device model using `events/codes.py`, preserving existing entity keys and MQTT event names. Hardware verification remains model-specific.
 
-## Phase 2 delivery sequence (OpenPaw, 2.8.x)
+## Phase 2 delivery sequence (OpenPaw, 2.9.x)
 
 Goal: manufacturer-independent boundaries around the existing PetKit code, with
 no PetKit behaviour change except actuator-command expiry. Architecture
@@ -58,7 +58,7 @@ refreshes [Upstream tracking](#upstream-tracking). No release without approval.
 
 - [x] **Step 0 — documentation reconciliation:** TODO, persistent-history status, master spec Phase 2 split and ADRs 0001–0009.
 - [ ] **P2.1 Core contracts** (`petkit_local/core/`): `DeviceIdentity` and relationships, `Capability` with support grade, `CommandRequest`/`CommandReceipt`/`CommandState`, `ManufacturerAdapter` Protocol, `DeviceSnapshot`, `AdapterHost`. Import-boundary test: `core/` imports no manufacturer, transport or integration module.
-- [ ] **P2.2 Manufacturer-neutral history:** move the PetKit `READINGS` key map to `manufacturers/petkit/`; history store and episodes receive a `DeviceIdentity` instead of literal `"petkit"`; additive `manufacturer`/`native_id` on `history_episodes` with a named resumable backfill and a pre-2.8 database migration test.
+- [ ] **P2.2 Manufacturer-neutral history:** move the PetKit `READINGS` key map to `manufacturers/petkit/`; history store and episodes receive a `DeviceIdentity` instead of literal `"petkit"`; additive `manufacturer`/`native_id` on `history_episodes` with a named resumable backfill and a 2.7.x database migration test.
 - [ ] **P2.3 One command-delivery path:** replace the duplicated MQTT-or-queue logic (`ha/command_router.py`, `web/api/_common.py::_deliver`, direct `command_queue.append` sites) with one PetKit delivery service returning a receipt. Actuator commands (feed, cancel, clean, dump, deodorize, water change, start actions) expire after a configurable TTL (default 60 s): dropped synchronously inside `pop_commands` (no added await) and recorded `expired`. Settings writes keep current behaviour. Bounded in-memory command log with read-only API. No retries.
 - [ ] **P2.4 Command evidence:** `thing/service/{name}_reply` matched by device, service and envelope id → `acknowledged` (record only); D4S feed-id echo → `confirmed`; `property/post` echo of a written key → `confirmed`. Anything else stays `sent`/`unknown`. Then port W7H deep clean (upstream #54) on top.
 - [ ] **P2.5 Thin PetKit adapter:** `manufacturers/petkit/adapter.py` wraps the PetKit parts of startup/shutdown in the existing order, lists devices as snapshots (BLE `link_with` and K3 as children), exposes graded capabilities and executes through P2.3. Read-only `/api/v2/devices`, `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities`, `/api/v2/commands/{id}`; no v2 mutations until standalone authentication (Phase 3).
