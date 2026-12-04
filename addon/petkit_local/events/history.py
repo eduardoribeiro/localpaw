@@ -8,16 +8,14 @@ from __future__ import annotations
 import json
 import logging
 import math
-from dataclasses import dataclass
 from typing import Any
 
+# The identity contract lives in `core` (ADR-0003); re-exported for callers here.
+from petkit_local.core.identity import DeviceIdentity
+
+__all__ = ["DeviceIdentity", "event_key", "readings_from_state", "record_report_readings"]
+
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class DeviceIdentity:
-    manufacturer: str
-    native_id: str
 
 
 def event_key(identity: DeviceIdentity, uid: str | None, row_id: int) -> str:
