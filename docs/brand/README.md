@@ -12,6 +12,17 @@ The house is a generic shape. The Home Assistant name and logo belong to the Ope
 mark is meant to sit beside Home Assistant, not to look like its own logo. Before adopting any closer
 resemblance, read their brand guidelines.
 
+### Variants
+
+| File | Use |
+|---|---|
+| `mark-draft.svg` | Blue house, white paw. The default, on light or neutral backgrounds. |
+| `mark-draft-white.svg` | White house with the paw **cut out**, so the background shows through it. For dark or blue backgrounds, a coloured header, or a favicon on a dark tab bar. |
+
+The paw in the white version is a real cut-out (an SVG mask), not a painted colour, so it takes on whatever
+is behind the mark. Keep the mask when editing it, and export PNGs with a transparent background.
+Some very old SVG renderers ignore masks; any PNG export is unaffected.
+
 ### What adopting it would involve
 
 | Asset | Today | Change |
@@ -27,7 +38,7 @@ user-facing rename, so people see one change, not two.
 
 ### Open design questions
 
-- A one-colour version (for dark backgrounds, favicons and print).
+- A single-ink version for print and embossing (the white version covers dark backgrounds).
 - Whether the paw should stay a generic print or be given a detail (a heart in the pad, say); the plain one
   is the safest at small sizes.
 - Whether the house outline should be the full shape or only a roof line.
