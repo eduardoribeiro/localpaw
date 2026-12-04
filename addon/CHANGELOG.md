@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- D4H/D4H2: scheduled meals are served with the single `a` amount the
+  firmware reads instead of `a1`/`a2`, which ran the feed cycle and dispensed
+  nothing (upstream issue #36 / PR #29). `a` is the device's raw unit (about 10
+  per portion, per one capture), so the editor shows "Amount" and a new meal
+  defaults to 10; a legacy `a1` is read as `a` when re-saved. Dual-hopper and
+  ESP32 single-hopper feeders are unchanged. Hardware-unverified here.
 - W7H: remove Water Change. It sent `start_action: 5`, which the official app
   never sends and which crashed the device (watchdog reboot) every time it was
   captured on firmware 456 (upstream PR #39). The command can no longer be
