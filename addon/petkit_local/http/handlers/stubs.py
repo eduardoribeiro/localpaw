@@ -31,7 +31,7 @@ from petkit_local.events.ingest import (
     parse_event_report_form,
 )
 from petkit_local.events.feeding_history import manual_feed_origin
-from petkit_local.events.history import record_report_readings
+from petkit_local.manufacturers.petkit.readings import record_report_readings
 from petkit_local.events.normalize import parse_snapshot_readings
 from petkit_local.http.handlers._common import (
     device_id, no_device_response, request_device,
