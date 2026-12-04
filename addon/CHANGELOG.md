@@ -2,6 +2,14 @@
 
 ## 2.8.0
 
+- Every command now goes through one delivery path that records a receipt
+  (`queued`, `sent`, `expired`; MQTT stops at `sent`, because the broker
+  reports nothing more). The panel's command response adds `request_id` and
+  `state`, and `GET /api/commands` / `/api/commands/{id}` show recent receipts
+  (in memory, read-only).
+- A feed, cancel-feed or `start` action (clean, dump, deodorize, W7H jobs)
+  waiting for an HTTP device's next poll is dropped after 60 seconds instead of
+  running whenever the device returns. Settings writes are unaffected.
 - W5/CTW3 behind a relay parent: writes now wait for the parent's
   `ble_relay_over(result=0)` before the frame is sent (it was forwarded into a
   link that was not up yet, so mode writes never applied), the cmd-220 mode

@@ -14,5 +14,5 @@ not yet implemented) or `superseded`.
 | [0005](0005-additive-persistence-evolution.md) | Additive persistence evolution | accepted |
 | [0006](0006-adapter-boundary-and-imports.md) | Adapter boundary and import rules | proposed |
 | [0007](0007-three-mqtt-roles.md) | Three MQTT roles stay separate | accepted |
-| [0008](0008-command-lifecycle-and-actuator-expiry.md) | Command lifecycle and actuator expiry | proposed |
+| [0008](0008-command-lifecycle-and-actuator-expiry.md) | Command lifecycle and actuator expiry | accepted |
 | [0009](0009-backward-compatible-identifiers.md) | Backward-compatible identifiers | accepted |
