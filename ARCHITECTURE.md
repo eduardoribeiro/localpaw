@@ -50,6 +50,7 @@ petkit_local/
 ├── manufacturers/petkit/  PetKit behaviour behind the shared contracts (ADR-0002):
 │                  timezone_sync.py re-pushes a locale-derived UTC offset across DST
 │                  readings.py which PetKit state fields become shared-history readings
+│                  delivery.py the one MQTT-or-heartbeat path, receipts, actuator expiry
 ├── events/        codes.py THE protocol tables · decode.py renders values for humans
 │                  normalize.py transport -> row · sessions.py rows -> visits
 │                  history.py identity/readings · episodes.py contributions
