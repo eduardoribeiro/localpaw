@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- D4H/D4SH: the `dev_state_report` reply's `time` carries the device's own UTC
+  offset instead of `+0000`. Their firmware sets its clock's timezone from it,
+  so scheduled meals fired hours late on a non-UTC install (upstream PR #30,
+  confirmed there on a D4H2). Other models keep `+0000` pending evidence.
+- T5, D4H, D4SH and W7H: when the offset comes from the device's locale (no
+  manual override), it is pushed again as a string `property.set{timezone}`
+  when DST changes it, at most once per change, and forgotten at the next
+  signup (upstream PR #47). Nothing reaches PetKit. The panel's manual push now
+  shares the same code and the timezone view shows what was last pushed.
 - D4H/D4H2: scheduled meals are served with the single `a` amount the
   firmware reads instead of `a1`/`a2`, which ran the feed cycle and dispensed
   nothing (upstream issue #36 / PR #29). `a` is the device's raw unit (about 10
