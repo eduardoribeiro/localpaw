@@ -60,6 +60,22 @@ DEVICE_TYPES_FEEDER_SCHEDULE_A = {"d4h"}
 # Feeder Mini) run different firmware entirely, and extending a finding to them
 # would be extrapolation, not evidence.
 DEVICE_TYPES_FEEDER_NEXT_GEN = {"d4h", "d4sh"}
+
+# Models confirmed to set their RTC's timezone from the offset in
+# `dev_state_report`'s reply `time` (`get_ctime_timezone`). Live D4H2 via proxy
+# mode: the cloud answered `+0200`, the box logged `timezone = 2.00` and a
+# scheduled meal fired on the wall-clock minute; our `+0000` fired it two hours
+# late (upstream alex-so-3/petkit-local PR #30). D4H and D4SH run the same
+# `ctrl` image. Every other model keeps the historical UTC `+0000` until a
+# capture shows what it does with the offset.
+DEVICE_TYPES_STATE_REPORT_LOCAL_TIME = DEVICE_TYPES_FEEDER_NEXT_GEN
+
+# Models whose firmware has the runtime `property.set{timezone}` handler that
+# reads a JSON STRING (`parse_recv_property_set_normal`): verified live on a T5;
+# present in the D4SH 867 `ctrl` (shared by the D4H) and the W7H `ctrl`. Only
+# these get the automatic DST push (`manufacturers/petkit/timezone_sync.py`);
+# a manual push from the panel still reaches any model.
+DEVICE_TYPES_TIMEZONE_PROPERTY_SET = {"t5", "d4h", "d4sh", "w7h"}
 DEVICE_TYPES_WATER_FOUNTAIN = {"w4", "w5", "ctw2", "ctw3", "w7h"}
 DEVICE_TYPES_PURIFIER = {"k2", "k3"}
 DEVICE_TYPES_ALL = DEVICE_TYPES_LITTER | DEVICE_TYPES_FEEDER | DEVICE_TYPES_WATER_FOUNTAIN | DEVICE_TYPES_PURIFIER
