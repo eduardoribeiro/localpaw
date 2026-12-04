@@ -1584,3 +1584,26 @@ async def test_shutdown_cancels_a_write_still_waiting():
     await started.wait()
     await asyncio.wait_for(router.cancel_ble_writes(), timeout=1)
     assert task.cancelled() and not router._ble_tasks
+
+
+def test_w5_settings_block_matches_the_layout_three_implementations_agree_on():
+    """The first 13 bytes of cmd 221: smart on/off minutes, lamp switch and
+    brightness, lamp on/off times, DND switch, DND start/end times -- times as
+    big-endian minutes from midnight. This is the order of the official app's
+    relay frame, slespersen/PetkitW5BLEMQTT's `Device.config` and aavdberg's
+    builder. The 14th `isLock` byte is deliberately NOT part of this pin: its
+    presence is unresolved (see the note in devices/ble/w5.py)."""
+    from petkit_local.devices.ble.w5 import (
+        W5_CONFIG_LEN, w5_config_payload,
+    )
+
+    state = {"smartWorkingTime": 3, "smartSleepTime": 5, "lampRingSwitch": 1,
+             "lampRingBrightness": 2, "lampRingLightUpTime": 0x0123,
+             "lampRingGoOutTime": 0x0456, "noDisturbingSwitch": 1,
+             "noDisturbingStartTime": 0x04B0, "noDisturbingEndTime": 0x01E0}
+    payload = w5_config_payload(state)
+    assert len(payload) == W5_CONFIG_LEN == 13
+    assert list(payload) == [3, 5, 1, 2, 0x01, 0x23, 0x04, 0x56, 1,
+                             0x04, 0xB0, 0x01, 0xE0]
+    assert len(w5_config_payload({**state, "isLock": 1}, include_lock=True)) == 14
+    assert w5_config_payload({k: v for k, v in state.items() if k != "smartSleepTime"}) is None

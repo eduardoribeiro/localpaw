@@ -171,26 +171,38 @@ def w5_mode_payload(power: int, mode: int) -> bytes:
     return bytes([power & 0xFF, mode & 0xFF])
 
 
-#: The 13 bytes every field-proven W5 builder writes for cmd 221. The official
-#: app's relay commands (petkitaio `w5_command_data_creator`, replayed against
-#: PetKit's own BLE-relay firmware) and slespersen's direct-BLE builder both
-#: stop after `noDisturbingEndTime` — neither ever sends a lock byte. The
-#: trailing `isLock` byte aavdberg's generic builder appends is the one
-#: difference, and it is the leading suspect for the live W5 that ACKed every
-#: settings write with `01` and then re-read unchanged on its own cmd 221: the
-#: fountain ACKs any well-framed frame, so a block one byte longer than the
-#: firmware parses is ACKed and ignored exactly like a bad mode payload was.
-#: mr-ransel documents "13-14" but never sent a write; aavdberg's 14-byte
-#: builder is field-proven on CTW3 only, whose W5 support is still a wish.
+#: The 13-byte core of cmd 221, and the open question of a 14th byte.
+#:
+#: Three independent sources agree on the first 13 bytes, in this order, with
+#: both time fields big-endian: the official app's relay commands (petkitaio
+#: `w5_command_data_creator`, replayed against PetKit's own BLE-relay
+#: firmware), slespersen/PetkitW5BLEMQTT (`Commands.set_device_config` over
+#: `Device.config`) and aavdberg/ha-petkit.
+#:
+#: Whether a 14th `isLock` byte belongs on the wire is NOT settled:
+#: * the official app's relay frame and aavdberg's generic builder differ on it;
+#: * slespersen's builder DOES send it -- its `Device.config` ends with
+#:   `is_locked`, and a write is `list(config.values())`, so 14 bytes whenever
+#:   the device's cmd-211 reply was 14 bytes (its parser stores `None` for a
+#:   shorter reply, which that builder cannot send). This corrects an earlier
+#:   note here that said it stopped after `noDisturbingEndTime`;
+#: * mr-ransel documents "13-14" but never sent a write;
+#: * none of them records a W5 settings write verified against the pump's
+#:   behaviour. A live W5 ACKed every settings write with `01` and re-read
+#:   unchanged on its own cmd 221, and the fountain ACKs any well-framed frame,
+#:   so neither a 13- nor a 14-byte block is proven or disproven by this.
+#: Only a W5 on the bench settles it; until then only a child-lock write sends
+#: the 14th byte (`include_lock`).
 
 
 def w5_config_payload(state: dict[str, Any], *, include_lock: bool = False) -> bytes | None:
     """cmd 221 on a W5/W4/CTW2 — the 13-byte settings block.
 
     `include_lock` appends the optional 14th `isLock` byte. Only a child-lock
-    write asks for it: no field-proven builder has ever sent it, so every other
-    write stays byte-identical to the official app's frame, and the lock write
-    at least has a chance instead of being silently out of range forever.
+    write asks for it, so every other write stays byte-identical to the
+    official app's relay frame, and the lock write at least has a chance
+    instead of being silently out of range forever. See the note above on why
+    the 14th byte is unresolved.
 
     Returns None until a cmd-211 has been decoded for this accessory. Both
     schedules live in this block as minutes from midnight, and writing it from
