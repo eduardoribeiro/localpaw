@@ -4,8 +4,9 @@ Status: **draft, not adopted** (2026-12-04). Nothing here replaces a shipped ass
 
 ## `mark-draft.svg`
 
-A pictorial mark with no text, so it works under any name: a dog and a cat inside a house, white on the
-project's accent blue (`#03A9F4`, from [DESIGN.md](../../DESIGN.md)). It stays legible at 48 px.
+A pictorial mark with no text: a white paw print inside a house, on the project's accent blue (`#03A9F4`,
+from [DESIGN.md](../../DESIGN.md)). The paw says the pet, the house says home and local, and together they
+suit the name LocalPaw. It stays legible down to 24 px, so it works as a favicon.
 
 The house is a generic shape. The Home Assistant name and logo belong to the Open Home Foundation, and this
 mark is meant to sit beside Home Assistant, not to look like its own logo. Before adopting any closer
@@ -27,5 +28,6 @@ user-facing rename, so people see one change, not two.
 ### Open design questions
 
 - A one-colour version (for dark backgrounds, favicons and print).
-- Whether the dog and cat should be tied to any breed or colour, or stay neutral as drawn.
+- Whether the paw should stay a generic print or be given a detail (a heart in the pad, say); the plain one
+  is the safest at small sizes.
 - Whether the house outline should be the full shape or only a roof line.
