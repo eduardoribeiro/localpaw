@@ -154,3 +154,78 @@ async def test_panel_reports_the_receipt_and_serves_it():
         assert [i["request_id"] for i in (await r.json())["items"]] == [out["request_id"]]
         assert (await c.get("/api/commands/nope")).status == 404
         assert (await c.get("/api/commands?device=x")).status == 400
+
+
+# --- evidence (P2.4) ---------------------------------------------------------
+
+from petkit_local.manufacturers.petkit.delivery import (  # noqa: E402
+    note_feed_report, note_property_post, note_service_reply,
+)
+
+
+async def test_a_matching_reply_acknowledges_but_never_confirms():
+    d = Device(device_type="t5", petkit_id=1, serial_number="S")
+    d.mqtt_connected = True
+    suffix, env = _clean()
+    receipt = await deliver(d, suffix, env, bridge=Bridge())
+    assert not note_service_reply(d, "start", {"id": "999"})          # not ours
+    assert note_service_reply(d, "start", {"id": env["id"], "code": 200})
+    assert receipt.state is CommandState.ACKNOWLEDGED and "code 200" in receipt.detail
+
+
+async def test_an_ambiguous_reply_upgrades_nothing():
+    """Envelope ids are epoch seconds: two starts in one second share one."""
+    d = Device(device_type="t5", petkit_id=1, serial_number="S")
+    d.mqtt_connected = True
+    a = await deliver(d, *_clean(), bridge=Bridge())
+    b = await deliver(d, *_clean(), bridge=Bridge())
+    assert not note_service_reply(d, "start", {"id": "1"})
+    assert a.state is b.state is CommandState.SENT
+
+
+async def test_a_feed_is_confirmed_only_by_a_dispensed_amount():
+    d = Device(device_type="d4s", petkit_id=1, serial_number="S")
+    d.mqtt_connected = True
+    env = {"method": "thing.service.feed_realtime", "id": "7",
+           "params": {"amount1": 1, "amount2": 0, "id": "r_20261204_100_100-1"}}
+    receipt = await deliver(d, "feed_realtime", env, bridge=Bridge())
+    assert note_feed_report(d, {"id": "r_20261204_100_100-1"})          # feed_start
+    assert receipt.state is CommandState.ACKNOWLEDGED
+    assert note_feed_report(d, {"id": "r_20261204_100_100-1", "real_amount1": 1,
+                                "real_amount2": 0, "result": 0})
+    assert receipt.state is CommandState.CONFIRMED
+
+    empty = await deliver(d, "feed_realtime", {**env, "params": {**env["params"], "id": "r2"}},
+                          bridge=Bridge())
+    note_feed_report(d, {"id": "r2", "real_amount1": 0, "real_amount2": 0, "result": 4})
+    assert empty.state is CommandState.ACKNOWLEDGED
+    assert "nothing dispensed (result 4)" in empty.detail
+
+
+async def test_a_property_echo_confirms_the_value_that_was_written():
+    d = Device(device_type="t5", petkit_id=1, serial_number="S")
+    d.mqtt_connected = True
+    lock = await deliver(d, "property/set", make_mqtt_property_set({"manualLock": 1}),
+                         bridge=Bridge())
+    tz = await deliver(d, "property/set", make_mqtt_property_set({"timezone": "5.75"}),
+                       bridge=Bridge())
+    assert note_property_post(d, {"manualLock": 0, "timezone": 3.0}) == 0  # not (yet) ours
+    assert lock.state is tz.state is CommandState.SENT
+    assert note_property_post(d, {"manualLock": 1, "timezone": 5.8}) == 2  # %.1f readback
+    assert lock.state is tz.state is CommandState.CONFIRMED
+
+
+async def test_the_bridge_routes_a_device_reply_to_the_receipt():
+    from petkit_local.mqtt.bridge import MQTTBridge
+
+    reg = DeviceRegistry()
+    d = reg.get_or_create(petkit_id=1, device_type="t5", serial_number="S")
+    d.mqtt_connected = True
+    bridge = MQTTBridge(reg)
+    bridge._client = None  # nothing is published back in this test
+    suffix, env = _clean()
+    receipt = await deliver(d, suffix, env, bridge=Bridge())
+    topic = f"/sys/{d.mqtt_product_key}/{d.mqtt_device_name}/thing/service/start_reply"
+    from tests._fakes import FakeMessage
+    await bridge._handle_message(FakeMessage(topic, json.dumps({"id": env["id"], "code": 200}).encode()))
+    assert receipt.state is CommandState.ACKNOWLEDGED

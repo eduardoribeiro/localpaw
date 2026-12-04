@@ -2,6 +2,12 @@
 
 ## 2.8.0
 
+- Command receipts now use evidence the devices already send: a matching
+  MQTT `_reply` marks a command `acknowledged` (received, effect unproven); a
+  feed report echoing our feed id with a dispensed amount marks it
+  `confirmed` (zero dispensed stays `acknowledged`, with the result); a
+  `property/post` showing the written value marks a settings write
+  `confirmed`. Nothing is inferred beyond that.
 - Every command now goes through one delivery path that records a receipt
   (`queued`, `sent`, `expired`; MQTT stops at `sent`, because the broker
   reports nothing more). The panel's command response adds `request_id` and
