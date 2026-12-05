@@ -5,7 +5,7 @@
 - Renamed to **LocalPaw** (formerly PetKit Home). Display text only: the add-on and repository names, the
   panel title and heading, the README and docs, and the website. Nothing an installation depends on
   changed: the add-on slug, container image, MQTT topics, Home Assistant entity ids and unique ids, device
-  identifiers, storage paths and API routes are exactly as before, so updating needs no migration. The
+  identifiers, storage paths and API routes are exactly as before, so updating needs no migration.
   LocalPaw still supports PetKit devices only; see `docs/MIGRATION.md`.
 - New logo: a paw print inside a house, replacing the dog's head. It is used for the add-on icon and logo, the panel
   header and favicon, and the website. Only the artwork changed; nothing the add-on stores or exposes did.
