@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
 
 - Renamed to **LocalPaw** (formerly PetKit Home). Display text only: the add-on and repository names, the
   panel title and heading, the README and docs, and the website. Nothing an installation depends on
@@ -9,6 +9,11 @@
   LocalPaw still supports PetKit devices only; see `docs/MIGRATION.md`.
 - New logo: a paw print inside a house, replacing the dog's head. It is used for the add-on icon and logo, the panel
   header and favicon, and the website. Only the artwork changed; nothing the add-on stores or exposes did.
+
+Upgrade note: the add-on keeps its slug, image, data and settings, so it updates in place; only its name in
+the Home Assistant add-on store and sidebar changes. Home Assistant entities, device ids, MQTT topics and
+automations are untouched. The repository is listed as "LocalPaw Add-ons". The GitHub repository is still
+named petkit-home, so existing links keep working. Nothing in this release changes device behaviour.
 
 ## 2.9.0
 
