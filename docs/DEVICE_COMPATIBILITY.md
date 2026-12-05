@@ -37,7 +37,7 @@ alex-so-3/petkit-local). It is not a list of tested versions.
 | Product | Codename | Link | Hardware status | Firmware seen | Locality | Known issues and notes |
 |---|---|---|---|---|---|---|
 | Pura X | T3 | Wi-Fi | supported-untested | 1.491 (upstream) | unclassified | HTTPS API on 443, flat MQTT credentials and derived broker DNS reported (upstream #35) |
-| Pura Max | T4 | Wi-Fi | confirmed | 1.652 (owner) | unclassified | Works only while keeping the device's real productKey (upstream #44); MQTT session and signup-loop reports (upstream #33, #34); event 19 is inferred as "deodorizing started" and deodorizing `result 6` is the normal outcome; `litter.percent` and `usedTimes` read 0 (likely until the litter is calibrated); K3 telemetry still under investigation |
+| Pura Max | T4 | Wi-Fi | confirmed | 1.652 (owner) | unclassified | Works only while keeping the device's real productKey (upstream #44); MQTT session and signup-loop reports (upstream #33, #34); event 19 is inferred as "deodorizing started" and deodorizing `result 6` is the normal outcome; `litter.percent` read 0 with an almost-empty box (plausible), while `usedTimes` stayed 0 across 55 visits (unexplained); K3 telemetry still under investigation |
 | Purobot Max Pro 2 | T5 | Wi-Fi | confirmed | — | unclassified | Zero litter and visit counters reported (upstream #58) |
 | Purobot Ultra | T6 | Wi-Fi | confirmed | — | unclassified | The firmware may take longer to fall back to MQTT 3.1.1 (upstream PR #41, not ported) |
 | Purobot Crystal Duo | T7 | Wi-Fi | protocol-verified | — | unclassified | — |
