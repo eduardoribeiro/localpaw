@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A D4 now receives its MQTT credentials as the flat block PetKit's own cloud sends it, instead of the
+  `ali`-wrapped one. This may let a D4 reach the local broker; it is untested on hardware. A D4 that
+  works over HTTP keeps doing so if it ignores the change.
+
 ## 2.10.0
 
 - Renamed to **LocalPaw** (formerly PetKit Home). Display text only: the add-on and repository names, the
