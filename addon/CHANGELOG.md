@@ -10,6 +10,13 @@
   broker are unaffected, and it cannot be switched on or off from the panel. Standalone: `--panel-auth token`
   with `LOCALPAW_PANEL_TOKEN` in the environment. See DOCS.md, "Panel sign-in".
 
+## 2.12.0
+
+- A Bluetooth accessory relayed through a device that talks HTTP is now read. A CTW3 bound to an ESP32
+  feeder (a D4) was relaying its battery, filter and pump readings in `dev_event_report` event 53 and
+  nothing decoded them; they now reach the accessory's entities exactly as relayed MQTT frames do.
+  Writing to such an accessory is still untested.
+
 ## 2.11.0
 
 - Bluetooth fountains: adding one is now guided. **Import from PetKit** leads the accessory card, and when
