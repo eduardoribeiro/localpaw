@@ -119,7 +119,9 @@ DEVICE_TYPES_NEXT_GEN = {"t5", "t6", "t7", "d4h", "d4sh", "w7h"}
 
 # The plain-HTTP WiFi models, named here so nothing has to compute the complement
 # above and pick up the Bluetooth-only ones by accident. ESP32 by the D4, Feeder Mini
-# and T4 images; T3, D3, D4S and `feeder` are placed by their product line (inferred).
+# and T4 images, and the owner's D4S behaves as one (HTTP only, `err=-2319`); localkit
+# lists the Pura Max, Fresh Element Solo and Fresh Element 3 as ESP32. T3 and `feeder`
+# are placed by their product line (inferred).
 #
 # What matters about them here: stock firmware never reaches our broker. It refuses
 # any MQTT server certificate not chained to PetKit's CA, and the only known way

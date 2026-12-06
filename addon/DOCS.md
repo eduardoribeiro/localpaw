@@ -197,7 +197,8 @@ device you choose decides what you get:
 
 | Relaying device | Readings | Control (switches, mode, filter reset) |
 |---|---|---|
-| A Linux model connected to this app's MQTT broker (T5, T6, T7, D4H, D4SH) | yes | yes |
+| A Linux model connected to this app's MQTT broker (T5, T6, T7, D4H, D4SH, after the **MQTT TLS Bypass** patcher) | yes | yes |
+| The same Linux model before it is patched (still on HTTP) | yes | no |
 | An **ESP32 model** (T3, T4, D3, D4, D4S, Feeder, Feeder Mini) | yes | **no** |
 
 An ESP32 model with stock firmware cannot connect to this app's MQTT broker. It only
@@ -207,6 +208,8 @@ firmware. So it talks over HTTP only. It still sends the fountain's readings
 for the fountain. The fountain's controls are therefore **unavailable** in Home
 Assistant and absent from the panel. Its sensors keep working. The panel marks
 such a device **readings only** before you pair anything to it.
+
+The full per-model matrix is in the [device compatibility catalogue](https://github.com/eduardoribeiro/localpaw/blob/main/docs/DEVICE_COMPATIBILITY.md#architecture-and-bluetooth-relay-matrix).
 
 **Coming soon:** direct Bluetooth control through a Home Assistant Bluetooth proxy
 (ESPHome), so a fountain can be controlled without a relaying litter box or feeder.

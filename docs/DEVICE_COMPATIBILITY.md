@@ -70,6 +70,55 @@ alex-so-3/petkit-local). It is not a list of tested versions.
 |---|---|---|---|---|---|---|
 | Pura Air smart spray | K2, K3 | BLE via parent | supported-untested | — | unclassified | Entity definitions assume a Wi-Fi purifier that does not exist; a K3 is bound through its T4 and is not a relay entry |
 
+## Architecture and Bluetooth relay matrix
+
+What each model can do in LocalPaw depends mostly on its platform. The **Linux** models (Ingenic or
+Axera) can hold an MQTT session with this add-on, so commands are instant and they can relay a
+Bluetooth accessory both ways. The **ESP32** models talk plain HTTP. Commands still reach them
+through the heartbeat queue, but a Bluetooth accessory behind one is read-only. The hardware status
+of each model is in the tables above; this matrix does not raise it.
+
+| Product | Codename | Platform | Commands from LocalPaw | Camera / on-device AI | Bluetooth relay for an accessory |
+|---|---|---|---|---|---|
+| Purobot Max Pro 2 | T5 | 🟢 Linux (Ingenic, MIPS) | ✅ Instant over MQTT once the **MQTT TLS Bypass** patcher is applied; otherwise queued for the HTTP heartbeat (~10 s) | ✅ / ✅ | ✅ Readings and control, while on MQTT |
+| Purobot Ultra | T6 | 🟢 Linux (Ingenic, MIPS) | ✅ As T5 | ✅ / ✅ | ✅ As T5 |
+| Purobot Crystal Duo | T7 | 🟢 Linux (Ingenic, MIPS) | ✅ As T5 (protocol-verified only) | ✅ / ✅ | ✅ As T5 (untested) |
+| YumShare Dual-Hopper / 2 | D4SH | 🟢 Linux (Ingenic MIPS; localkit reports Axera on gen 2) | ✅ As T5 on MIPS units | ✅ / gen 2 only | ✅ As T5; W5 and CTW3 field-verified upstream behind a D4SH |
+| YumShare Solo / Solo 2 | D4H | 🟢 Linux (Ingenic, MIPS) | ✅ As T5 | ✅ / Solo 2 only | ✅ As T5 (untested) |
+| EverSweet Ultra AI | W7H | 🟢 Linux (ARM) | ⚠️ HTTP heartbeat queue: the MQTT TLS Bypass patcher is MIPS-only for now | ✅ / ✅ | ❓ Not offered as a relay here; localkit lists it as a Bluetooth proxy |
+| Pura Max | T4 | 🟡 ESP32 | ⚠️ HTTP heartbeat queue (~10 s); stock firmware never reaches the MQTT broker | — | ⚠️ Readings only. A K3 is linked, not relayed, and its consumables arrive in the T4's HTTP telemetry |
+| Pura X | T3 | 🟡 ESP32 (inferred) | ⚠️ As T4 | — | ⚠️ Readings only (inferred) |
+| Fresh Element Gemini | D4S | 🟡 ESP32 | ⚠️ As T4 | — | ⚠️ Readings only (inferred) |
+| Fresh Element Solo | D4 | 🟡 ESP32 | ⚠️ As T4 | — | ⚠️ Readings only, **confirmed** with a CTW3 (2026-12-05) |
+| Feeder D3 | D3 | 🟡 ESP32 (inferred) | ⚠️ As T4 | — | ⚠️ Readings only (inferred) |
+| Feeder / Feeder Mini ¹ | feeder, feedermini | 🟡 ESP32 | ⚠️ As T4 | — | ❌ No Bluetooth radio |
+| EverSweet Max Cordless | CTW3 | 🔵 Bluetooth only | Through its relay | — | Needs a parent |
+| EverSweet Solo 2 | CTW2 | 🔵 Bluetooth only | Through its relay | — | Needs a parent |
+| EverSweet 3 Pro | W5 | 🔵 Bluetooth only | Through its relay | — | Needs a parent |
+| EverSweet | W4 | 🔵 Bluetooth only | Through its relay | — | Needs a parent |
+| Pura Air smart spray | K2, K3 | 🔵 Bluetooth only | K3: settings through its litter box (`k3Config`) | — | Linked to a litter box, never relayed (see AGENTS.md) |
+
+Notes:
+
+- **Every Linux model needs a patch before it reaches the broker.** These models compile PetKit's CA
+  into `ctrl` and refuse any other broker until the **MQTT TLS Bypass** patcher (panel, Patchers tab)
+  is applied. Without it they stay on HTTP: commands still arrive through the heartbeat queue, but a
+  Bluetooth accessory behind them is readings-only too. The camera needs the **Local Camera
+  Streaming** patcher. localkit also modifies these models (over telnet or serial), so "native" does
+  not mean "unmodified".
+- **An ESP32 relay gives readings, not control.** Stock ESP32 firmware only trusts PetKit's CA, and
+  LocalPaw does not ship modified firmware (localkit's OTA image is what makes its ESP32 models a
+  "Bluetooth Proxy"). Such a parent still forwards a fountain's readings over HTTP (event 53), so
+  battery, filter, water and pump sensors work. The controls are unavailable in Home Assistant and
+  absent from the panel (`devices/ble/relay_policy.py`).
+- **If every device you own is ESP32**, a Bluetooth fountain still reports through it but cannot be
+  controlled. Direct Bluetooth control through a Home Assistant Bluetooth proxy (ESPHome) is coming
+  ([ADR-0012](adr/0012-direct-ble-transport.md)). Until then a direct-Bluetooth integration such as
+  [aavdberg/ha-petkit](https://github.com/aavdberg/ha-petkit) can control it, at the cost of
+  duplicated entities.
+- ¹ **Feeder / Feeder Mini** have no Bluetooth radio, so they cannot be provisioned from the
+  Provision tab: they need a DNS redirect of PetKit's API name to this add-on, on port 80.
+
 ## Capabilities
 
 Capabilities are declared per device by the PetKit adapter and graded by evidence (all
