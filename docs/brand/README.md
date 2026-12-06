@@ -28,7 +28,7 @@ renderers ignore masks; PNG exports are unaffected.
 |---|---|
 | `addon/icon.png` | 256×256, transparent corners |
 | `addon/logo.png` | 512×512, transparent corners |
-| `addon/petkit_local/web/static/logo.svg` | the panel header and favicon |
+| `addon/localpaw/web/static/logo.svg` | the panel header and favicon |
 | `website/assets/logo.svg` | the website header, footer and favicon |
 
 `tests/test_brand_assets.py` fails if the SVG copies differ from `mark.svg` or if the PNGs lose their size or

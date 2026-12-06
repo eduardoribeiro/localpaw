@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from petkit_local.ai.pets import PetRegistry
-from petkit_local.events.store import EventStore
+from localpaw.ai.pets import PetRegistry
+from localpaw.events.store import EventStore
 
 
 def pytest_addoption(parser):

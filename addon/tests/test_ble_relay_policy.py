@@ -8,18 +8,18 @@ published it to a topic nobody held, waited ~32 s, and reported it delivered.
 """
 import asyncio
 
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.ble.relay_policy import (
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.ble.relay_policy import (
     RELAY_FULL, RELAY_NO_PARENT, RELAY_NOT_ON_MQTT, RELAY_READINGS_ONLY,
     relay_capability, write_blocked_reason,
 )
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events import codes
-from petkit_local.ha.discovery import build_discovery_payload
-from petkit_local.ha.entities.ble import get_ble_entities
-from petkit_local.ha.entities.sensors import FOUNTAIN_W7H_BINARY_SENSORS, FOUNTAIN_W7H_SENSORS
-from petkit_local.ha.publisher import HAPublisher
-from petkit_local.utils.const import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events import codes
+from localpaw.ha.discovery import build_discovery_payload
+from localpaw.ha.entities.ble import get_ble_entities
+from localpaw.ha.entities.sensors import FOUNTAIN_W7H_BINARY_SENSORS, FOUNTAIN_W7H_SENSORS
+from localpaw.ha.publisher import HAPublisher
+from localpaw.utils.const import (
     DEVICE_TYPES_ALL, DEVICE_TYPES_BLE_ONLY, DEVICE_TYPES_ESP32, DEVICE_TYPES_NEXT_GEN,
 )
 from tests._fakes import FakeMessage, FakeMqttClient
@@ -110,7 +110,7 @@ async def test_the_poll_loop_leaves_an_http_parent_alone(monkeypatch):
 # --- Home Assistant ------------------------------------------------------------
 
 async def test_ha_refuses_a_write_to_an_accessory_behind_an_http_esp32_parent():
-    from petkit_local.ha.command_router import CommandRouter
+    from localpaw.ha.command_router import CommandRouter
 
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=10, device_type="d4", serial_number="P")
@@ -132,26 +132,26 @@ async def test_ha_refuses_a_write_to_an_accessory_behind_an_http_esp32_parent():
     entities = get_ble_entities("ctw3")
     router.set_entities(700, entities)
     suffix = next(e.unique_id_suffix for e in entities if e.key == "ctw3_mode")
-    await router.handle_command(FakeMessage(f"petkit-local/700/cmd/{suffix}", b"smart"))
+    await router.handle_command(FakeMessage(f"localpaw/700/cmd/{suffix}", b"smart"))
     await router.wait_for_ble_writes()
     assert calls == []
 
 
 def test_only_the_controls_carry_the_control_availability_topic():
-    ctl = "petkit-local/700/control_availability"
+    ctl = "localpaw/700/control_availability"
     for e in get_ble_entities("ctw3"):
         p = build_discovery_payload(entity=e, device_id=700, device_type="ctw3",
                                     device_name="CTW3", serial_number="",
-                                    state_topic="petkit-local/700/state",
+                                    state_topic="localpaw/700/state",
                                     control_availability_topic=ctl)
         if e.is_settable:
             assert p["availability_mode"] == "all"
             assert [a["topic"] for a in p["availability"]] == [
-                "petkit-local/700/availability", ctl]
+                "localpaw/700/availability", ctl]
         else:
             # Readings keep flowing through an HTTP parent, so a sensor must
             # stay available while the switches go grey.
-            assert p["availability"]["topic"] == "petkit-local/700/availability"
+            assert p["availability"]["topic"] == "localpaw/700/availability"
             assert "availability_mode" not in p
 
 
@@ -163,7 +163,7 @@ async def test_the_controls_follow_the_parent_and_republish_only_on_a_change():
     pub = HAPublisher(reg, {}, ble_registry=ble)
     pub._client = FakeMqttClient()
     pub._connected = True
-    topic = "petkit-local/700/control_availability"
+    topic = "localpaw/700/control_availability"
 
     def words():
         return [p for t, p, _ in pub._client.published if t == topic]

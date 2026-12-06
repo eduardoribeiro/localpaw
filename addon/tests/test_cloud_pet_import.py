@@ -20,10 +20,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.ai.pets import MAX_CLOUD_FACES, PetRegistry, cloud_pets
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.ai.pets import MAX_CLOUD_FACES, PetRegistry, cloud_pets
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"A" * 60
 
@@ -238,7 +238,7 @@ async def test_something_that_is_not_a_jpeg_is_refused_after_download(
 async def test_an_oversized_photo_is_refused_without_being_kept(
         pet_registry: PetRegistry, event_store, monkeypatch):
     """A Content-Length is not a promise, so the cap is enforced while reading."""
-    import petkit_local.web.api.pets as pets
+    import localpaw.web.api.pets as pets
     monkeypatch.setattr(pets, "MAX_FACE_DOWNLOAD_BYTES", 1024)
     handler, _ = _cloud_with([1], photo=JPEG_BYTES + b"B" * 5000)
     up, base = await _serve(handler)

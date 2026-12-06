@@ -1,6 +1,6 @@
-from petkit_local.devices.base import Device
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.discovery import (
+from localpaw.devices.base import Device
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.ha.discovery import (
     build_discovery_payload, discovery_topic, command_topic_for,
 )
 
@@ -13,7 +13,7 @@ def _build_all(device):
         out.append((e, build_discovery_payload(
             entity=e, device_id=device.petkit_id, device_type=device.device_type,
             device_name="dev", serial_number="SN",
-            state_topic=f"petkit-local/{device.petkit_id}/state",
+            state_topic=f"localpaw/{device.petkit_id}/state",
         )))
     return out
 
@@ -35,7 +35,7 @@ def test_command_topics_unique_and_per_entity():
             cmd_topics.append(p["command_topic"])
     assert len(cmd_topics) == len(set(cmd_topics)), "command topics collide"
     # No two settable entities share a topic -> commands are routable.
-    assert all(t.startswith("petkit-local/7/cmd/") for t in cmd_topics)
+    assert all(t.startswith("localpaw/7/cmd/") for t in cmd_topics)
 
 
 def test_switch_has_state_and_command():
@@ -69,7 +69,7 @@ def test_image_uses_image_topic_not_url():
     assert imgs, "T5 should expose a Last Snapshot image entity"
     for p in imgs:
         assert "url_topic" not in p
-        assert p["image_topic"] == "petkit-local/1/last_snapshot"
+        assert p["image_topic"] == "localpaw/1/last_snapshot"
         assert p["content_type"] == "image/jpeg"
         assert "state_topic" not in p
 
@@ -96,7 +96,7 @@ def test_value_template_well_formed():
 def test_select_state_is_the_label_not_the_raw_device_value():
     """HA validates a select's state against its `options`, so publishing the
     raw device value made every select log `Invalid option ... '2'`."""
-    from petkit_local.ha.discovery import _value_template
+    from localpaw.ha.discovery import _value_template
     d = Device(device_type="t5", petkit_id=1, serial_number="SN")
     sel = next(e for e in get_entities_for_device(d) if e.key == "sand_type")
 
@@ -112,7 +112,7 @@ def test_select_state_is_the_label_not_the_raw_device_value():
 
 
 def test_select_without_explicit_values_maps_by_index():
-    from petkit_local.ha.discovery import _value_template
+    from localpaw.ha.discovery import _value_template
     d = Device(device_type="w7h", petkit_id=1, serial_number="SN")
     sel = next(e for e in get_entities_for_device(d) if e.key == "flow_mode")
     tpl = _value_template(sel)
@@ -124,7 +124,7 @@ def test_select_template_structure_is_balanced_and_complete():
     globals and state), so assert the structure instead. Real rendering
     is verified against Home Assistant itself after deploy: the symptom was
     `Invalid option for select....` in `ha core logs`, which must disappear."""
-    from petkit_local.ha.discovery import _value_template
+    from localpaw.ha.discovery import _value_template
     for dtype, key in (("t5", "sand_type"), ("t5", "cleaning_interval"),
                        ("w7h", "flow_mode")):
         d = Device(device_type=dtype, petkit_id=1, serial_number="SN")
@@ -191,7 +191,7 @@ def test_device_status_decodes_the_work_mode_instead_of_publishing_a_number():
     """The sensor used to publish a bare int, so HA showed "0" and the panel
     showed "0". `decode.work_mode_name` existed for exactly this and its
     docstring already claimed the sensor used it -- nothing called it."""
-    from petkit_local.devices.state_parsers import WORK_MODE_IDLE
+    from localpaw.devices.state_parsers import WORK_MODE_IDLE
 
     d = Device(device_type="t5", petkit_id=1, serial_number="SN")
     e, p = next((e, p) for e, p in _build_all(d) if e.key == "device_status")
@@ -239,13 +239,13 @@ def test_event_entity_payload_reaches_ha_unwrapped():
     assert events, "a T6 announces event entities"
     for e, p in events:
         assert "value_template" not in p
-        assert p["state_topic"] == f"petkit-local/7/event/{e.unique_id_suffix}"
+        assert p["state_topic"] == f"localpaw/7/event/{e.unique_id_suffix}"
         assert set(e.options) <= set(p["event_types"])
 
 
 def test_http_event_types_are_declared_per_device_category():
-    from petkit_local.events.normalize import entity_for_event
-    from petkit_local.events import codes
+    from localpaw.events.normalize import entity_for_event
+    from localpaw.events import codes
 
     for kind in ("t4", "t6", "d4s", "d4sh", "w7h"):
         device = Device(device_type=kind, petkit_id=7, serial_number="SN")

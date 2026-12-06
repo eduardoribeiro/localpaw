@@ -14,13 +14,13 @@ TEST-NET-1 address so the `other`-string parse is still exercised.
 """
 import pytest
 
-from petkit_local.devices import defaults
-from petkit_local.devices.base import Device
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.devices.state_parsers import (
+from localpaw.devices import defaults
+from localpaw.devices.base import Device
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.devices.state_parsers import (
     normalize_property_params, parse_state_report,
 )
-from petkit_local.events import codes
+from localpaw.events import codes
 
 #: A real W7H `property/post`: 42 keys, and every one of them named in the map.
 W7H_PROPERTY_POST = {
@@ -231,7 +231,7 @@ def test_an_error_event_reads_the_same_as_the_matching_bit():
     """The bug: the same fault said "Tray full" arriving on a property post and
     `taryF` arriving as an event, because one path went through the table and
     the other wrote the device's abbreviation straight into the sensor."""
-    from petkit_local.mqtt.bridge import _error_text
+    from localpaw.mqtt.bridge import _error_text
 
     assert _error_text("taryF", "w7h") == "Tray full"
     assert _error_text("taryF,cycL", "w7h") == "Tray full, Circulation pump stalled"
@@ -345,7 +345,7 @@ def test_a_discern_result_links_back_to_the_detection_that_opened_it():
     discern stole the detection's id and the detection got none, so the two
     could never group into one Timeline card.
     """
-    from petkit_local.events import ingest
+    from localpaw.events import ingest
 
     device = Device(device_type="w7h", petkit_id=30000369, serial_number="SN")
     row = ingest.from_mqtt(device, "pet_discern", {
@@ -366,7 +366,7 @@ def test_an_unrecognised_pet_is_not_stored_as_pet_zero():
     against. Stored as an identity it would be resolvable by anyone who binds
     the alias 0, and every unidentified visit would land on that pet.
     """
-    from petkit_local.events import ingest
+    from localpaw.events import ingest
 
     device = Device(device_type="w7h", petkit_id=30000369, serial_number="SN")
     unknown = ingest.from_mqtt(device, "pet_discern", {
@@ -397,7 +397,7 @@ def test_a_fountain_job_is_not_named_out_of_the_litter_enum():
     on a device with no litter — because one global `WORK_MODES` was applied to
     whatever sent the field.
     """
-    from petkit_local.events import decode
+    from localpaw.events import decode
 
     assert decode.event_label("work_start", {"action": 1}, "w7h") \
         == "Flush - work started"
@@ -425,7 +425,7 @@ def test_the_esp32_fountains_keep_the_default_work_enum():
 def test_the_job_buttons_send_actions_the_firmware_accepts():
     """A `start_action` outside the whitelist is discarded by the device with
     no reply, no error and no log — indistinguishable from a lost command."""
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     for key, expected in [("fountain_flush", 1),
@@ -440,7 +440,7 @@ def test_the_job_buttons_send_actions_the_firmware_accepts():
 def test_no_button_sends_an_action_that_is_not_a_job():
     """Two of the twenty accepted values are not work at all: 32 is the camera
     in/out handler, and 7 leaves the dispatcher onto a different queue."""
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     for key in ("fountain_flush", "fountain_refill"):
@@ -452,8 +452,8 @@ def test_no_button_sends_an_action_that_is_not_a_job():
 def test_the_crashing_action_cannot_be_built():
     """`start_action: 5` is accepted by the firmware and crashes it (upstream
     PR #39). Refused, so the panel answers 400 rather than a 500."""
-    from petkit_local.devices.base import Refused
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS, _fountain_start
+    from localpaw.devices.base import Refused
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS, _fountain_start
 
     assert 5 in codes.FOUNTAIN_W7H_START_ACTIONS  # why the whitelist is not enough
     for crash in codes.FOUNTAIN_W7H_START_ACTIONS_CRASH:
@@ -465,7 +465,7 @@ def test_the_crashing_action_cannot_be_built():
 
 
 def test_water_change_is_retired_not_published():
-    from petkit_local.ha.categories import get_retired_entities_for_device
+    from localpaw.ha.categories import get_retired_entities_for_device
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     published = {e.key for e in get_entities_for_device(device)}
@@ -480,8 +480,8 @@ def test_water_change_is_retired_not_published():
 async def test_publishing_discovery_clears_the_retired_button():
     """Dropping the entity only stops re-announcing it; HA keeps a retained
     config alive. The publisher must empty it."""
-    from petkit_local.devices.registry import DeviceRegistry
-    from petkit_local.ha.publisher import HAPublisher
+    from localpaw.devices.registry import DeviceRegistry
+    from localpaw.ha.publisher import HAPublisher
     from tests._fakes import FakeMqttClient
 
     reg = DeviceRegistry()
@@ -499,7 +499,7 @@ async def test_publishing_discovery_clears_the_retired_button():
 
 
 def test_an_action_the_firmware_rejects_cannot_be_built():
-    from petkit_local.manufacturers.petkit.commands import _fountain_start
+    from localpaw.manufacturers.petkit.commands import _fountain_start
 
     for rejected in (0, 6, 8, 13, 14, 33, 99, 107):
         with pytest.raises(ValueError):
@@ -518,8 +518,8 @@ def test_every_settable_w7h_field_is_one_the_firmware_dispatches():
     This is what retired the pause/resume buttons on this model: they wrote
     `power`, which is absent from that list.
     """
-    from petkit_local.ha.commands import handle_ha_command
-    from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX
+    from localpaw.ha.commands import handle_ha_command
+    from localpaw.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="SN")
     device.settings = defaults.default_settings(device)
@@ -546,7 +546,7 @@ def test_every_settable_w7h_field_is_one_the_firmware_dispatches():
 def test_the_settings_envelope_matches_what_the_device_was_seen_to_accept():
     """Shape pinned against a real `thing/service/property/set` captured on the
     wire to this device (2026-07-31)."""
-    from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
+    from localpaw.manufacturers.petkit.commands import make_mqtt_property_set
 
     envelope = make_mqtt_property_set({"petDetection": 1})
     assert envelope["method"] == "thing.service.property.set"
@@ -559,7 +559,7 @@ def test_the_settings_topic_is_covered_by_what_the_broker_subscribes_it_to():
     """The W7H, like the T5, sends no SUBSCRIBE of its own — the broker
     subscribes it on connect. A settings publish landing outside those filters
     would be accepted by the broker and dropped without a trace."""
-    from petkit_local.mqtt import topics
+    from localpaw.mqtt import topics
 
     pk, dn = "a1c6dbcb01", "d_w7h_20260205W90005"
     topic = topics.service_topic(pk, dn, "property/set")

@@ -1,4 +1,4 @@
-from petkit_local.utils.dicts import dig, dig_path, first_of
+from localpaw.utils.dicts import dig, dig_path, first_of
 
 
 def test_dig_descends_nested_mappings():

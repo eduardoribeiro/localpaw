@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from petkit_local.media import transcode
-from petkit_local.media.retention import (
+from localpaw.media import transcode
+from localpaw.media.retention import (
     DEFAULT_RETENTION, RAW_CATEGORY, RAW_MIN_AGE_SEC, THUMBNAIL_CATEGORY, RetentionConfig,
     sweep_directory,
 )
-from petkit_local.web.hub import MAX_TRACKED_DEVICES, MAX_TRACKED_OUTCOMES, EventHub
+from localpaw.web.hub import MAX_TRACKED_DEVICES, MAX_TRACKED_OUTCOMES, EventHub
 
 
 def _file(root: Path, name: str, size: int, age_sec: float) -> Path:
@@ -118,7 +118,7 @@ def test_every_retention_category_is_editable_from_the_panel():
     which is how `wasteCheck` and `healthPic` stayed unreachable. Dropping one
     on purpose means naming it in `NOT_IN_PANEL` with the reason.
     """
-    js = Path(__file__).resolve().parents[1] / "petkit_local/web/static/js/setup.js"
+    js = Path(__file__).resolve().parents[1] / "localpaw/web/static/js/setup.js"
     text = js.read_text()
     labels = text[text.index("const RETENTION_LABELS = {"):]
     labels = labels[: labels.index("};")]

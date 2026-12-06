@@ -8,12 +8,12 @@ web panel's own control emitting the same shape.
 """
 import pytest
 
-from petkit_local.devices import defaults
-from petkit_local.devices.base import Device, Refused
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import _coerce_time, handle_ha_command
-from petkit_local.ha.discovery import build_discovery_payload
-from petkit_local.ha.entities.times import FOUNTAIN_W7H_TIMES
+from localpaw.devices import defaults
+from localpaw.devices.base import Device, Refused
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.ha.commands import _coerce_time, handle_ha_command
+from localpaw.ha.discovery import build_discovery_payload
+from localpaw.ha.entities.times import FOUNTAIN_W7H_TIMES
 
 
 def _fountain():
@@ -75,8 +75,8 @@ def test_the_discovery_payload_is_a_settable_time():
     d, idx = _fountain()
     entity = idx["flush_time"]
     payload = build_discovery_payload(
-        entity, 1, "w7h", "Fountain", "SN", "petkit-local/1/state")
-    assert payload["command_topic"] == "petkit-local/1/cmd/flush_time"
+        entity, 1, "w7h", "Fountain", "SN", "localpaw/1/state")
+    assert payload["command_topic"] == "localpaw/1/cmd/flush_time"
     # HA's time platform has no `format` option, and an unknown key makes it
     # reject the whole discovery message rather than complain about that key.
     assert "format" not in payload
@@ -91,7 +91,7 @@ def test_the_value_template_renders_a_clock_and_blanks_an_unknown():
     d, idx = _fountain()
     tmpl = build_discovery_payload(
         idx["flush_time"], 1, "w7h", "Fountain", "SN",
-        "petkit-local/1/state")["value_template"]
+        "localpaw/1/state")["value_template"]
     assert "value_json.settings.flushTime" in tmpl
     assert "| default(-1) | int(-1)" in tmpl
     assert "'%02d:%02d:%02d' | format" in tmpl

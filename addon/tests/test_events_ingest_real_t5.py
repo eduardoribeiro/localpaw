@@ -10,8 +10,8 @@ inferred.
 from dataclasses import dataclass
 from pathlib import Path
 
-from petkit_local.events import ingest
-from petkit_local.events.store import EventStore
+from localpaw.events import ingest
+from localpaw.events.store import EventStore
 
 REAL_EVENT_REPORTS = [
     # "9": mid-visit weight sample
@@ -198,7 +198,7 @@ def test_cloud_double_is_not_an_sts_capability():
     """It must not be gated by the capability toggles — the device never
     negotiates it by name, so treating it as a disabled capability would
     silently discard every substream upload."""
-    from petkit_local.devices.base import Device
+    from localpaw.devices.base import Device
     assert ingest.CATEGORY_CLOUD_DOUBLE not in Device.CAPABILITY_TYPES
 
 
@@ -255,7 +255,7 @@ async def test_backfill_repairs_stale_event_kind_and_parent_link():
     import json
     import tempfile
     from pathlib import Path
-    from petkit_local.events.store import EventStore
+    from localpaw.events.store import EventStore
 
     with tempfile.TemporaryDirectory() as tmp:
         store = EventStore(Path(tmp) / "petkit.db")
@@ -282,7 +282,7 @@ async def test_backfill_leaves_correct_rows_untouched():
     import json
     import tempfile
     from pathlib import Path
-    from petkit_local.events.store import EventStore
+    from localpaw.events.store import EventStore
 
     with tempfile.TemporaryDirectory() as tmp:
         store = EventStore(Path(tmp) / "petkit.db")
@@ -301,7 +301,7 @@ async def test_backfill_leaves_correct_rows_untouched():
 REAL_MOTION_REPORTS = [
     # "20": the detection itself — a still + a start time, nothing else
     {"event_type": "20", "event_id": "4_10000001_1784743819",
-     "content": {"img": "https://192.0.2.1/petkit-local/t5/10000001/even/20_216EVENT_PREVIEW1784743822",
+     "content": {"img": "https://192.0.2.1/localpaw/t5/10000001/even/20_216EVENT_PREVIEW1784743822",
                  "aesKey": "83359820a8a860dc", "mark": 1784743819,
                  "start_time": 1784743819, "upload": 1, "media": 1}},
     # "24": the result for it. NOTE the device emits INVALID JSON here —

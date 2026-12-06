@@ -22,7 +22,7 @@ are not implemented here yet. Home Assistant remains optional in both add-on and
 ## Packages
 
 ```
-petkit_local/
+localpaw/
 ├── main/          process lifecycle: cli -> wiring -> lifecycle
 ├── config.py      every tunable, from /data/options.json + Supervisor + CLI + panel
 ├── http/          the cloud a device believes it is talking to
@@ -139,7 +139,7 @@ bridge down for all of them at once.
 
 ```
 HA's broker --MQTT--> ha/publisher.py     owns the one connection to it, subscribes
-                        │                 petkit-local/+/cmd/+ and hands the stream on
+                        │                 localpaw/+/cmd/+ and hands the stream on
                         └─> ha/command_router.py
                               └─> ha/commands.py builds the device command
                                     ├─ device.mqtt_connected?  mqtt/bridge.py publishes it

@@ -8,14 +8,14 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.core.adapters import AdapterHost
-from petkit_local.core.capabilities import Access, Support
-from petkit_local.core.commands import CommandState
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.manufacturers.petkit.adapter import PetKitAdapter
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.core.adapters import AdapterHost
+from localpaw.core.capabilities import Access, Support
+from localpaw.core.commands import CommandState
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.manufacturers.petkit.adapter import PetKitAdapter
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "CONTRACTS.md"
 
@@ -65,8 +65,8 @@ async def test_v2_errors_and_read_only_contract():
 
 
 def test_the_command_receipt_shape_and_states_are_pinned():
-    from petkit_local.core.commands import CommandReceipt, CommandRequest
-    from petkit_local.core.identity import DeviceIdentity
+    from localpaw.core.commands import CommandReceipt, CommandRequest
+    from localpaw.core.identity import DeviceIdentity
     assert {str(s) for s in CommandState} == {
         "requested", "rejected", "queued", "sent", "acknowledged", "confirmed", "failed",
         "expired", "unknown"}

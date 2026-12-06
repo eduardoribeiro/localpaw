@@ -1,7 +1,7 @@
 import os
 import tempfile
 
-from petkit_local.utils.paths import (
+from localpaw.utils.paths import (
     UnsafePathError,
     safe_join,
     sanitize_filename,

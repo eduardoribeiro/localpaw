@@ -15,11 +15,11 @@ import json
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.http.proxy import close_proxy_session
-from petkit_local.http.server import create_app
-from petkit_local.web.hub import EventHub
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.http.proxy import close_proxy_session
+from localpaw.http.server import create_app
+from localpaw.web.hub import EventHub
 
 HDR = {"X-Device": "id=100&sn=SN100&type=T5"}
 

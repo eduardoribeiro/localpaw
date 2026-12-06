@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from petkit_local.devices.state_parsers import (DEODORANT_TOTAL_DAYS, WORK_MODE_IDLE,
+from localpaw.devices.state_parsers import (DEODORANT_TOTAL_DAYS, WORK_MODE_IDLE,
                                                 _days_left_from_reset, normalize_property_params,
                                                 parse_state_report)
 
@@ -66,7 +66,7 @@ def test_normalize_safe_on_flat_input():
 
 def test_real_t5_state_report():
     # exact nested shape the T5 posts (form field `state=<JSON>`)
-    from petkit_local.http.handlers.state_report import _extract_state
+    from localpaw.http.handlers.state_report import _extract_state
     import json as _json
     body = {
         "device": {"sw": 1, "pet_in_time": 0},
@@ -327,9 +327,9 @@ def test_advertised_spray_days_matches_the_countdown_total():
     # payloads.py told the device sprayDays=45 while the countdown here used 30,
     # so HA burned down a cartridge the device had been told was half again as
     # long. Both now read one constant; this fails if either is re-hardcoded.
-    from petkit_local.devices import payloads
-    from petkit_local.devices.base import Device
-    from petkit_local.devices.state_parsers import SPRAY_TOTAL_DAYS
+    from localpaw.devices import payloads
+    from localpaw.devices.base import Device
+    from localpaw.devices.state_parsers import SPRAY_TOTAL_DAYS
 
     dev = Device(device_type="t5", petkit_id=1, serial_number="SN")
     info = payloads.to_device_info(dev)["result"]

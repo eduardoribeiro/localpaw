@@ -1,4 +1,4 @@
-"""Tests for petkit_local/http/redact.py — what a proxied cloud reply may contain.
+"""Tests for localpaw/http/redact.py — what a proxied cloud reply may contain.
 
 The point of the module is that rules match on SHAPE, not on endpoint, so most
 tests here plant the same hostile object at four different depths and assert it
@@ -10,9 +10,9 @@ import json
 
 import pytest
 
-from petkit_local.devices import payloads
-from petkit_local.devices.base import Device
-from petkit_local.http.redact import (
+from localpaw.devices import payloads
+from localpaw.devices.base import Device
+from localpaw.http.redact import (
     RULE_MQTT,
     RULE_OSS_STS,
     RULE_OTA,
@@ -597,7 +597,7 @@ REFUSAL = '{"error":{"code":704,"msg":"安全校验失败"}}'.encode()
 
 
 def test_cloud_error_is_recognised_despite_the_200():
-    from petkit_local.http.redact import cloud_error
+    from localpaw.http.redact import cloud_error
     err = cloud_error(REFUSAL)
     assert err is not None and err["code"] == 704
 
@@ -607,7 +607,7 @@ def test_cloud_error_is_recognised_despite_the_200():
     b'{"error": {"msg": "no code"}}',
 ])
 def test_cloud_error_does_not_fire_on_anything_else(body):
-    from petkit_local.http.redact import cloud_error
+    from localpaw.http.redact import cloud_error
     assert cloud_error(body) is None
 
 

@@ -10,11 +10,11 @@ import struct
 
 import pytest
 
-from petkit_local.patchers.cacert import patch_ca_bundle
-from petkit_local.patchers.cloud import patch_cloud
-from petkit_local.patchers.mqtt import patch_ctrl
-from petkit_local.patchers.ssh import DROPBEAR_LOCAL
-from petkit_local.patchers.verify import (
+from localpaw.patchers.cacert import patch_ca_bundle
+from localpaw.patchers.cloud import patch_cloud
+from localpaw.patchers.mqtt import patch_ctrl
+from localpaw.patchers.ssh import DROPBEAR_LOCAL
+from localpaw.patchers.verify import (
     EM_MIPS, ET_DYN, ET_EXEC, assert_ca_bundle, assert_download_plausible,
     assert_mips_elf, describe_elf, is_mips_elf,
 )
@@ -80,7 +80,7 @@ def test_the_shipped_dropbear_is_a_mips_binary():
 
 
 def test_the_shipped_dropbear_arm_is_an_arm_binary():
-    from petkit_local.patchers.ssh import dropbear_path_for
+    from localpaw.patchers.ssh import dropbear_path_for
     path = dropbear_path_for("arm")
     with open(os.path.normpath(path), "rb") as f:
         head = f.read(64)
@@ -191,7 +191,7 @@ def test_a_generated_cert_names_the_address_devices_are_told_to_dial(tmp_path):
     pytest.importorskip("cryptography")
     from cryptography import x509
 
-    from petkit_local.mqtt.broker import ensure_self_signed
+    from localpaw.mqtt.broker import ensure_self_signed
 
     cert, key = tmp_path / "b.crt", tmp_path / "b.key"
     assert ensure_self_signed(str(cert), str(key), extra_hosts=["bucket.example.test"])
@@ -206,7 +206,7 @@ def test_an_existing_cert_is_warned_about_and_never_silently_re_issued(tmp_path,
     device, so a silent refresh would cut working installs off from media
     upload during an unrelated update."""
     pytest.importorskip("cryptography")
-    from petkit_local.mqtt.broker import ensure_self_signed
+    from localpaw.mqtt.broker import ensure_self_signed
 
     cert, key = tmp_path / "b.crt", tmp_path / "b.key"
     assert ensure_self_signed(str(cert), str(key), extra_hosts=["10.0.0.1"])

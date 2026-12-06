@@ -3,8 +3,8 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "petkit-local"
-version = "2.15.0"
+name = "localpaw"
+version = "3.0.0"
 description = "Local cloud replacement for PetKit litter boxes, feeders, fountains and purifiers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -34,10 +34,10 @@ dev = [
 Homepage = "https://github.com/eduardoribeiro/localpaw"
 
 [project.scripts]
-petkit-local = "petkit_local.main:main"
+localpaw = "localpaw.main:main"
 
 [tool.setuptools.packages.find]
-include = ["petkit_local*"]
+include = ["localpaw*"]
 
 # The web panel ships its own template/static assets; without this they are
 # dropped from wheels/sdists (the Docker image copies the tree verbatim, so
@@ -49,7 +49,7 @@ include = ["petkit_local*"]
 # image copies the tree verbatim, which is why this stayed hidden. Same reason
 # for `static/js/*`: the panel is a graph of ES modules under that directory,
 # and without it a pip-installed copy serves an index whose only script 404s.
-"petkit_local.web" = ["templates/*.html", "static/*", "static/bin/*", "static/js/*"]
+"localpaw.web" = ["templates/*.html", "static/*", "static/bin/*", "static/js/*"]
 
 [tool.pytest.ini_options]
 python_files = "test_*.py"

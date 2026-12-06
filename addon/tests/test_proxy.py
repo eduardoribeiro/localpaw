@@ -4,8 +4,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.http.proxy import (
+from localpaw.devices.base import Device
+from localpaw.http.proxy import (
     BREAKER_THRESHOLD,
     DEFAULT_UPSTREAM,
     UPSTREAM_PRESETS,
@@ -19,7 +19,7 @@ from petkit_local.http.proxy import (
     proxy_request,
     resolve_upstream,
 )
-from petkit_local.http.redact import RedactionPolicy
+from localpaw.http.redact import RedactionPolicy
 
 
 async def _upstream(handler):

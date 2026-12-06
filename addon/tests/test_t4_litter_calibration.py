@@ -5,13 +5,13 @@ import time
 
 import pytest
 
-from petkit_local.devices.base import Device, Refused
-from petkit_local.events import codes, decode
-from petkit_local.events.normalize import (
+from localpaw.devices.base import Device, Refused
+from localpaw.events import codes, decode
+from localpaw.events.normalize import (
     apply_derived_state, apply_state_snapshot, clear_completed_t4_calibration,
 )
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
 
 
 def _ready_t4() -> Device:

@@ -1,4 +1,4 @@
-# Running petkit-local beside Home Assistant, without the add-on system.
+# Running localpaw beside Home Assistant, without the add-on system.
 #
 # Add-ons need the Supervisor, so they exist only on Home Assistant OS and
 # Home Assistant Supervised. If you run HA Container or HA Core you have no
@@ -16,7 +16,7 @@
 # Nothing else is required.
 
 services:
-  petkit-local:
+  localpaw:
     # Published by .github/workflows/publish.yml, and the same image the
     # Home Assistant app pulls. One multi-architecture package covering amd64,
     # arm64 and armv7, so Docker picks the right platform on its own — you do
@@ -28,8 +28,8 @@ services:
     #             a fix before it ships, with `docker compose up -d --pull always`
     #             (a moving tag is cached by digest, so Compose will not refetch
     #             it on its own). To hold one exact build, use its digest:
-    #             ghcr.io/eduardoribeiro/petkit-local@sha256:...
-    image: ghcr.io/eduardoribeiro/petkit-local:latest
+    #             ghcr.io/eduardoribeiro/localpaw@sha256:...
+    image: ghcr.io/eduardoribeiro/localpaw:latest
     #
     # To build it yourself instead — a local change, or an architecture nobody
     # publishes — comment out the line above and uncomment this, then
@@ -38,7 +38,7 @@ services:
     # DOCKER_BUILDKIT=1 first. The Dockerfile header explains why the
     # per-architecture base cannot fall back safely without it.
     # build: ./addon
-    container_name: petkit-local
+    container_name: localpaw
     restart: unless-stopped
 
     ports:
@@ -99,7 +99,7 @@ services:
     command:
       - python3
       - -m
-      - petkit_local.main
+      - localpaw.main
       - --data-dir=/data
       # The address the DEVICE will call, and the most important value in
       # this setup — see `.env.example` for what it has to be. The port in it

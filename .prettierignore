@@ -3,4 +3,4 @@
 *.md
 *.yml
 *.yaml
-addon/petkit_local/web/templates/
+addon/localpaw/web/templates/

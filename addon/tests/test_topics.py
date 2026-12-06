@@ -1,4 +1,4 @@
-from petkit_local.mqtt.topics import (
+from localpaw.mqtt.topics import (
     parse_topic, event_reply_topic, service_topic, ota_upgrade_topic,
 )
 

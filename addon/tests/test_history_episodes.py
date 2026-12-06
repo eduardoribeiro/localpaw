@@ -6,13 +6,13 @@ from datetime import datetime
 
 import pytest
 
-from petkit_local.manufacturers.petkit.readings import record_petkit_readings
+from localpaw.manufacturers.petkit.readings import record_petkit_readings
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.events.store import EventStore
-from petkit_local.utils.timeutil import local_day_bounds
-from petkit_local.web.api.history_summary import api_history_summary
+from localpaw.events.store import EventStore
+from localpaw.utils.timeutil import local_day_bounds
+from localpaw.web.api.history_summary import api_history_summary
 
 
 def report(uid, event_type, ts, content, kind):
@@ -207,7 +207,7 @@ async def test_episodes_carry_identity_and_keep_their_2_7_keys(tmp_path):
     """The episode key is persisted; making it identity-driven must not change
     it for PetKit, or every 2.7.0 contribution would be duplicated."""
     import json
-    from petkit_local.events.episodes import episode_from_report
+    from localpaw.events.episodes import episode_from_report
 
     store = EventStore(tmp_path / "db.sqlite")
     try:
@@ -245,7 +245,7 @@ async def test_a_2_7_database_gains_episode_identity_on_upgrade(tmp_path):
 
 
 async def test_readings_are_keyed_by_identity_not_by_petkit(event_store):
-    from petkit_local.core.identity import DeviceIdentity
+    from localpaw.core.identity import DeviceIdentity
 
     other = DeviceIdentity("petlibro", "ABC")
     reading = [("water.level", 50.0, "%", "reported")]

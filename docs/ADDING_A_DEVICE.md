@@ -65,7 +65,7 @@ in [REFERENCE_PROJECTS.md](REFERENCE_PROJECTS.md)).
 
 ```sh
 cd addon && pytest
-ruff check petkit_local/ tests/
+ruff check localpaw/ tests/
 ```
 
 ## 5. Update the catalogue

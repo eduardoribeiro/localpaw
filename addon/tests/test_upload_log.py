@@ -7,10 +7,10 @@ device's `logUpload` binary. See `http/handlers/upload_log.py`.
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import split_bucket_authority
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.server import create_app
-from petkit_local.web.hub import EventHub
+from localpaw.devices.base import split_bucket_authority
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.server import create_app
+from localpaw.web.hub import EventHub
 
 CONFIG = {"api_url": "http://x/6/", "bucket_endpoint": "https://192.0.2.199:9000"}
 
@@ -172,7 +172,7 @@ async def test_a_report_with_junk_in_its_query_never_fails():
 def _proxy_request(key, bucket="https://192.0.2.199:9000"):
     from aiohttp.test_utils import make_mocked_request
 
-    from petkit_local.http.middleware import _reports_a_local_log_upload
+    from localpaw.http.middleware import _reports_a_local_log_upload
     req = make_mocked_request(
         "GET", "/6/t5/dev_upload_log?deviceId=1&size=9&key=" + key)
     return _reports_a_local_log_upload(req, {"bucket_endpoint": bucket})
@@ -201,7 +201,7 @@ def test_with_no_bucket_of_our_own_nothing_is_special_cased():
 def _guarded(endpoint, block=True):
     from aiohttp.test_utils import make_mocked_request
 
-    from petkit_local.http.middleware import GUARDED_LOCAL_ENDPOINTS
+    from localpaw.http.middleware import GUARDED_LOCAL_ENDPOINTS
     req = make_mocked_request("POST", f"/6/t5/{endpoint}")
     name = req.path.rstrip("/").rsplit("/", 1)[-1]
     return block and name in GUARDED_LOCAL_ENDPOINTS

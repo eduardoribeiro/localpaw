@@ -1,0 +1,68 @@
+"""`GET /api/cards`: the Devices page's card grid, one object per device and accessory.
+
+Read-only. Built from the same entity values the detail view uses, so a card and the
+detail can never disagree about what a sensor reads. The rules for what is urgent
+live in `manufacturers/petkit/cards.py`; this file only gathers the inputs.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from aiohttp import web
+
+from localpaw.devices.ble.relay_policy import (
+    RELAY_FULL, RELAY_READINGS_ONLY, relay_capability,
+)
+from localpaw.manufacturers.petkit import cards
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.utils.const import device_display_name
+from localpaw.web.api.ble import _ble_view
+from localpaw.web.api.devices import ACTION_PROMPTS, DESTRUCTIVE_ACTIONS, resolved_entities
+
+
+def device_card(d: Any, ble_registry: Any) -> dict[str, Any]:
+    category = cards.category_of(d.device_type)
+    ents = resolved_entities(d)
+    alerts = cards.alerts_for(ents)
+    via = "Over MQTT" if d.mqtt_connected else "Local · commands wait up to ~10 s"
+    return {
+        "id": d.petkit_id, "kind": "device", "type": d.device_type, "category": category,
+        "name": device_display_name(d.device_type), "online": bool(d.online),
+        "status": cards.status_for(bool(d.online), alerts), "alerts": alerts,
+        "facts": cards.facts_for(category, ents),
+        "actions": cards.actions_for(category, ents, ALL_ACTIONS, DESTRUCTIVE_ACTIONS, ACTION_PROMPTS),
+        "via": via, "last_seen": d.last_heartbeat or d.last_state_report or d.last_seen,
+        "children": [b.petkit_id for b in (ble_registry.get_linked(d.petkit_id) if ble_registry else [])],
+        # What this device can do as a Bluetooth parent. The "add a fountain"
+        # guide marks an ESP32 one as readings-only BEFORE anyone pairs to it.
+        "ble_relay": relay_capability(d),
+    }
+
+
+def accessory_card(view: dict[str, Any]) -> dict[str, Any]:
+    category = cards.category_of(view["ble_type"])
+    ents = view["entities"]
+    alerts = cards.alerts_for(ents)
+    online = bool(view["parent_online"])
+    via = f"Via {view['parent_name']} (Bluetooth)" if view["parent_name"] else "No device relays for it"
+    if view["relay"] == RELAY_READINGS_ONLY:
+        via += " · readings only"
+    # An accessory's buttons are writes too (a filter reset), so they go when
+    # the parent cannot pass one on.
+    buttons = [e for e in ents if e.get("component") == "button"][:2] if view["relay"] == RELAY_FULL else []
+    return {
+        "id": view["petkit_id"], "kind": "accessory", "type": view["ble_type"], "category": category,
+        "name": view["name"], "online": online, "status": cards.status_for(online, alerts),
+        "alerts": alerts, "facts": cards.facts_for(category, ents),
+        "actions": [{"key": b["key"], "label": b["name"], "destructive": False, "prompt": None} for b in buttons],
+        "via": via, "last_seen": view["last_seen"], "children": [], "parent": view["link_with"],
+        "relay": view["relay"], "control_blocked": view["control_blocked"],
+    }
+
+
+async def api_cards(request: web.Request) -> web.Response:
+    reg = request.app["registry"]
+    ble = request.app["ble_registry"]
+    out = [device_card(d, ble) for d in reg.all()]
+    out += [accessory_card(_ble_view(a, reg)) for a in ble.all()]
+    return web.json_response(out)

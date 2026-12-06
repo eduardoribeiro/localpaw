@@ -5,9 +5,9 @@ the RTSP one, because HA opens whatever it is given with PyAV and the device's
 own FLV segfaults libav and restarts the whole of HA. And the gate must be an
 observation of the device, not our own record of having patched it.
 """
-from petkit_local.devices.base import Device
-from petkit_local.ha.entities.camera import CAMERA_ENTITIES
-from petkit_local.patchers.camera import stream_urls
+from localpaw.devices.base import Device
+from localpaw.ha.entities.camera import CAMERA_ENTITIES
+from localpaw.patchers.camera import stream_urls
 
 
 def _t5(*, ip="192.0.2.10", available=True, patchers=("camera",)):
@@ -85,19 +85,19 @@ class _FakeSidecar:
 
 def test_the_state_document_carries_the_rtsp_url_and_never_the_flv():
     """The whole point of the sidecar: HA must never be handed the FLV."""
-    from petkit_local.ha.publisher import HAPublisher
+    from localpaw.ha.publisher import HAPublisher
 
     d = _t5()
     pub = HAPublisher.__new__(HAPublisher)
-    pub.go2rtc = _FakeSidecar("rtsp://local-petkitlocal:8554/1")
+    pub.go2rtc = _FakeSidecar("rtsp://local-localpaw:8554/1")
 
     built = HAPublisher._build_state(pub, d)
-    assert built["state"]["streamUrl"] == "rtsp://local-petkitlocal:8554/1"
+    assert built["state"]["streamUrl"] == "rtsp://local-localpaw:8554/1"
     assert "flv" not in built["state"]["streamUrl"]
 
 
 def test_the_state_document_retracts_the_url_when_the_sidecar_stops():
-    from petkit_local.ha.publisher import HAPublisher
+    from localpaw.ha.publisher import HAPublisher
 
     d = _t5()
     d.state["streamUrl"] = "rtsp://stale:8554/1"
@@ -110,7 +110,7 @@ def test_the_state_document_retracts_the_url_when_the_sidecar_stops():
 
 def test_no_sidecar_at_all_is_not_an_error():
     """The publisher is built before the sidecar and runs fine headless."""
-    from petkit_local.ha.publisher import HAPublisher
+    from localpaw.ha.publisher import HAPublisher
 
     pub = HAPublisher.__new__(HAPublisher)
     pub.go2rtc = None

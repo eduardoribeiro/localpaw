@@ -8,7 +8,7 @@ someone removes it is worse than the problem it solves.
 """
 import json
 
-from petkit_local.config import SIDEBAR_FLAG_FILENAME, show_in_sidebar_once
+from localpaw.config import SIDEBAR_FLAG_FILENAME, show_in_sidebar_once
 
 
 class _Recorder:
@@ -32,7 +32,7 @@ class _Recorder:
 
 
 def _patch(monkeypatch, tmp_path, *, token="tok", fail=False):
-    import petkit_local.config as cfg
+    import localpaw.config as cfg
 
     rec = _Recorder(fail=fail)
     monkeypatch.setattr(cfg.urllib.request, "urlopen", rec)
@@ -98,7 +98,7 @@ def test_only_the_addon_path_calls_it():
     rather than left to fail its own way in."""
     import inspect
 
-    from petkit_local import main as main_mod
+    from localpaw import main as main_mod
 
     src = inspect.getsource(main_mod.main)
     assert "show_in_sidebar_once" in src

@@ -21,8 +21,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.http.cloud_fetch import (
+from localpaw.devices.base import Device
+from localpaw.http.cloud_fetch import (
     CloudRefused, fetch_as_device, signature, x_device_header,
 )
 

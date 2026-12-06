@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-04; `manufacturers/petkit/adapter.py`, P2.5)
 
-**Decision.** `petkit_local/manufacturers/petkit/adapter.py` implements the shared adapter
+**Decision.** `localpaw/manufacturers/petkit/adapter.py` implements the shared adapter
 contract by delegating to the existing modules (`devices/`, `events/`, `http/`, `mqtt/`). PetKit
 modules are not moved wholesale; a module moves only when it is the boundary violation itself
 (PetKit command builders in `ha/`), and then with a re-export shim.

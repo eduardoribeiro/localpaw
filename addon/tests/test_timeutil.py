@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from petkit_local.utils.timeutil import (
+from localpaw.utils.timeutil import (
     cloud_timestamp, local_day_bounds, local_day_start, local_offset_hours,
     offset_hours_for_locale, parse_date,
 )

@@ -4,11 +4,11 @@ import json
 import tempfile
 from pathlib import Path
 
-from petkit_local.ai.pets import PetRegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.mqtt.bridge import MQTTBridge
-from petkit_local.web.hub import EventHub
+from localpaw.ai.pets import PetRegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.mqtt.bridge import MQTTBridge
+from localpaw.web.hub import EventHub
 
 
 class FakePublisher:
@@ -163,8 +163,8 @@ async def test_ha_event_fires_with_content_not_transport_envelope():
 
 
 async def test_d4s_manual_command_matches_mqtt_completion():
-    from petkit_local.ha.categories import get_entities_for_device
-    from petkit_local.ha.commands import handle_ha_command
+    from localpaw.ha.categories import get_entities_for_device
+    from localpaw.ha.commands import handle_ha_command
 
     with tempfile.TemporaryDirectory() as tmp:
         _, dev, _, store, _, _, bridge = _setup(tmp)

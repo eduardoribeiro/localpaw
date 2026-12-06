@@ -6,7 +6,7 @@ the HTTP server or the MQTT bridge.
 """
 import json
 
-from petkit_local.web.hub import EventHub
+from localpaw.web.hub import EventHub
 
 
 def test_hub_publish_and_recent():

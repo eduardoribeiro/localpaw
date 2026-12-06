@@ -1,8 +1,8 @@
 """The Devices page's cards: what is urgent, which actions answer it, which facts show."""
 import pytest
 
-from petkit_local.manufacturers.petkit import cards
-from petkit_local.web.api.cards import accessory_card
+from localpaw.manufacturers.petkit import cards
+from localpaw.web.api.cards import accessory_card
 
 
 def ent(key, value=None, component="sensor", name=None, **kw):
@@ -84,7 +84,7 @@ def test_accessory_card_names_its_parent_and_follows_parent_liveness():
 
 async def test_cards_endpoint_serves_a_litter_box_with_scoop():
     from tests.test_panel import _mk_client, _panel
-    from petkit_local.devices.registry import DeviceRegistry
+    from localpaw.devices.registry import DeviceRegistry
 
     reg = DeviceRegistry()
     d = reg.get_or_create(petkit_id=1, device_type="t4", serial_number="SN")
@@ -104,7 +104,7 @@ async def test_cards_endpoint_serves_a_litter_box_with_scoop():
 
 def test_index_keeps_every_old_section_and_has_the_four_places():
     from pathlib import Path
-    html = (Path(__file__).resolve().parents[1] / "petkit_local" / "web" / "templates"
+    html = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "templates"
             / "index.html").read_text()
     for tab in ("devices", "pets", "activity", "settings"):
         assert f'data-tab="{tab}"' in html

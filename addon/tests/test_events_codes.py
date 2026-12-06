@@ -7,8 +7,8 @@ seven codes ended up in none of them and nobody noticed until a real device had
 been reporting them for days. An example test would have to be written for each
 new code to catch that; a property test catches the next one for free.
 """
-from petkit_local.events import codes, ingest
-from petkit_local.utils.const import DEVICE_TYPES_ALL
+from localpaw.events import codes, ingest
+from localpaw.utils.const import DEVICE_TYPES_ALL
 
 
 def test_d4s_eating_codes_are_model_scoped_and_not_feed_completion():
@@ -107,7 +107,7 @@ def test_mqtt_topics_resolve_for_every_category():
 def test_every_topic_the_bridge_dispatches_on_is_in_the_table():
     """`mqtt/bridge.py` reacting to a topic the table does not know means the
     event is stored with a label the table cannot produce."""
-    from petkit_local.ha.categories import CATEGORY_SPECS
+    from localpaw.ha.categories import CATEGORY_SPECS
     for spec in CATEGORY_SPECS.values():
         for topic in spec.state_topics_for(True):
             if topic.endswith("/post"):      # transport, handled separately
@@ -119,7 +119,7 @@ def test_an_http_code_fires_the_same_ha_event_entity_as_its_mqtt_twin():
     """The bug this replaced: the HTTP handler looked its numeric `event_type`
     up in a table keyed by MQTT NAMES, so it always missed and the four `event`
     entities never fired for any device reporting over HTTP."""
-    from petkit_local.events.ingest import entity_for_event
+    from localpaw.events.ingest import entity_for_event
 
     # (mqtt name, http code, device type, entity)
     for name, code, device_type, entity in [
@@ -138,8 +138,8 @@ def test_an_http_code_fires_the_same_ha_event_entity_as_its_mqtt_twin():
 def test_every_declared_ha_event_entity_can_actually_be_fired():
     """An `event` entity nothing maps to is published to HA and stays silent
     forever — indistinguishable from a device that never does the thing."""
-    from petkit_local.ha.categories import CATEGORY_SPECS
-    from petkit_local.events.ingest import KIND_TO_ENTITY
+    from localpaw.ha.categories import CATEGORY_SPECS
+    from localpaw.events.ingest import KIND_TO_ENTITY
 
     declared = {e.key for spec in CATEGORY_SPECS.values()
                 for e in spec.entities_for(True) if e.component == "event"}
@@ -233,7 +233,7 @@ def test_the_start_action_table_is_not_a_whitelist():
     for real_but_absent in (2, 9, 10):
         assert real_but_absent not in codes.LITTER_START_ACTIONS
 
-    from petkit_local.manufacturers.petkit import commands
+    from localpaw.manufacturers.petkit import commands
     for key in ("deodorize", "maintenance_start", "reset_n60"):
         assert key in commands.LITTER_ACTIONS, (
             f"{key} still has to work, so nothing gates on the tap table")
@@ -263,7 +263,7 @@ def test_the_litter_type_enum_has_no_zero():
     assert 0 not in codes.SAND_TYPES
     assert sorted(codes.SAND_TYPES) == [1, 2, 3]
 
-    from petkit_local.ha.entities.selects import LITTER_SELECTS
+    from localpaw.ha.entities.selects import LITTER_SELECTS
     sand = next(e for e in LITTER_SELECTS if e.key == "sand_type")
     assert sand.option_values == sorted(codes.SAND_TYPES)
     assert len(sand.options) == len(codes.SAND_TYPES)
@@ -310,7 +310,7 @@ def test_fountain_code_5_does_not_collide_with_litter_code_5():
 
 def test_fountain_drink_over_fires_drinking_event():
     """The W7H's drink_over must fire the `drinking_event` HA entity."""
-    from petkit_local.events.ingest import entity_for_event
+    from localpaw.events.ingest import entity_for_event
     assert entity_for_event("6", "w7h") == "drinking_event"
 
 

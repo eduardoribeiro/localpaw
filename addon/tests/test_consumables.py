@@ -13,14 +13,14 @@ date.
 import json
 import time
 
-from petkit_local.devices import payloads
-from petkit_local.devices.base import Device
-from petkit_local.devices.state_parsers import (CONSUMABLE_RECORD_KEY, DEODORANT_TOTAL_DAYS,
+from localpaw.devices import payloads
+from localpaw.devices.base import Device
+from localpaw.devices.state_parsers import (CONSUMABLE_RECORD_KEY, DEODORANT_TOTAL_DAYS,
                                                 SPRAY_TOTAL_DAYS, apply_consumable_state,
                                                 normalize_property_params,
                                                 record_consumable_reset)
-from petkit_local.ha.commands import handle_ha_command
-from petkit_local.ha.categories import get_entities_for_device
+from localpaw.ha.commands import handle_ha_command
+from localpaw.ha.categories import get_entities_for_device
 
 
 def _dev():
@@ -119,7 +119,7 @@ def test_every_state_refresh_site_recomputes_the_countdowns():
     fields. Any module that refreshes state from a report must also recompute
     the consumables, or an N50 countdown silently vanishes on that path."""
     import pathlib
-    root = pathlib.Path(__file__).resolve().parent.parent / "petkit_local"
+    root = pathlib.Path(__file__).resolve().parent.parent / "localpaw"
     offenders = []
     for path in root.rglob("*.py"):
         text = path.read_text()
@@ -142,7 +142,7 @@ def test_the_countdowns_are_ready_before_the_device_says_anything():
     The telemetry checkpoint keeps the latest value immediately available and
     both document builders still recompute it as the calendar advances.
     """
-    from petkit_local.web.api.devices import _state_doc
+    from localpaw.web.api.devices import _state_doc
 
     dev = _dev()
     record_consumable_reset(dev, "n50", time.time() - 4 * 86400)
@@ -163,8 +163,8 @@ def test_a_settings_write_does_not_shrink_the_served_block():
     reads that block as its whole configuration. A fountain shows it worst:
     it reports no settings of its own, so nothing refills the block.
     """
-    from petkit_local.devices.defaults import default_settings
-    from petkit_local.devices.payloads import to_device_info
+    from localpaw.devices.defaults import default_settings
+    from localpaw.devices.payloads import to_device_info
 
     dev = Device(device_type="w7h", petkit_id=9)
     full = set(default_settings(dev))
@@ -185,7 +185,7 @@ def test_a_camera_feeder_is_told_its_cloud_storage_is_active():
     pic and video ..." and the event reports `media: 0`. Found independently
     on a D4H and a D4SH.
     """
-    from petkit_local.devices.payloads import to_device_info
+    from localpaw.devices.payloads import to_device_info
 
     for device_type in ("d4h", "d4sh", "t5"):
         served = to_device_info(Device(device_type=device_type, petkit_id=3))["result"]
@@ -201,7 +201,7 @@ def test_a_camera_feeder_is_told_its_cloud_storage_is_active():
 def test_a_camera_feeder_is_seeded_with_the_upload_enables():
     """The device never reports these, and `to_device_info` serves seeds back,
     so an absent key reads to the firmware as a zero."""
-    from petkit_local.devices.defaults import default_settings
+    from localpaw.devices.defaults import default_settings
 
     seeded = default_settings(Device(device_type="d4sh", petkit_id=5))
     assert seeded["feedPicture"] == 1
@@ -218,7 +218,7 @@ def test_the_camera_gating_schedule_is_sent_as_objects():
     `media: 0`. Serving the internal `cameraMultiRange` name reaches no parser
     at all — confirmed live on a D4SH — so the KEY matters as much as the shape.
     """
-    from petkit_local.devices.defaults import multi_config_ranges
+    from localpaw.devices.defaults import multi_config_ranges
 
     ranges = multi_config_ranges(Device(device_type="d4sh", petkit_id=6))
     assert "cameraMultiNew" in ranges and "cameraMultiRange" not in ranges
@@ -234,7 +234,7 @@ def test_a_dual_hopper_feed_counts_toward_the_daily_totals():
     reading only the unsuffixed `real_amount` would leave a dual-hopper
     feeder's counters permanently at zero.
     """
-    from petkit_local.events import normalize
+    from localpaw.events import normalize
 
     dev = Device(device_type="d4sh", petkit_id=11)
     normalize.apply_derived_state(dev, "feed_over", {
@@ -246,7 +246,7 @@ def test_a_dual_hopper_feed_counts_toward_the_daily_totals():
 
 
 def test_d4s_two_portion_report_is_counted_as_two_portions():
-    from petkit_local.events.normalize import apply_derived_state
+    from localpaw.events.normalize import apply_derived_state
 
     dev = Device(device_type="d4s", petkit_id=1)
     report = {"day": 20261130, "real_amount1": 2, "real_amount2": 0, "result": 0}
@@ -262,7 +262,7 @@ def test_d4s_two_portion_report_is_counted_as_two_portions():
 
 
 def test_a_jammed_feed_dispensed_nothing_and_counts_as_nothing():
-    from petkit_local.events import normalize
+    from localpaw.events import normalize
 
     dev = Device(device_type="d4sh", petkit_id=12)
     normalize.apply_derived_state(dev, "feed_over", {
@@ -273,7 +273,7 @@ def test_a_jammed_feed_dispensed_nothing_and_counts_as_nothing():
 def test_the_totals_start_over_when_the_device_says_the_day_changed():
     """`day` is the DEVICE's reading of which day it is, so the rollover
     follows its clock rather than the container's."""
-    from petkit_local.events import normalize
+    from localpaw.events import normalize
 
     dev = Device(device_type="d4h", petkit_id=13)
     normalize.apply_derived_state(dev, "feed_over", {"day": 20260808, "real_amount": 10})
@@ -284,7 +284,7 @@ def test_the_totals_start_over_when_the_device_says_the_day_changed():
 
 def test_the_feed_totals_are_checkpointed():
     """Event-derived totals and their retry ledger survive together."""
-    from petkit_local.events import normalize
+    from localpaw.events import normalize
 
     dev = Device(device_type="d4h", petkit_id=14)
     normalize.apply_derived_state(dev, "feed_over", {"day": 20260808, "real_amount": 10})
@@ -294,7 +294,7 @@ def test_the_feed_totals_are_checkpointed():
 
 
 def test_feed_total_checkpoint_keeps_the_episode_retry_ledger():
-    from petkit_local.events import normalize
+    from localpaw.events import normalize
 
     dev = Device(device_type="d4s", petkit_id=14)
     normalize.apply_derived_state(dev, "feed_over", {

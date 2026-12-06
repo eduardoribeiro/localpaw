@@ -13,13 +13,13 @@ import pytest
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import TIMEZONE_PUSHED_KEY
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.manufacturers.petkit.timezone_sync import (
+from localpaw.devices.base import TIMEZONE_PUSHED_KEY
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.manufacturers.petkit.timezone_sync import (
     sync_timezones, timezone_push_due, timezone_sync_loop,
 )
-from petkit_local.http.server import create_app
-from petkit_local.web.hub import EventHub
+from localpaw.http.server import create_app
+from localpaw.web.hub import EventHub
 
 # Europe/Rome leaves CEST at 2026-10-25 01:00 UTC (03:00 local -> 02:00).
 BEFORE_DST_END = datetime(2026, 10, 25, 0, 30, tzinfo=timezone.utc).timestamp()   # +2
@@ -216,8 +216,8 @@ async def test_the_panel_override_records_what_it_pushed():
     """`api_timezone` and the loop share `push_timezone`, so clearing an
     override (which pushes the locale-derived offset) leaves nothing for the
     loop to repeat."""
-    from petkit_local.devices.ble import BLERegistry
-    from petkit_local.web.panel import create_panel_app
+    from localpaw.devices.ble import BLERegistry
+    from localpaw.web.panel import create_panel_app
 
     reg, d = _registry()
     bridge = FakeBridge()

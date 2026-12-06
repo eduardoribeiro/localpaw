@@ -1,4 +1,4 @@
-"""Tests for petkit_local/mqtt/upstream.py — proxy mode's bridge to Aliyun.
+"""Tests for localpaw/mqtt/upstream.py — proxy mode's bridge to Aliyun.
 
 Driven by calling the methods directly, the way `tests/test_bridge.py` drives
 `_handle_event`: no broker, no network, no aiomqtt client. What that can prove
@@ -16,11 +16,11 @@ import ssl
 
 import pytest
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.redact import RedactionPolicy
-from petkit_local.mqtt.auth import compute_aliyun_sign, parse_client_id
-from petkit_local.mqtt.topics import parse_topic, rewrite_topic
-from petkit_local.mqtt.upstream import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.redact import RedactionPolicy
+from localpaw.mqtt.auth import compute_aliyun_sign, parse_client_id
+from localpaw.mqtt.topics import parse_topic, rewrite_topic
+from localpaw.mqtt.upstream import (
     UpstreamCredentials,
     UpstreamMQTT,
     _is_from_device,

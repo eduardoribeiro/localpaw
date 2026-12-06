@@ -8,10 +8,10 @@ import asyncio
 import hashlib
 import json
 
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.publisher import HAPublisher
-from petkit_local.utils.const import (
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.publisher import HAPublisher
+from localpaw.utils.const import (
     DEVICE_TYPES_FEEDER, DEVICE_TYPES_LITTER, DEVICE_TYPES_PURIFIER,
     DEVICE_TYPES_WATER_FOUNTAIN, VERSION,
 )

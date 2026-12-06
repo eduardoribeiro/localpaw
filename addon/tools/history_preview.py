@@ -10,11 +10,11 @@ from pathlib import Path
 
 from aiohttp import web
 
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 
 async def build_app() -> web.Application:

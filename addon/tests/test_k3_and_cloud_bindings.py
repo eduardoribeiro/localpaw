@@ -17,13 +17,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.ble import (
+from localpaw.devices.ble import (
     CLOUD_BLE_TYPES, K3_DEFAULT_CONFIG, BLERegistry, cloud_bindings,
 )
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.server import create_app
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.server import create_app
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 HDR = {"X-Device": "id=10&sn=SN10"}
 DEVICE_CONFIG = {"api_url": "http://x/6/", "mqtt_port": 1883, "proxy_mode": False,

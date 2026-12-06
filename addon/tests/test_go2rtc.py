@@ -5,9 +5,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.media import go2rtc as g
+from localpaw.devices.base import Device
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.media import go2rtc as g
 
 
 @pytest.fixture(autouse=True)

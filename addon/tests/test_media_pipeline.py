@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from petkit_local.devices.base import Device
-from petkit_local.events.store import EventStore
-from petkit_local.media import crypto, pipeline
+from localpaw.devices.base import Device
+from localpaw.events.store import EventStore
+from localpaw.media import crypto, pipeline
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"A" * 60  # 64 bytes, block-aligned
 
@@ -181,7 +181,7 @@ async def test_process_file_info_video_falls_back_to_ts_without_ffmpeg():
     info = {"fileId": "f4", "fileUrl": f"https://localhost:9000/{rel}",
             "cycleType": "fullVideo", "fileType": "video", "encrypt": "0"}
 
-    from petkit_local.media import transcode
+    from localpaw.media import transcode
     orig = transcode.have_ffmpeg
     transcode.have_ffmpeg = lambda: False
     try:
@@ -273,7 +273,7 @@ async def _run_substream(device, config, store, raw_root, file_id):
     info = {"fileId": file_id, "fileUrl": f"https://localhost:9000/{rel}",
             "moduleType": "CLOUD_DOUBLE", "fileType": "video/x-mpg", "eventId": "ep1"}
 
-    from petkit_local.media import transcode
+    from localpaw.media import transcode
     orig = transcode.have_ffmpeg
     transcode.have_ffmpeg = lambda: False
     try:

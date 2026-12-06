@@ -97,18 +97,18 @@ Over MQTT a receipt stops at `sent`, because the broker reports nothing back.
 
 ## Home Assistant MQTT
 
-All HA-facing topics start with `petkit-local/`. The prefix is historical and frozen even though the
+All HA-facing topics start with `localpaw/`. The prefix is historical and frozen even though the
 project is now called LocalPaw.
 
 | Topic | Payload | Retained |
 |---|---|---|
 | `homeassistant/{component}/petkit_{id}_{key}/config` | HA discovery JSON | yes |
-| `petkit-local/{id}/state` | JSON object with `state`, `settings` and, where present, `schedule` and other groups | yes |
-| `petkit-local/{id}/availability` | `online` or `offline` | yes |
-| `petkit-local/{id}/control_availability` | `online` or `offline`; Bluetooth accessories only, `offline` while the parent cannot pass a write on | yes |
-| `petkit-local/{id}/event/{entity}` | JSON for an HA `event` entity | no |
-| `petkit-local/{id}/cmd/...` | command from an HA button, switch, number, select or text | no |
-| `petkit-local/pet/{pet_id}/...` | pet state and availability | yes |
+| `localpaw/{id}/state` | JSON object with `state`, `settings` and, where present, `schedule` and other groups | yes |
+| `localpaw/{id}/availability` | `online` or `offline` | yes |
+| `localpaw/{id}/control_availability` | `online` or `offline`; Bluetooth accessories only, `offline` while the parent cannot pass a write on | yes |
+| `localpaw/{id}/event/{entity}` | JSON for an HA `event` entity | no |
+| `localpaw/{id}/cmd/...` | command from an HA button, switch, number, select or text | no |
+| `localpaw/pet/{pet_id}/...` | pet state and availability | yes |
 
 - `{id}` is the device's numeric id; an accessory has its own id (for example 900001).
 - Every discovery config carries `unique_id` = `object_id` = `petkit_{id}_{key}`, a `device` block with

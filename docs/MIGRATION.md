@@ -46,7 +46,11 @@ jurisdictions for the shortlist, confirm the name does not collide with a pet-de
 (the project must never look like it speaks for one), and say the name aloud next to "Home Assistant"
 and "PetKit" to check it reads clearly as an independent project.
 
-## Frozen identifiers
+## Frozen identifiers (until 3.0.0)
+
+**Update:** release 3.0.0 renamed the slug, image, package, topic root and compose service in one step (see
+"Stage D design" below). The table is what each identifier was, and why it was frozen; the entity unique ids,
+data file names and device-facing names in it are still frozen.
 
 None of these change as part of the rename. Each is user state: something an installation, a Home
 Assistant database, an automation or a script already depends on.

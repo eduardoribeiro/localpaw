@@ -62,7 +62,7 @@ pip install -e ".[dev]"
 pytest                              # the whole suite
 pytest -k stitch                    # by name
 pytest --firmware                   # also the patcher tests, if you have images
-ruff check petkit_local/ tests/
+ruff check localpaw/ tests/
 ```
 
 `--firmware` runs the patcher integration tests against real device images,
@@ -77,7 +77,7 @@ nothing about whether the image builds.
 The panel's JavaScript and CSS are prettier-formatted, and CI checks it:
 
 ```sh
-npx prettier@3 --write addon/petkit_local/web/static/js/*.js addon/petkit_local/web/static/styles.css
+npx prettier@3 --write addon/localpaw/web/static/js/*.js addon/localpaw/web/static/styles.css
 ```
 
 Please run the tests before opening a PR.
@@ -108,7 +108,7 @@ file; `CLAUDE.md` is a two-line stub that imports it.)
 ## Releasing
 
 Images are published to GHCR by `.github/workflows/publish.yml` as a single
-multi-architecture package, `ghcr.io/eduardoribeiro/petkit-local`. That is what the
+multi-architecture package, `ghcr.io/eduardoribeiro/localpaw`. That is what the
 add-on documentation asks for — a per-architecture name with `{arch}` in it is
 described there as a compatibility fallback — and it is also the only shape
 docker-compose can use, since Compose has no `{arch}` substitution.
@@ -133,7 +133,7 @@ every tag and keeps whatever they reference.
 
 A release is therefore:
 
-1. One commit that bumps `addon/config.yaml`, `addon/petkit_local/utils/const.py`
+1. One commit that bumps `addon/config.yaml`, `addon/localpaw/utils/const.py`
    and `addon/pyproject.toml` together (`tests/test_version.py` checks they
    agree) and adds the `## X.Y.Z` section to `addon/CHANGELOG.md`.
 2. After review and approval, merge the version change to `main`. The publish

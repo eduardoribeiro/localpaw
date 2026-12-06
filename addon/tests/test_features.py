@@ -4,14 +4,14 @@ import json
 import tempfile
 from pathlib import Path
 
-from petkit_local.devices.base import Device
-from petkit_local.ha.categories import get_entities_for_device, get_setting_fields
-from petkit_local.ha.commands import handle_ha_command
+from localpaw.devices.base import Device
+from localpaw.ha.categories import get_entities_for_device, get_setting_fields
+from localpaw.ha.commands import handle_ha_command
 import base64
 
-from petkit_local.ha.publisher import device_is_stale
-from petkit_local.devices.ble import parse_w5_ble_response, _decode_w5_status
-from petkit_local.utils.capture import capture_record
+from localpaw.ha.publisher import device_is_stale
+from localpaw.devices.ble import parse_w5_ble_response, _decode_w5_status
+from localpaw.utils.capture import capture_record
 
 
 # --- offline watchdog ---

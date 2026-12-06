@@ -9,12 +9,12 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.ai.pets import PetRegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.http.handlers import upload_file_info
-from petkit_local.http.server import create_app
-from petkit_local.web.hub import EventHub
+from localpaw.ai.pets import PetRegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.http.handlers import upload_file_info
+from localpaw.http.server import create_app
+from localpaw.web.hub import EventHub
 
 CONFIG = {
     "api_url": "http://server/6/",
@@ -229,7 +229,7 @@ async def test_app_cleanup_drains_media_tasks():
 async def test_wait_for_pending_cancels_a_straggler():
     with tempfile.TemporaryDirectory() as tmp:
         client, reg, store, hub, device, raw_root, media_root = await _client(tmp)
-        from petkit_local.media import pipeline
+        from localpaw.media import pipeline
 
         started = asyncio.Event()
 
@@ -258,7 +258,7 @@ async def test_upload_file_info_task_failure_is_logged():
     # surface as asyncio's "exception was never retrieved", if at all.
     with tempfile.TemporaryDirectory() as tmp:
         client, reg, store, hub, device, raw_root, media_root = await _client(tmp)
-        from petkit_local.media import pipeline
+        from localpaw.media import pipeline
 
         async def _boom(*a, **kw):
             raise RuntimeError("pipeline exploded")
@@ -350,8 +350,8 @@ async def test_upload_file_info_skips_disabled_capability():
 
 
 async def test_d4s_panel_feed_is_marked_manual_on_http_completion():
-    from petkit_local.ha.categories import get_entities_for_device
-    from petkit_local.ha.commands import handle_ha_command
+    from localpaw.ha.categories import get_entities_for_device
+    from localpaw.ha.commands import handle_ha_command
 
     with tempfile.TemporaryDirectory() as tmp:
         client, reg, store, hub, device, _, _ = await _client(tmp)

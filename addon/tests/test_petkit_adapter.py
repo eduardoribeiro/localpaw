@@ -2,13 +2,13 @@
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.core.adapters import AdapterHost, ManufacturerAdapter
-from petkit_local.core.commands import CommandRequest, CommandState
-from petkit_local.core.identity import DeviceIdentity
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.manufacturers.petkit.adapter import PetKitAdapter
-from petkit_local.manufacturers.petkit.delivery import COMMAND_LOG
+from localpaw.core.adapters import AdapterHost, ManufacturerAdapter
+from localpaw.core.commands import CommandRequest, CommandState
+from localpaw.core.identity import DeviceIdentity
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.manufacturers.petkit.adapter import PetKitAdapter
+from localpaw.manufacturers.petkit.delivery import COMMAND_LOG
 
 
 @pytest.fixture(autouse=True)
@@ -137,8 +137,8 @@ async def test_no_mqtt_starts_nothing():
 
 
 async def test_v2_views_are_read_only_and_versioned():
-    from petkit_local.web.hub import EventHub
-    from petkit_local.web.panel import create_panel_app
+    from localpaw.web.hub import EventHub
+    from localpaw.web.panel import create_panel_app
 
     reg, ble, _ = _registries()
     app = create_panel_app(reg, ble, EventHub(),
@@ -158,8 +158,8 @@ async def test_v2_views_are_read_only_and_versioned():
 
 
 async def test_v2_without_adapters_is_unavailable_not_empty():
-    from petkit_local.web.hub import EventHub
-    from petkit_local.web.panel import create_panel_app
+    from localpaw.web.hub import EventHub
+    from localpaw.web.panel import create_panel_app
 
     reg, ble, _ = _registries()
     app = create_panel_app(reg, ble, EventHub(),

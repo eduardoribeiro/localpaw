@@ -6,9 +6,9 @@ documentation address the way `test_events_ingest_real_t5.py` already does.
 """
 import pytest
 
-from petkit_local.events import codes, decode
+from localpaw.events import codes, decode
 
-_IMG = "https://192.0.2.199/petkit-local/t5/10000001/even/3_278EVENT_PREVIEW1784745589"
+_IMG = "https://192.0.2.199/localpaw/t5/10000001/even/3_278EVENT_PREVIEW1784745589"
 
 #: One payload per distinct event code seen on the wire.
 REAL_CONTENT: dict[str, dict] = {
@@ -271,7 +271,7 @@ def test_a_result_outside_the_cleaning_table_is_not_dressed_up():
 
 
 def test_d4s_feed_result_four_is_inferred_from_empty_hopper_capture():
-    from petkit_local.events import codes, decode
+    from localpaw.events import codes, decode
 
     assert "hopper empty" in decode.event_label("4", {"result": 4}, "d4s")
     result = next(field for field in decode.decode_content("4", {"result": 4}, "d4s")

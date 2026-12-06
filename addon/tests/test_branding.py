@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 USER_FACING = [
     "README.md", "addon/README.md", "addon/DOCS.md", "addon/config.yaml", "repository.yaml",
-    "addon/petkit_local/web/templates/index.html", "addon/petkit_local/web/static/styles.css",
-    "addon/petkit_local/main/cli.py", "addon/petkit_local/main/__init__.py",
+    "addon/localpaw/web/templates/index.html", "addon/localpaw/web/static/styles.css",
+    "addon/localpaw/main/cli.py", "addon/localpaw/main/__init__.py",
     "website/index.html", "DESIGN.md", "SECURITY.md", "CONTRIBUTING.md",
 ]
 #: Files that legitimately mention a rejected or former name, as history.
@@ -71,12 +71,12 @@ def test_display_names_changed():
 def test_frozen_identifiers_did_not_move():
     """Renaming any of these makes Home Assistant treat the install as a different one."""
     config = _read("addon/config.yaml")
-    assert re.search(r'^slug: "petkitlocal"$', config, re.M)
-    assert re.search(r'^image: "ghcr\.io/eduardoribeiro/petkit-local"$', config, re.M)
-    assert (ROOT / "addon" / "petkit_local" / "__init__.py").exists()
+    assert re.search(r'^slug: "localpaw"$', config, re.M)
+    assert re.search(r'^image: "ghcr\.io/eduardoribeiro/localpaw"$', config, re.M)
+    assert (ROOT / "addon" / "localpaw" / "__init__.py").exists()
     compose = _read("docker-compose.yml")
-    assert "image: ghcr.io/eduardoribeiro/petkit-local" in compose
-    assert "container_name: petkit-local" in compose
-    discovery = _read("addon/petkit_local/ha/discovery.py")
+    assert "image: ghcr.io/eduardoribeiro/localpaw" in compose
+    assert "container_name: localpaw" in compose
+    discovery = _read("addon/localpaw/ha/discovery.py")
     assert '"manufacturer": "PetKit"' in discovery  # names the device maker, not this project
-    assert 'f"petkit-local/{device_id}/cmd/' in discovery  # MQTT command topic prefix
+    assert 'f"localpaw/{device_id}/cmd/' in discovery  # MQTT command topic prefix

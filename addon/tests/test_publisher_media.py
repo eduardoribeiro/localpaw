@@ -3,8 +3,8 @@ import json
 import tempfile
 from pathlib import Path
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.publisher import HAPublisher
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.publisher import HAPublisher
 from tests._fakes import FakeMqttClient
 
 
@@ -45,8 +45,8 @@ async def test_publish_media_ready_pushes_snapshot_bytes():
         })
 
         topics = [t for t, _, _ in pub._client.published]
-        assert "petkit-local/1/last_snapshot" in topics
-        payload = next(p for t, p, _ in pub._client.published if t == "petkit-local/1/last_snapshot")
+        assert "localpaw/1/last_snapshot" in topics
+        payload = next(p for t, p, _ in pub._client.published if t == "localpaw/1/last_snapshot")
         assert payload == b"\xff\xd8\xff\xe0fakejpeg"
 
 
@@ -62,10 +62,10 @@ async def test_publish_media_ready_sets_last_clip_relative_path():
         })
 
         assert dev.state["lastClipPath"] == "Playback/2026-07-22/clip.mp4"
-        state_topics = [t for t, _, _ in pub._client.published if t == "petkit-local/1/state"]
+        state_topics = [t for t, _, _ in pub._client.published if t == "localpaw/1/state"]
         assert state_topics
         published_state = json.loads(next(p for t, p, _ in pub._client.published
-                                          if t == "petkit-local/1/state"))
+                                          if t == "localpaw/1/state"))
         assert published_state["state"]["lastClipPath"] == "Playback/2026-07-22/clip.mp4"
 
 
@@ -115,4 +115,4 @@ async def test_publish_media_ready_skips_snapshot_for_video_only_category():
         })
 
         topics = [t for t, _, _ in pub._client.published]
-        assert "petkit-local/1/last_snapshot" not in topics
+        assert "localpaw/1/last_snapshot" not in topics

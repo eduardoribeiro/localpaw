@@ -15,11 +15,11 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.ingest import apply_derived_state, apply_state_snapshot
-from petkit_local.events.store import EventStore
-from petkit_local.http.server import create_app
+from localpaw.devices.base import Device
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.ingest import apply_derived_state, apply_state_snapshot
+from localpaw.events.store import EventStore
+from localpaw.http.server import create_app
 
 
 def _device(device_type="t5") -> Device:
@@ -190,7 +190,7 @@ def test_d4s_event_snapshot_reports_empty_hopper_and_activity():
 
 
 async def test_d4s_eating_end_backfills_existing_other_events(event_store):
-    from petkit_local.events.migrations import backfill_event_rows
+    from localpaw.events.migrations import backfill_event_rows
 
     event_id = await event_store.upsert_event({"device_id": 1, "device_type": "d4s",
         "event_type": "6", "event_kind": "other", "source": "http"})
@@ -208,10 +208,10 @@ def test_an_mqtt_event_applies_the_state_snapshot_it_carries():
     sprayResetTime only inside liquid_reset_over, and the property stream was
     silent for 74 minutes either side, so dropping the snapshot meant HA showed
     a stale countdown for over an hour."""
-    from petkit_local.devices.base import Device
-    from petkit_local.events.ingest import apply_state_snapshot
+    from localpaw.devices.base import Device
+    from localpaw.events.ingest import apply_state_snapshot
 
-    from petkit_local.devices.state_parsers import SPRAY_TOTAL_DAYS
+    from localpaw.devices.state_parsers import SPRAY_TOTAL_DAYS
 
     dev = Device(device_type="t5", petkit_id=1, serial_number="SN")
     # Relative stamps, so the test cannot rot as real dates recede.
@@ -238,8 +238,8 @@ def test_an_mqtt_event_applies_the_state_snapshot_it_carries():
 def test_a_state_snapshot_that_is_junk_is_skipped_not_raised():
     # Device input never raises: an event carrying an undecodable snapshot is
     # still worth recording, so this reports False instead of failing.
-    from petkit_local.devices.base import Device
-    from petkit_local.events.ingest import apply_state_snapshot
+    from localpaw.devices.base import Device
+    from localpaw.events.ingest import apply_state_snapshot
 
     dev = Device(device_type="t5", petkit_id=1, serial_number="SN")
     for junk in ("not json", "", None, "[1,2,3]", "null", {}, 7):

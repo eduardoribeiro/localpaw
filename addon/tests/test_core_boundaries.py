@@ -1,12 +1,12 @@
 """`core/` stays manufacturer-, transport- and integration-free (ADR-0006).
 
-Scans imports rather than trusting review: once one `from petkit_local.ha ...`
+Scans imports rather than trusting review: once one `from localpaw.ha ...`
 lands in `core`, every future manufacturer inherits Home Assistant.
 """
 import ast
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parents[1] / "petkit_local"
+PACKAGE = Path(__file__).resolve().parents[1] / "localpaw"
 CORE = PACKAGE / "core"
 ALLOWED = {"core", "utils"}
 
@@ -20,10 +20,10 @@ def _petkit_imports(path: Path) -> list[str]:
                 if node.level > 1:
                     found.append("." * node.level + (node.module or ""))
                 continue
-            if node.module and node.module.startswith("petkit_local"):
+            if node.module and node.module.startswith("localpaw"):
                 found.append(node.module)
         elif isinstance(node, ast.Import):
-            found.extend(a.name for a in node.names if a.name.startswith("petkit_local"))
+            found.extend(a.name for a in node.names if a.name.startswith("localpaw"))
     return found
 
 
@@ -39,5 +39,5 @@ def test_core_imports_only_core_and_utils():
 
 def test_the_scan_sees_a_forbidden_import(tmp_path):
     sample = tmp_path / "x.py"
-    sample.write_text("from petkit_local.ha.commands import x\nimport petkit_local.mqtt\n")
-    assert _petkit_imports(sample) == ["petkit_local.ha.commands", "petkit_local.mqtt"]
+    sample.write_text("from localpaw.ha.commands import x\nimport localpaw.mqtt\n")
+    assert _petkit_imports(sample) == ["localpaw.ha.commands", "localpaw.mqtt"]

@@ -9,10 +9,10 @@ import types
 
 import pytest
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.mqtt import bridge as bridge_module
-from petkit_local.mqtt.bridge import MQTTBridge
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.devices.ble import BLERegistry
+from localpaw.mqtt import bridge as bridge_module
+from localpaw.mqtt.bridge import MQTTBridge
 from tests._fakes import FakeMessage, FakeMqttClient
 
 
@@ -335,7 +335,7 @@ async def test_client_is_cleared_the_moment_the_session_ends(monkeypatch):
     RAISE when there is no session, and that promise is the only thing that
     makes its caller fall back to the heartbeat queue — so a stale attribute
     during the reconnect window silently loses a command instead."""
-    import petkit_local.mqtt.bridge as bridge_mod
+    import localpaw.mqtt.bridge as bridge_mod
 
     seen_during_backoff = []
 
@@ -418,7 +418,7 @@ async def test_the_upstream_relay_survives_a_local_handling_failure():
 
 def test_server_published_topics_are_recognised():
     """The bridge subscribes to `#`, so everything it sends comes back to it."""
-    from petkit_local.mqtt.topics import is_server_published, parse_topic
+    from localpaw.mqtt.topics import is_server_published, parse_topic
 
     ours = [
         "/sys/pk/dn/thing/service/property/set",

@@ -8,8 +8,8 @@ import asyncio
 import sys
 import types
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.publisher import HAPublisher
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.publisher import HAPublisher
 from tests._fakes import FakeMessage, FakeMqttClient
 
 
@@ -42,8 +42,8 @@ async def test_unusable_command_payload_does_not_stop_the_command_loop():
     dev.config.setdefault("settings", {})[field] = 0
 
     await pub._commands.consume_commands(_stream(
-        FakeMessage(f"petkit-local/1/cmd/{suffix}", b"\xff\xfe\x00"),  # not UTF-8
-        FakeMessage(f"petkit-local/1/cmd/{suffix}", b"ON"),
+        FakeMessage(f"localpaw/1/cmd/{suffix}", b"\xff\xfe\x00"),  # not UTF-8
+        FakeMessage(f"localpaw/1/cmd/{suffix}", b"ON"),
     ))
 
     # The command behind the bad one was still applied.
@@ -61,11 +61,11 @@ async def test_command_handler_failure_does_not_stop_the_command_loop():
 
     pub._commands.handle_command = flaky
     await pub._commands.consume_commands(_stream(
-        FakeMessage("petkit-local/1/cmd/a", b"ON"),
-        FakeMessage("petkit-local/1/cmd/b", b"OFF"),
+        FakeMessage("localpaw/1/cmd/a", b"ON"),
+        FakeMessage("localpaw/1/cmd/b", b"OFF"),
     ))
 
-    assert seen == ["petkit-local/1/cmd/a", "petkit-local/1/cmd/b"]
+    assert seen == ["localpaw/1/cmd/a", "localpaw/1/cmd/b"]
 
 
 async def test_connection_error_propagates_out_of_the_command_loop():
@@ -80,7 +80,7 @@ async def test_connection_error_propagates_out_of_the_command_loop():
 
     pub._commands.handle_command = dead
     try:
-        await pub._commands.consume_commands(_stream(FakeMessage("petkit-local/1/cmd/a", b"ON")),
+        await pub._commands.consume_commands(_stream(FakeMessage("localpaw/1/cmd/a", b"ON")),
                                     (ConnectionLost,))
     except ConnectionLost:
         pass
@@ -96,7 +96,7 @@ async def test_cancellation_propagates_out_of_the_command_loop():
 
     pub._commands.handle_command = cancelled
     try:
-        await pub._commands.consume_commands(_stream(FakeMessage("petkit-local/1/cmd/a", b"ON")))
+        await pub._commands.consume_commands(_stream(FakeMessage("localpaw/1/cmd/a", b"ON")))
     except asyncio.CancelledError:
         pass
     else:
@@ -106,7 +106,7 @@ async def test_cancellation_propagates_out_of_the_command_loop():
 async def test_non_numeric_device_id_in_topic_is_ignored():
     reg, dev, pub = await _setup()
     before = len(pub._client.published)
-    await pub._commands.consume_commands(_stream(FakeMessage("petkit-local/not-an-id/cmd/auto_work", b"ON")))
+    await pub._commands.consume_commands(_stream(FakeMessage("localpaw/not-an-id/cmd/auto_work", b"ON")))
     assert len(pub._client.published) == before
 
 
@@ -120,7 +120,7 @@ async def test_reconnect_replays_a_cached_telemetry_document():
     await pub._publish_all_discovery()
 
     state = [entry for entry in pub._client.published
-             if entry[0] == f"petkit-local/{dev.petkit_id}/state"]
+             if entry[0] == f"localpaw/{dev.petkit_id}/state"]
     assert len(state) == 1
     assert b'"bowl": 62' in state[0][1].encode()
 
@@ -131,7 +131,7 @@ async def test_reconnect_does_not_publish_an_empty_legacy_checkpoint():
 
     await pub._publish_all_discovery()
 
-    assert not any(topic == f"petkit-local/{dev.petkit_id}/state"
+    assert not any(topic == f"localpaw/{dev.petkit_id}/state"
                    for topic, _, _ in pub._client.published)
 
 
@@ -144,8 +144,8 @@ async def test_start_keeps_one_subscription_across_a_bad_command():
     dev.config.setdefault("settings", {})[field] = 0
 
     queue = [
-        FakeMessage(f"petkit-local/1/cmd/{suffix}", b"\xff\xfe\x00"),
-        FakeMessage(f"petkit-local/1/cmd/{suffix}", b"ON"),
+        FakeMessage(f"localpaw/1/cmd/{suffix}", b"\xff\xfe\x00"),
+        FakeMessage(f"localpaw/1/cmd/{suffix}", b"ON"),
     ]
     drained = asyncio.Event()
     connects = []
@@ -198,5 +198,5 @@ async def test_start_keeps_one_subscription_across_a_bad_command():
             sys.modules["aiomqtt"] = real_aiomqtt
 
     assert len(connects) == 1, "the bad command forced a reconnect"
-    assert subscriptions == ["petkit-local/+/cmd/+"], "the bad command dropped the subscription"
+    assert subscriptions == ["localpaw/+/cmd/+"], "the bad command dropped the subscription"
     assert dev.config["settings"][field] == 1

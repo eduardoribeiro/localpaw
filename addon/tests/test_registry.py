@@ -4,10 +4,10 @@ import os
 import tempfile
 from pathlib import Path
 
-import petkit_local.utils.jsonio as jsonio
-from petkit_local.devices import defaults
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
+import localpaw.utils.jsonio as jsonio
+from localpaw.devices import defaults
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
 
 
 def _stored(path) -> dict:
@@ -367,7 +367,7 @@ def test_every_persisted_field_is_restored():
     the next restart. That happened to `api_secret`: the real PetKit credential
     was written to disk and dropped on load, so the device reverted to a secret
     the cloud rejects and every request started 704ing again."""
-    from petkit_local.devices.base import Device
+    from localpaw.devices.base import Device
 
     original = Device(device_type="t5", petkit_id=42, serial_number="SN42",
                       mac="aa:bb", firmware="943")
@@ -383,7 +383,7 @@ def test_every_persisted_field_is_restored():
 
 def test_telemetry_checkpoint_does_not_restore_liveness_or_command_routing():
     """Cached telemetry must not resurrect an online MQTT session after reboot."""
-    from petkit_local.devices.base import Device
+    from localpaw.devices.base import Device
 
     original = Device(device_type="d4s", petkit_id=42)
     original.state = {"bowl": 62, "desiccantLeftDays": 19, "feeding": 0}
@@ -407,7 +407,7 @@ def test_telemetry_checkpoint_does_not_restore_liveness_or_command_routing():
 
 
 def test_fresh_telemetry_clears_the_cached_marker():
-    from petkit_local.devices.base import Device
+    from localpaw.devices.base import Device
 
     restored = Device.from_dict({"device_type": "d4s", "petkit_id": 42,
                                  "state": {"bowl": 62}, "state_updated_at": 1})

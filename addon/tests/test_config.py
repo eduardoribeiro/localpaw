@@ -3,8 +3,8 @@ import os
 import tempfile
 from pathlib import Path
 
-import petkit_local.config as config_mod
-from petkit_local.config import (
+import localpaw.config as config_mod
+from localpaw.config import (
     Config, OVERRIDES_FILENAME, PANEL_LIVE_KEYS, _opt_bool, _opt_int,
 )
 
@@ -278,7 +278,7 @@ def test_save_is_atomic_and_roundtrips():
 
 
 def test_save_keeps_the_previous_file_when_the_rename_fails():
-    import petkit_local.utils.jsonio as jsonio
+    import localpaw.utils.jsonio as jsonio
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "config.json"
