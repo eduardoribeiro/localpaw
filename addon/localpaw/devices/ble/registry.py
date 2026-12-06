@@ -116,6 +116,11 @@ class BLEDevice:
     #: which value is right is the one holding the fountain — not us. So it is
     #: settable per accessory, and persisted with the rest.
     scan_type: int = 0
+    #: How this accessory is reached: `relay` (through `link_with`'s PetKit device, the default and
+    #: the only way before 3.7.0) or `direct` (a Bluetooth proxy near it, `devices/ble/direct.py`).
+    #: A direct accessory is left out of its parent's `dev_ble_device` list so the parent stops
+    #: scanning for it; it still keeps `link_with`, which says who relayed it and lets it go back.
+    transport: str = "relay"
     #: When a frame from this accessory last decoded. Not a network liveness —
     #: it has no network — but the answer to the only question worth asking
     #: about a relayed device: has it ever spoken, and how long ago. With a
@@ -201,6 +206,7 @@ class BLEDevice:
             "link_with": self.link_with,
             "interval": self.interval,
             "scan_type": self.scan_type,
+            "transport": self.transport,
             "last_seen": self.last_seen,
             "state": self.state,
             "config": self.config,
@@ -345,7 +351,7 @@ def cloud_bindings(endpoint: str, payload: Any, parent_id: int) -> list[dict[str
 
 #: The fields a parent's `dev_ble_device` entry is built from; changing one means the parent's copy
 #: of its list is out of date.
-LIST_FIELDS = frozenset({"link_with", "mac", "ble_type", "secret", "interval", "scan_type"})
+LIST_FIELDS = frozenset({"link_with", "mac", "ble_type", "secret", "interval", "scan_type", "transport"})
 
 
 class BLERegistry(PersistedRegistry):
@@ -514,6 +520,14 @@ class BLERegistry(PersistedRegistry):
         if before is None:
             return dev, "imported"
         return dev, "unchanged" if before == dev.to_dict() else "updated"
+
+    def relay_for_parent(self, parent_id: int) -> list[BLEDevice]:
+        """What this parent should relay: its non-K3 accessories whose transport is `relay`.
+
+        A direct accessory is deliberately absent, so the parent stops scanning for it instead of
+        contending with the Bluetooth proxy for the one connection a fountain accepts.
+        """
+        return [d for d in self.non_k3_for_parent(parent_id) if d.transport != "direct"]
 
     def non_k3_for_parent(self, parent_id: int) -> list[BLEDevice]:
         """The accessories that belong in this device's `dev_ble_device` list.

@@ -1,0 +1,319 @@
+"""A direct Bluetooth link through an ESPHome Bluetooth proxy (`aioesphomeapi`).
+
+An ESPHome device flashed with `bluetooth_proxy: {active: true}` offers its radio over the network: a
+client asks it to connect to a Bluetooth address and then reads, writes and listens to GATT
+characteristics through it. Home Assistant is one such client; this is another, so LocalPaw can reach a
+fountain without a PetKit device relaying for it and without a Bluetooth adapter on its own host.
+
+`aioesphomeapi` is imported lazily, inside the functions that need it: LocalPaw runs without a proxy
+configured, and a missing or broken import must cost this feature and nothing else.
+
+What the current library requires, learned from its source and not assumed:
+
+* an **address type** for every connection (it raises without one), which a proxy only knows once it
+  has heard the device advertise. `connect` therefore listens briefly first, which also answers the
+  question people actually have, "can this proxy see my fountain?", with its signal strength.
+* a proxy with **remote caching**, meaning ESPHome 2022.12 or later, and **active connections**, meaning
+  `bluetooth_proxy: active: true` in its configuration.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from localpaw.devices.ble.gatt import (
+    NOTIFY_UUID,
+    SERVICE_UUID,
+    WRITE_UUID,
+    GattLink,
+    LinkError,
+)
+
+log = logging.getLogger(__name__)
+
+#: `BluetoothProxyFeature` values from ESPHome's API (`tests/test_ble_esphome.py` checks them against
+#: the installed library, so a renumbering cannot slip by).
+FEATURE_ACTIVE_CONNECTIONS = 1 << 1
+FEATURE_REMOTE_CACHING = 1 << 2
+
+#: How long `connect` listens for the device to advertise before giving up on finding it.
+DISCOVERY_SECONDS = 6.0
+#: A default BLE link carries 20 bytes per write; a longer MTU raises it (MTU - 3 for the ATT header).
+DEFAULT_MTU = 23
+
+
+@dataclass(frozen=True)
+class Advert:
+    """One Bluetooth device a proxy has heard."""
+
+    address: str          # "AA:BB:CC:DD:EE:FF"
+    name: str
+    rssi: int
+    address_type: int
+
+
+def format_mac(address: int) -> str:
+    """The proxy's integer address as the colon-separated form the registry stores."""
+    text = f"{address:012X}"
+    return ":".join(text[i:i + 2] for i in range(0, 12, 2))
+
+
+def parse_mac(mac: str) -> int:
+    return int(mac.replace(":", "").replace("-", ""), 16)
+
+
+def explain(exc: BaseException) -> str:
+    """Turn what the library or the network raised into a sentence somebody can act on."""
+    name = type(exc).__name__
+    text = str(exc) or name
+    if name in ("InvalidEncryptionKeyAPIError", "RequiresEncryptionAPIError", "HandshakeAPIError"):
+        return ("the proxy refused the encryption key: check `ble_proxy_key` against the `api: "
+                f"encryption: key:` in its ESPHome configuration ({name})")
+    if name == "InvalidAuthAPIError":
+        return "the proxy rejected the password: check `ble_proxy_password`"
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or "Timeout" in name:
+        return f"the proxy did not answer in time ({text})"
+    if isinstance(exc, OSError):
+        return f"cannot reach the proxy: {text}"
+    return f"{name}: {text}"
+
+
+class _EspLink:
+    """A `GattLink` over one proxy connection."""
+
+    def __init__(self, client: Any, address: int, write_handle: int, notify_handle: int,
+                 mtu: int) -> None:
+        self._client = client
+        self._address = address
+        self._write_handle = write_handle
+        self._notify_handle = notify_handle
+        self._chunk = max(20, mtu - 3)
+        self._callback: Callable[[bytes], None] | None = None
+        self._stop_notify: Callable[[], Any] | None = None
+        self._unsub_state: Callable[[], None] | None = None
+        self._closed = False
+        self.dropped = asyncio.Event()
+
+    def set_notify(self, callback: Callable[[bytes], None]) -> None:
+        self._callback = callback
+
+    def _on_data(self, handle: int, data: bytes) -> None:
+        if self._callback is not None:
+            self._callback(bytes(data))
+
+    async def start(self) -> None:
+        stop, _remove = await self._client.bluetooth_gatt_start_notify(
+            self._address, self._notify_handle, self._on_data)
+        self._stop_notify = stop
+
+    async def write(self, data: bytes) -> None:
+        if self._closed or self.dropped.is_set():
+            raise LinkError("the Bluetooth link to the accessory is down")
+        # Write without response, in pieces that fit one ATT packet. The accessory frames its own
+        # stream (`FrameAssembler` does the same on the way in), so splitting is invisible to it.
+        for i in range(0, len(data), self._chunk):
+            await self._client.bluetooth_gatt_write(
+                self._address, self._write_handle, data[i:i + self._chunk], False)
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self._stop_notify is not None:
+                await self._stop_notify()
+        except Exception:  # noqa: BLE001 - hanging up must not raise
+            log.debug("stopping notifications failed", exc_info=True)
+        try:
+            await self._client.bluetooth_device_disconnect(self._address)
+        except Exception:  # noqa: BLE001
+            log.debug("disconnecting failed", exc_info=True)
+        if self._unsub_state is not None:
+            try:
+                self._unsub_state()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+class ESPHomeBackend:
+    """Reaches accessories through one ESPHome Bluetooth proxy."""
+
+    name = "esphome"
+
+    def __init__(self, host: str, port: int = 6053, noise_psk: str = "", password: str = "",
+                 *, client_factory: Callable[[], Any] | None = None) -> None:
+        self.host = host
+        self.port = int(port or 6053)
+        self._psk = noise_psk or None
+        self._password = password or None
+        self._factory = client_factory or self._default_factory
+        self._client: Any = None
+        self._flags = 0
+        self._proxy_name = ""
+        self._types: dict[int, int] = {}
+        self._lock = asyncio.Lock()
+        self.last_error = ""
+
+    def _default_factory(self) -> Any:
+        from aioesphomeapi import APIClient  # noqa: PLC0415 - lazy on purpose, see the module docstring
+
+        return APIClient(self.host, self.port, self._password, noise_psk=self._psk,
+                         client_info="LocalPaw")
+
+    # ---- the API connection to the proxy ----------------------------------------------------------
+    def _on_stop(self, expected: bool) -> Any:
+        async def stop() -> None:
+            self._client = None
+            if not expected:
+                log.warning("The Bluetooth proxy %s dropped its connection", self.host)
+        return stop()
+
+    async def _ensure(self) -> Any:
+        async with self._lock:
+            if self._client is not None:
+                return self._client
+            client = self._factory()
+            try:
+                await client.connect(on_stop=self._on_stop, login=True)
+                info = await client.device_info()
+                flags = info.bluetooth_proxy_feature_flags_compat(client.api_version)
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = explain(exc)
+                raise LinkError(self.last_error) from exc
+            if not flags & FEATURE_ACTIVE_CONNECTIONS:
+                await _quiet_disconnect(client)
+                self.last_error = (
+                    f"{info.name or self.host} is not an active Bluetooth proxy: add "
+                    "`bluetooth_proxy: active: true` to its ESPHome configuration")
+                raise LinkError(self.last_error)
+            if not flags & FEATURE_REMOTE_CACHING:
+                await _quiet_disconnect(client)
+                self.last_error = (f"{info.name or self.host} runs an ESPHome older than 2022.12; "
+                                   "update it")
+                raise LinkError(self.last_error)
+            self._client, self._flags, self._proxy_name = client, flags, info.name or self.host
+            self.last_error = ""
+            return client
+
+    async def status(self) -> dict[str, Any]:
+        """Can LocalPaw reach the proxy right now, and what is it. Never raises."""
+        try:
+            await self._ensure()
+        except LinkError as exc:
+            return {"configured": True, "connected": False, "host": self.host, "error": str(exc)}
+        return {"configured": True, "connected": True, "host": self.host,
+                "name": self._proxy_name, "error": ""}
+
+    # ---- hearing devices -----------------------------------------------------------------------------
+    async def scan(self, seconds: float = 8.0) -> list[Advert]:
+        """Every device the proxy hears for `seconds`, strongest first, one entry per address."""
+        client = await self._ensure()
+        heard: dict[int, Advert] = {}
+
+        def on_advert(adv: Any) -> None:
+            name = adv.name.decode(errors="replace") if isinstance(adv.name, bytes) else str(adv.name or "")
+            prev = heard.get(adv.address)
+            heard[adv.address] = Advert(format_mac(adv.address), name or (prev.name if prev else ""),
+                                        int(adv.rssi), int(adv.address_type))
+            self._types[adv.address] = int(adv.address_type)
+
+        unsub = client.subscribe_bluetooth_le_advertisements(on_advert)
+        try:
+            await asyncio.sleep(seconds)
+        finally:
+            unsub()
+        return sorted(heard.values(), key=lambda a: a.rssi, reverse=True)
+
+    async def _learn_type(self, client: Any, address: int, seconds: float) -> int | None:
+        """The address type of `address`, from the proxy hearing it advertise. None if it did not."""
+        if address in self._types:
+            return self._types[address]
+        found = asyncio.Event()
+
+        def on_advert(adv: Any) -> None:
+            self._types[adv.address] = int(adv.address_type)
+            if adv.address == address:
+                found.set()
+
+        unsub = client.subscribe_bluetooth_le_advertisements(on_advert)
+        try:
+            await asyncio.wait_for(found.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            unsub()
+        return self._types.get(address)
+
+    # ---- a connection ------------------------------------------------------------------------------------
+    async def connect(self, mac: str, timeout: float = 20.0) -> GattLink:
+        client = await self._ensure()
+        address = parse_mac(mac)
+        addr_type = await self._learn_type(client, address, DISCOVERY_SECONDS)
+        if addr_type is None:
+            raise LinkError(f"the proxy {self._proxy_name} cannot hear {mac}: bring the proxy "
+                            "closer, and check the accessory is powered and not connected to a phone")
+        loop = asyncio.get_running_loop()
+        first: asyncio.Future[tuple[bool, int]] = loop.create_future()
+        holder: dict[str, Any] = {"link": None, "mtu": DEFAULT_MTU}
+
+        def on_state(connected: bool, mtu: int, error: int) -> None:
+            if connected:
+                holder["mtu"] = mtu or DEFAULT_MTU
+            if not first.done():
+                first.set_result((connected, error))
+            elif not connected and holder["link"] is not None:
+                holder["link"].dropped.set()
+
+        try:
+            unsub = await client.bluetooth_device_connect(
+                address, on_state, timeout=timeout, feature_flags=self._flags, has_cache=False,
+                address_type=addr_type)
+        except Exception as exc:  # noqa: BLE001
+            raise LinkError(f"could not connect to {mac} through {self._proxy_name}: {explain(exc)}") from exc
+        try:
+            services = await client.bluetooth_gatt_get_services(address)
+            write_h, notify_h = _find_handles(services)
+            link = _EspLink(client, address, write_h, notify_h, holder["mtu"])
+            link._unsub_state = unsub
+            holder["link"] = link
+            await link.start()
+            return link
+        except Exception:
+            try:
+                await client.bluetooth_device_disconnect(address)
+            finally:
+                unsub()
+            raise
+
+    async def close(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            await _quiet_disconnect(client)
+
+
+def _find_handles(services: Any) -> tuple[int, int]:
+    """The write and notify handles of the accessory's `0xAAA0` service."""
+    for svc in getattr(services, "services", []):
+        if str(svc.uuid).lower() != SERVICE_UUID:
+            continue
+        write = notify = None
+        for ch in svc.characteristics:
+            uuid = str(ch.uuid).lower()
+            if uuid == WRITE_UUID:
+                write = ch.handle
+            elif uuid == NOTIFY_UUID:
+                notify = ch.handle
+        if write is not None and notify is not None:
+            return write, notify
+    raise LinkError("the device has no PetKit service (0xAAA0): it is not a PetKit accessory, or it "
+                    "is another model")
+
+
+async def _quiet_disconnect(client: Any) -> None:
+    try:
+        await client.disconnect()
+    except Exception:  # noqa: BLE001
+        log.debug("disconnecting from the proxy failed", exc_info=True)
