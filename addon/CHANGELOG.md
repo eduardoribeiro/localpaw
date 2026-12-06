@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.14.0
+
+- **A new Devices page.** Devices now appear as cards: a picture (or an icon), a connection badge, the
+  urgent thing first (for example "Waste bin full" or "Hopper 2 is empty"), two key readings, and the
+  quick actions that answer it (Scoop; Feed 1 and Feed 2 on a two-hopper feeder). The gear or Details
+  opens that device's full panel in a side drawer, unchanged. A Bluetooth accessory is its own card and
+  says which device relays for it. If a product image `static/devices/<codename>.png` exists it is used.
+- **Add device** opens a short guide: Bluetooth set-up, or add through a relay. Bluetooth proxy and Wi-Fi
+  devices are listed as coming.
+- **The top bar is regrouped, nothing removed:** Devices, Pets, Activity (Timeline or Logs) and Settings
+  (General, Capture, Patchers, Bluetooth set-up). A light/dark switch overrides the system setting.
+- New read-only `GET /api/cards` feeds the grid. No device behaviour, entity or topic changed.
+
 ## 2.13.2
 
 - The add-on's Configuration tab now shows a readable name and explanation for every option instead of

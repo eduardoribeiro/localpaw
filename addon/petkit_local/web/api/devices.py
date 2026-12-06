@@ -234,6 +234,30 @@ def _log_settings_view(d: Device, request: web.Request) -> dict[str, Any]:
     }
 
 
+def resolved_entities(d: Device, entities: list | None = None,
+                      doc: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Every entity this device publishes, each with its current `value`.
+
+    One place for the detail view and the card grid, so they cannot disagree about
+    what a sensor reads. `entities` and `doc` may be passed by a caller that already
+    has them.
+    """
+    entities = get_entities_for_device(d) if entities is None else entities
+    doc = _state_doc(d) if doc is None else doc
+    return [{
+        "component": e.component, "key": e.key, "name": e.name,
+        "value_path": e.value_path, "unit": e.unit, "device_class": e.device_class,
+        "icon": e.icon, "options": e.options, "option_values": e.option_values,
+        "settable": e.is_settable,
+        # Config/diagnostic, exactly as HA groups them — the panel sorts by
+        # it so the two present the same entity in the same place.
+        "entity_category": e.entity_category,
+        "min": e.min_value, "max": e.max_value, "step": e.step,
+        # Same dotted `value_path` HA's value_template reads.
+        "value": dig_path(doc, e.value_path),
+    } for e in entities]
+
+
 async def api_device_detail(request: web.Request) -> web.Response:
     """Everything the device detail view needs, in one object.
 
@@ -272,18 +296,7 @@ async def api_device_detail(request: web.Request) -> web.Response:
         # device would otherwise be served, so the panel's editor and
         # `dev_multi_config` cannot show different things.
         "schedules": defaults.schedule_targets(d),
-        "entities": [{
-            "component": e.component, "key": e.key, "name": e.name,
-            "value_path": e.value_path, "unit": e.unit, "device_class": e.device_class,
-            "icon": e.icon, "options": e.options, "option_values": e.option_values,
-            "settable": e.is_settable,
-            # Config/diagnostic, exactly as HA groups them — the panel sorts by
-            # it so the two present the same entity in the same place.
-            "entity_category": e.entity_category,
-            "min": e.min_value, "max": e.max_value, "step": e.step,
-            # Same dotted `value_path` HA's value_template reads.
-            "value": dig_path(doc, e.value_path),
-        } for e in entities],
+        "entities": resolved_entities(d, entities, doc),
         # Destructive LAST, otherwise in declaration order (`sorted` is stable).
         # They were interleaved -- Enter/Exit Maintenance and Dump Litter sat
         # third to fifth in a row of eleven -- so the buttons you would not want

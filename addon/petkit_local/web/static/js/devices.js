@@ -3,6 +3,7 @@ import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
 import { SHOW_ALL, entityTable, controlRow } from './entities.js';
 import { DEVLOG_REASONS } from './log.js';
+import { renderCards, applySelection } from './cards.js';
 
 let DEVICES = [];
 let ACCESSORIES = [];
@@ -56,18 +57,20 @@ function linkBadge(d) {
 // WebSocket update on one device from throwing away another device's scroll
 // position, open sections and half-typed input.
 async function loadDevices() {
-  const [ds, bleResp] = await Promise.all([api('devices'), api('ble')]);
+  const [ds, bleResp, cardList] = await Promise.all([api('devices'), api('ble'), api('cards')]);
   const box = document.getElementById('devPanels');
   // `/api/devices` answers a bare array, so an `{error}` is not an empty one:
   // the onboarding card below would tell someone whose devices are connected
   // and fine to go and provision one.
   if (ds.error) {
-    if (box)
-      box.innerHTML =
+    const grid = document.getElementById('devCards');
+    if (grid)
+      grid.innerHTML =
         '<div class="empty"><div class="big">⚠</div><b>Cannot load devices</b>' +
         `<p class="mut">${esc(ds.error)}</p></div>`;
     return;
   }
+  renderCards(cardList);
   DEVICES = ds;
   // An accessory is its own device here, not a row in its parent's card: in
   // Home Assistant it already is one, and a CTW3 carries 21 entities and 8
@@ -78,9 +81,8 @@ async function loadDevices() {
   if (!box) return;
 
   if (!ds.length) {
-    box.innerHTML =
-      '<div class="empty"><div class="big">🐾</div><b>No devices connected yet</b>' +
-      '<p class="mut">Provision a PetKit device over Bluetooth, or point its <code>apiServers</code> URL at this app.<br>Open the <a data-action="goto-tab" data-tab="provision">Provision</a> tab to start.</p></div>';
+    box.innerHTML = '';
+    applySelection();
     return;
   }
 
@@ -117,6 +119,8 @@ async function loadDevices() {
   const wanted = order.map(o => (o.kind === 'dev' ? 'd' + o.d.id : 'a' + o.a.petkit_id));
   if (rendered.join(',') !== wanted.join(',')) {
     box.innerHTML = order.map(o => (o.kind === 'dev' ? panelShell(o.d) : accShell(o.a))).join('');
+    // The drawer shows one panel at a time; the rest stay closed and hidden.
+    applySelection();
   }
   for (const d of ds) {
     const panel = devPanel(d.id);
@@ -143,15 +147,11 @@ const devPanel = id =>
   document.querySelector('.devpanel[data-id="' + CSS.escape(String(id)) + '"]');
 
 function panelShell(d) {
-  return `<details class="devpanel" data-panel-key="d${esc(d.id)}" data-toggle="dev-panel" data-id="${esc(d.id)}" data-sec="panel" ${
-    secOpen(d.id, 'panel', true) ? 'open' : ''
-  }><summary class="dh"></summary><div class="devbody"></div></details>`;
+  return `<details class="devpanel" data-panel-key="d${esc(d.id)}" data-toggle="dev-panel" data-id="${esc(d.id)}" data-sec="panel" hidden><summary class="dh"></summary><div class="devbody"></div></details>`;
 }
 
 function accShell(a) {
-  return `<details class="devpanel accpanel" data-panel-key="a${esc(a.petkit_id)}" data-toggle="acc-panel" data-id="${esc(a.petkit_id)}" data-sec="panel" ${
-    secOpen(a.petkit_id, 'panel', true) ? 'open' : ''
-  }><summary class="dh"></summary><div class="devbody"></div></details>`;
+  return `<details class="devpanel accpanel" data-panel-key="a${esc(a.petkit_id)}" data-toggle="acc-panel" data-id="${esc(a.petkit_id)}" data-sec="panel" hidden><summary class="dh"></summary><div class="devbody"></div></details>`;
 }
 // The stream addresses are the one thing on this page you paste somewhere else,
 // and they are too long to select by hand in a scrolling <code>.

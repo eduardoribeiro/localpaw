@@ -8,7 +8,9 @@
 //              tables, the document listeners, and the section registry
 //   format     one entity value, rendered the way Home Assistant renders it
 //   help       the `?` chips and their popover
-//   nav        the tab bar; each tab's loader lives in its own module
+//   nav        the top bar (Devices, Pets, Activity, Settings); each view's loader lives in its own module
+//   cards      the Devices page's card grid, the device drawer and the Add device dialog
+//   theme      the light/dark switch
 //   devices    the device panels, their state, and the refresh scheduler
 //   entities   entityTable / controlRow — the rows a panel is built from
 //   commands   the write path: a control becomes a POST (cf. ha/commands.py)
@@ -33,8 +35,10 @@ import { connectWS } from './ws.js';
 
 // Imported for their side effects: each one registers its handlers into the
 // delegation table and binds whatever listeners it owns.
+import './theme.js';
 import './help.js';
 import './nav.js';
+import './cards.js';
 import './commands.js';
 import './schedules.js';
 import './log.js';
