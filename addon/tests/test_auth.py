@@ -3,8 +3,8 @@ import hmac
 
 from amqtt.contexts import BaseContext
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.mqtt.auth import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.mqtt.auth import (
     AliyunAuthPlugin,
     compute_aliyun_sign,
     parse_client_id,
@@ -24,7 +24,7 @@ def test_parse_client_id():
 def test_parse_client_id_rejects_plain():
     # The bridge's own client uses a plain identifier -> must not parse as
     # Aliyun (so the plugin allows it as an internal client).
-    assert parse_client_id("petkit-local-bridge") is None
+    assert parse_client_id("localpaw-bridge") is None
 
 
 def test_compute_sign_matches_reference():
@@ -90,7 +90,7 @@ async def test_disconnect_leaves_online_alone():
 async def test_disconnect_ignores_the_internal_bridge():
     """Our own client has no Aliyun-shaped id and owns no device."""
     plugin, dev, _ = _plugin_with_device()
-    await plugin.on_broker_client_disconnected("petkit-local-bridge")
+    await plugin.on_broker_client_disconnected("localpaw-bridge")
     assert dev.mqtt_connected is True
 
 
@@ -227,7 +227,7 @@ async def test_packet_from_the_bridge_stamps_nothing():
     dev.last_mqtt = 0.0
 
     class _Session:
-        client_id = "petkit-local-bridge"
+        client_id = "localpaw-bridge"
 
     await plugin.on_mqtt_packet_received(packet=object(), session=_Session())
     assert dev.last_mqtt == 0.0
@@ -332,7 +332,7 @@ async def test_our_own_bridge_is_not_subscribed_as_a_device():
     plugin, _dev, _client_id = _plugin_with_device()
     broker = _FakeBroker()
     plugin.set_broker(broker)
-    await plugin.on_broker_client_connected("petkit-local-bridge",
+    await plugin.on_broker_client_connected("localpaw-bridge",
                                             client_session=object())
     assert broker.subscribed == []
 

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from petkit_local.events.store import EventStore
-from petkit_local.media import stitch
+from localpaw.events.store import EventStore
+from localpaw.media import stitch
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -260,7 +260,7 @@ async def test_reclassify_media_categories_fixes_old_rows():
                                   "module_type": "CLOUD_STORAGE", "category": "fullVideo",
                                   "status": "ready", "media_path": "/x/b.mp4"})
 
-        from petkit_local.events.ingest import _MODULE_TYPE_TO_CATEGORY
+        from localpaw.events.ingest import _MODULE_TYPE_TO_CATEGORY
         changed = await store.reclassify_media_categories(_MODULE_TYPE_TO_CATEGORY)
 
         assert changed == 1
@@ -444,7 +444,7 @@ def test_episode_slug_is_stable_across_processes():
     """`hash()` of a str is seeded per process, so a temp file left by a
     crashed run could never be recognised by the next one."""
     code = (
-        "from petkit_local.media import stitch;"
+        "from localpaw.media import stitch;"
         "print(stitch._episode_slug({'related_event': '3_10000001_1784741818',"
         " 'category': 'fullVideo'}))"
     )
@@ -493,7 +493,7 @@ async def test_repeated_failed_stitches_do_not_accumulate_temp_files():
 
 
 def test_claim_unique_path_never_hands_out_the_same_name_twice():
-    from petkit_local.media.pipeline import _claim_unique_path
+    from localpaw.media.pipeline import _claim_unique_path
     with tempfile.TemporaryDirectory() as tmp:
         target = os.path.join(tmp, "sub", "18-19-04 Toilet visit.mp4")
         first = _claim_unique_path(target)

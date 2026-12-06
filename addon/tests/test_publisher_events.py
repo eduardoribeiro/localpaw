@@ -9,8 +9,8 @@ so extracting the string made HA reject every event.
 """
 import json
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.publisher import HAPublisher
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.publisher import HAPublisher
 from tests._fakes import FakeMqttClient
 
 
@@ -27,7 +27,7 @@ async def test_event_payload_is_json_carrying_event_type():
     dev, pub = _setup()
     await pub.publish_event(dev, "cleaning_event", "clean_over")
     [(topic, payload, kw)] = pub._client.published
-    assert topic == "petkit-local/1/event/cleaning_event"
+    assert topic == "localpaw/1/event/cleaning_event"
     assert json.loads(payload) == {"event_type": "clean_over"}
     # Momentary: a retained event would re-fire on every HA restart.
     assert kw == {"retain": False}

@@ -8,11 +8,11 @@ used a bare ``int()`` and answered a non-numeric device id with an HTTP 500.
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.handlers._common import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.handlers._common import (
     device_id, device_serial, no_device_response, request_device,
 )
-from petkit_local.http.middleware import device_middleware
+from localpaw.http.middleware import device_middleware
 
 PROBE_PATH = "/6/t5/probe"
 
@@ -248,7 +248,7 @@ def test_a_junk_body_identifies_nothing():
 def test_device_field_reads_any_name_the_same_way():
     """`handlers/signup.py` uses it for `mac`, `firmware` and `bt_mac`, which
     are not identity but arrive by the same three routes."""
-    from petkit_local.http.handlers._common import device_field
+    from localpaw.http.handlers._common import device_field
 
     req = _mocked(query="?mac=QUERY", form={"mac": "BODY", "firmware": "1.267"})
     assert device_field(req, "mac") == "QUERY"

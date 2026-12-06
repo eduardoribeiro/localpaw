@@ -5,9 +5,9 @@ import tempfile
 import threading
 from pathlib import Path
 
-from petkit_local.events.store import EventStore
-from petkit_local.media import retention
-from petkit_local.media.retention import (DEFAULT_RETENTION, RetentionConfig, RetentionSweeper,
+from localpaw.events.store import EventStore
+from localpaw.media import retention
+from localpaw.media.retention import (DEFAULT_RETENTION, RetentionConfig, RetentionSweeper,
                                           sweep_all, sweep_category)
 
 

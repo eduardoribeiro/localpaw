@@ -19,7 +19,7 @@ from tests._ha_golden import digests, render
 
 ADDON = Path(__file__).resolve().parents[1]
 FIXTURE = ADDON / "tests" / "fixtures" / "ha_discovery_golden.json"
-PACKAGE = ADDON / "petkit_local"
+PACKAGE = ADDON / "localpaw"
 
 
 async def test_discovery_is_byte_identical_to_the_pinned_contract():
@@ -38,16 +38,16 @@ async def test_discovery_is_byte_identical_to_the_pinned_contract():
 ALLOWED_HA_IMPORTS = {
     # The entity catalogue decides which settings a device has; the bridge
     # routes property/post keys back into them, proxy learning reads them.
-    ("mqtt/bridge.py", "petkit_local.ha.categories"),
-    ("mqtt/upstream.py", "petkit_local.ha.learn"),
-    ("http/middleware/proxy.py", "petkit_local.ha.learn"),
+    ("mqtt/bridge.py", "localpaw.ha.categories"),
+    ("mqtt/upstream.py", "localpaw.ha.learn"),
+    ("http/middleware/proxy.py", "localpaw.ha.learn"),
     # The panel renders and writes the same entities HA does.
-    ("web/api/devices.py", "petkit_local.ha.categories"),
-    ("web/api/devices.py", "petkit_local.ha.commands"),
-    ("web/api/ble.py", "petkit_local.ha.entities.ble"),
+    ("web/api/devices.py", "localpaw.ha.categories"),
+    ("web/api/devices.py", "localpaw.ha.commands"),
+    ("web/api/ble.py", "localpaw.ha.entities.ble"),
     # Composition root and panel wiring: they construct the publisher.
-    ("main/wiring.py", "petkit_local.ha.publisher"),
-    ("web/panel.py", "petkit_local.ha.publisher"),
+    ("main/wiring.py", "localpaw.ha.publisher"),
+    ("web/panel.py", "localpaw.ha.publisher"),
 }
 
 
@@ -56,10 +56,10 @@ def _ha_imports(path: Path) -> set[str]:
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and \
-                node.module.startswith("petkit_local.ha"):
+                node.module.startswith("localpaw.ha"):
             found.add(node.module)
         elif isinstance(node, ast.Import):
-            found.update(a.name for a in node.names if a.name.startswith("petkit_local.ha"))
+            found.update(a.name for a in node.names if a.name.startswith("localpaw.ha"))
     return found
 
 

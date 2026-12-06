@@ -13,14 +13,14 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
-from petkit_local.config import PANEL_LIVE_KEYS
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
-from petkit_local.web.hub import EventHub
-from petkit_local.web.api.settings import LIVE_SETTINGS
-from petkit_local.web.panel import create_panel_app
+from localpaw.config import PANEL_LIVE_KEYS
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.devices.ble import BLERegistry
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.web.hub import EventHub
+from localpaw.web.api.settings import LIVE_SETTINGS
+from localpaw.web.panel import create_panel_app
 
 
 # --- panel API ---
@@ -90,7 +90,7 @@ async def test_index_renders_template_and_links_assets():
         # PATH SEGMENT. An ES module's `import './core.js'` resolves against the
         # module's own URL, so a query on the entry point versions only the
         # entry point; a path segment is inherited by all nineteen imports.
-        from petkit_local.web import panel as panel_mod
+        from localpaw.web import panel as panel_mod
         assert _asset_hrefs(html) == [
             f"static/logo.svg?v={panel_mod.ASSET_VERSION}",
             f"static/styles.css?v={panel_mod.ASSET_VERSION}",
@@ -200,7 +200,7 @@ async def test_the_timeline_container_is_left_with_nothing_but_our_own_nodes():
     TEXT node. Reassigning innerHTML used to wipe it; inserting elements beside
     it does not, so it surfaced between the controls and the first card."""
     js = _panel_js()
-    html = (Path(__file__).resolve().parents[1] / "petkit_local" / "web"
+    html = (Path(__file__).resolve().parents[1] / "localpaw" / "web"
             / "templates" / "index.html").read_text()
     assert 'id="timelineView"' in html
     # Whatever the placeholder is, the renderer must clear what is not its own.
@@ -229,7 +229,7 @@ async def test_timeline_refresh_does_not_rebuild_the_whole_view():
     one is REUSED, and the controls are patched only where a value differs.
     """
     js = _panel_js()
-    tl = (Path(__file__).resolve().parents[1] / "petkit_local" / "web" / "static"
+    tl = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static"
           / "js" / "timeline.js").read_text()
 
     # The wholesale swap this replaced.
@@ -263,9 +263,9 @@ async def test_every_published_entity_component_has_somewhere_to_render():
     were published to Home Assistant and rendered nowhere in the panel, which is
     invisible until someone goes looking for a schedule editor that does not
     exist. Any NEW component must be routed too."""
-    from petkit_local.devices.ble import BLE_TYPES
-    from petkit_local.ha.entities.ble import get_ble_entities
-    from petkit_local.ha.categories import CATEGORY_SPECS
+    from localpaw.devices.ble import BLE_TYPES
+    from localpaw.ha.entities.ble import get_ble_entities
+    from localpaw.ha.categories import CATEGORY_SPECS
 
     published = {e.component for spec in CATEGORY_SPECS.values()
                  for e in spec.entities_for(True)}
@@ -294,8 +294,8 @@ async def test_the_accessory_panel_renders_every_component_an_accessory_has():
     component that reaches HA fine can still land nowhere here. The filter
     reset was the first: `button` was routed by ENTITY_SECTION and dropped by
     accBody, which knew only switch, number, select and the two sensors."""
-    from petkit_local.devices.ble import BLE_TYPES
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.devices.ble import BLE_TYPES
+    from localpaw.ha.entities.ble import get_ble_entities
 
     app, reg, hub = _panel()
     c = await _mk_client(app)
@@ -388,7 +388,7 @@ async def test_only_costly_actions_are_flagged_destructive_and_they_sort_last():
     and behave exactly like the one you are recovering from is backwards, and
     it put two red buttons in the middle of a row of eleven.
     """
-    from petkit_local.devices.registry import DeviceRegistry
+    from localpaw.devices.registry import DeviceRegistry
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
     app, reg, hub = _panel(reg=reg)
@@ -455,7 +455,7 @@ async def test_action_and_entity_forms_have_the_same_side_effects(monkeypatch):
     """
     # Feed IDs include the current second and are part of the command params.
     # Hold them constant so crossing a second between requests cannot fail this test.
-    monkeypatch.setattr("petkit_local.manufacturers.petkit.commands._feed_id", lambda: "r_20261130_123_123-1")
+    monkeypatch.setattr("localpaw.manufacturers.petkit.commands._feed_id", lambda: "r_20261130_123_123-1")
 
     def _shape(dev):
         cfg = {k: sorted(v) if isinstance(v, dict) else "set" for k, v in dev.config.items()}
@@ -914,7 +914,7 @@ async def test_capture_read_tails_file_and_reports_full_total():
 
 def test_capture_path_helper_contains_and_filters():
     with tempfile.TemporaryDirectory() as tmp:
-        from petkit_local.web.api.logs import _safe_capture_path
+        from localpaw.web.api.logs import _safe_capture_path
         cap = Path(tmp) / "capture"
         cap.mkdir()
         (cap / "ok.jsonl").write_text("{}\n")
@@ -935,7 +935,7 @@ def test_capture_path_helper_contains_and_filters():
 # --- background tasks ---
 
 async def test_background_task_is_tracked_and_cancelled_on_cleanup():
-    from petkit_local.web.panel import BACKGROUND_TASKS, _spawn_background, cancel_background_tasks
+    from localpaw.web.panel import BACKGROUND_TASKS, _spawn_background, cancel_background_tasks
     app, reg, hub = _panel()
     started = asyncio.Event()
 
@@ -953,13 +953,13 @@ async def test_background_task_is_tracked_and_cancelled_on_cleanup():
 
 
 async def test_background_task_exception_is_retrieved():
-    from petkit_local.web.panel import BACKGROUND_TASKS, _spawn_background
+    from localpaw.web.panel import BACKGROUND_TASKS, _spawn_background
     app, reg, hub = _panel()
 
     async def _boom():
         raise RuntimeError("nope")
 
-    panel_log = logging.getLogger("petkit_local.web.panel")
+    panel_log = logging.getLogger("localpaw.web.panel")
     panel_log.disabled = True  # the failure is logged; keep the test output clean
     try:
         task = _spawn_background(app, _boom(), name="test-boom")
@@ -973,8 +973,8 @@ async def test_background_task_exception_is_retrieved():
 async def test_patcher_run_is_tracked_and_drained_by_app_cleanup():
     """A patcher run outlives its request; it must be pinned and cancelled at
     shutdown rather than left to the garbage collector."""
-    import petkit_local.web.api.patchers as patchers_mod
-    import petkit_local.web.panel as panel
+    import localpaw.web.api.patchers as patchers_mod
+    import localpaw.web.panel as panel
 
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN").state["ip"] = "192.0.2.10"
@@ -1089,7 +1089,7 @@ async def test_the_index_says_no_cache_whatever_its_path_looks_like():
     the content hash never gets a chance to work. Behind Ingress the panel is
     mounted under an opaque prefix, and how that request arrives is not ours to
     decide, so `handle_index` sets it itself."""
-    from petkit_local.web import panel as panel_mod
+    from localpaw.web import panel as panel_mod
 
     app, _reg, _hub = _panel()
     c = await _mk_client(app)
@@ -1112,7 +1112,7 @@ async def test_a_stale_page_can_tell_that_it_is_stale():
     value from two moments — one that arrived with the document, one answered
     live — so a mismatch means the page is old and nothing else can cause it.
     """
-    from petkit_local.web import panel as panel_mod
+    from localpaw.web import panel as panel_mod
 
     app, _reg, _hub = _panel()
     c = await _mk_client(app)
@@ -1315,7 +1315,7 @@ async def test_blocked_filters_by_device_and_kind(event_store):
 
 def _static(name: str) -> str:
     """One of the panel's static assets, as source text."""
-    return (Path(__file__).resolve().parents[1] / "petkit_local" / "web" / "static"
+    return (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static"
             / name).read_text()
 
 
@@ -1327,7 +1327,7 @@ def _panel_js() -> str:
     of them — which file a given helper landed in is exactly the detail these
     tests must not depend on.
     """
-    js_dir = Path(__file__).resolve().parents[1] / "petkit_local" / "web" / "static" / "js"
+    js_dir = Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
     return "\n".join(p.read_text() for p in sorted(js_dir.glob("*.js")))
 
 
@@ -1359,7 +1359,7 @@ def test_the_photo_cap_agrees_with_the_store():
     """The panel disables its add-photo tile at MAX_FACES and the store refuses
     past MAX_FACES_PER_PET. Two copies of one number the device enforces for
     real, so a drift means the UI invites an upload the API then rejects."""
-    from petkit_local.events.store import MAX_FACES_PER_PET
+    from localpaw.events.store import MAX_FACES_PER_PET
 
     m = re.search(r"const MAX_FACES\s*=\s*(\d+)", _panel_js())
     assert m, "the panel no longer declares MAX_FACES"
@@ -1387,7 +1387,7 @@ async def test_the_ha_indicator_reports_ha_not_the_device_bridge():
     data?" showed green with HA publishing switched off entirely — and would
     have stayed green if the HA broker connection dropped.
     """
-    from petkit_local.devices.registry import DeviceRegistry
+    from localpaw.devices.registry import DeviceRegistry
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
 
@@ -1462,7 +1462,7 @@ def _paired_ctw3_app():
     copy drifts the moment the decoder learns a field, and then this fixture
     reports an entity as unresolvable that a live accessory would fill.
     """
-    from petkit_local.devices.ble import BLERegistry, parse_ctw3_ble_response
+    from localpaw.devices.ble import BLERegistry, parse_ctw3_ble_response
 
     from .test_ble_accessories import CTW3_CMD230
 
@@ -1623,7 +1623,7 @@ async def test_an_accessory_write_says_why_it_cannot_be_delivered():
 
 
 async def test_an_accessory_write_is_refused_before_the_first_reading():
-    from petkit_local.devices.ble import BLERegistry
+    from localpaw.devices.ble import BLERegistry
 
     app, reg, hub = _panel()
     parent = reg.get_or_create(petkit_id=10, device_type="d4sh", serial_number="SN10")
@@ -1698,7 +1698,7 @@ async def test_every_js_module_is_reachable_under_the_versioned_path():
     """The entry module is the only one the markup names; the other nineteen are
     reached by relative import from it, so a route that serves one but not the
     rest fails only in a browser."""
-    from petkit_local.web import panel as panel_mod
+    from localpaw.web import panel as panel_mod
 
     app, _reg, _hub = _panel()
     c = await _mk_client(app)
@@ -1727,7 +1727,7 @@ async def test_a_hash_versioned_module_is_cacheable_forever():
     """The opposite of every other asset here, and for the same reason: the hash
     is in the URL, so the content behind it cannot change. Revalidating twenty
     modules on every page load buys nothing."""
-    from petkit_local.web import panel as panel_mod
+    from localpaw.web import panel as panel_mod
 
     app, _reg, _hub = _panel()
     c = await _mk_client(app)
@@ -1741,7 +1741,7 @@ async def test_a_hash_versioned_module_is_cacheable_forever():
 
 
 async def test_product_key_override_persists_and_updates_credentials(tmp_path):
-    from petkit_local.devices.payloads import to_iot_device_info_flat
+    from localpaw.devices.payloads import to_iot_device_info_flat
 
     path = tmp_path / "devices.json"
     reg = DeviceRegistry(path)
@@ -1797,7 +1797,7 @@ async def test_timezone_override_is_pushed_as_a_STRING():
 
         # And the HTTP payloads keep sending a number, which is what THEIR
         # parser reads — the two transports disagree about the type on purpose.
-        from petkit_local.devices.payloads import to_device_info
+        from localpaw.devices.payloads import to_device_info
         assert to_device_info(reg.get(1))["result"]["timezone"] == 5.75
     finally:
         await c.close()

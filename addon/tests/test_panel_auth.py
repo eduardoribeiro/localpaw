@@ -4,14 +4,14 @@ import logging
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.config import PANEL_LIVE_KEYS, Config
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.web.auth import (
+from localpaw.config import PANEL_LIVE_KEYS, Config
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.web.auth import (
     CSRF_HEADER, MAX_FAILURES, OPEN_PATHS, OPEN_PREFIXES, PanelAuth, auth_mode,
 )
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 TOKEN = "t" * 32
 CFG = {"api_url": "http://x/6/", "mqtt_tls": True, "mqtt_tls_port": 443,

@@ -1,7 +1,7 @@
-from petkit_local.devices.base import Device
-from petkit_local.ha.categories import CATEGORY_SPECS, spec_for_device
-from petkit_local.ha.categories import get_entities_for_device, get_mqtt_state_topics
-from petkit_local.utils.const import DEVICE_TYPES_ALL
+from localpaw.devices.base import Device
+from localpaw.ha.categories import CATEGORY_SPECS, spec_for_device
+from localpaw.ha.categories import get_entities_for_device, get_mqtt_state_topics
+from localpaw.utils.const import DEVICE_TYPES_ALL
 
 VALID_COMPONENTS = {
     "sensor", "binary_sensor", "switch", "button", "number", "select", "camera",
@@ -226,8 +226,8 @@ def test_event_entity_options_accept_every_event_the_device_can_fire():
     device announces must be in that entity's list. A real T6's `light_over`
     was dropped exactly this way — it fires `cleaning_event`, whose
     hand-written list stopped at the cycles a T3 has."""
-    from petkit_local.events import codes
-    from petkit_local.events.normalize import KIND_TO_ENTITY
+    from localpaw.events import codes
+    from localpaw.events.normalize import KIND_TO_ENTITY
 
     for dt in DEVICE_TYPES:
         d = Device(device_type=dt, petkit_id=1, serial_number="SN")

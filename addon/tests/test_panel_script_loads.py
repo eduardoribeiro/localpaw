@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-JS_DIR = Path(__file__).resolve().parent.parent / "petkit_local" / "web" / "static" / "js"
+JS_DIR = Path(__file__).resolve().parent.parent / "localpaw" / "web" / "static" / "js"
 MAIN_JS = JS_DIR / "main.js"
 PROVISION_JS = JS_DIR / "provision.js"
 SCHEDULES_JS = JS_DIR / "schedules.js"

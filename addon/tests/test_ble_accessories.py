@@ -18,13 +18,13 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices import payloads
-from petkit_local.devices.ble import BLERegistry, normalize_mac
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.server import create_app
-from petkit_local.mqtt.bridge import MQTTBridge
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.devices import payloads
+from localpaw.devices.ble import BLERegistry, normalize_mac
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.server import create_app
+from localpaw.mqtt.bridge import MQTTBridge
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 HDR = {"X-Device": "id=10&sn=SN10"}
 DEVICE_CONFIG = {"api_url": "http://x/6/", "mqtt_port": 1883, "proxy_mode": False,
@@ -109,7 +109,7 @@ async def test_the_wire_entry_is_exactly_the_five_keys_the_firmware_parses():
 
 async def test_an_id_that_is_already_a_real_device_is_refused():
     """An accessory shares the `petkit_{id}` HA identity and the
-    `petkit-local/{id}/state` topic with real devices, so a collision makes two
+    `localpaw/{id}/state` topic with real devices, so a collision makes two
     devices fight over one entity set."""
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
@@ -442,7 +442,7 @@ def test_the_fountains_without_wifi_are_marked_as_such():
     They were listed as network devices only because PetKit's cloud API models
     them that way, and the account-side view is the same either way.
     """
-    from petkit_local.devices.base import Device
+    from localpaw.devices.base import Device
 
     for codename in ("w4", "w5", "ctw2", "ctw3", "k2", "k3"):
         assert Device(device_type=codename, petkit_id=1).is_ble_only, codename
@@ -476,8 +476,8 @@ def test_a_normal_model_registers_quietly(caplog):
 def test_the_w5_frame_decoder_covers_its_whole_family():
     """One protocol, one entity set. The `w5` string was hardcoded in three
     places, so a paired W4 or CTW2 would have decoded to nothing."""
-    from petkit_local.devices.ble import W5_PROTOCOL, parser_for
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.devices.ble import W5_PROTOCOL, parser_for
+    from localpaw.ha.entities.ble import get_ble_entities
 
     assert W5_PROTOCOL == {"w4", "w5", "ctw2"}
     for codename in W5_PROTOCOL:
@@ -489,8 +489,8 @@ def test_the_ctw3_is_not_read_with_the_w5_offsets():
     """Different block length, different layout, big-endian integers. Reading
     one with the other's offsets does not fail — it produces confident
     nonsense, which is worse."""
-    from petkit_local.devices.ble import W5_PROTOCOL, parser_for
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.devices.ble import W5_PROTOCOL, parser_for
+    from localpaw.ha.entities.ble import get_ble_entities
 
     assert "ctw3" not in W5_PROTOCOL
     assert parser_for("ctw3").__name__ == "parse_ctw3_ble_response"
@@ -502,7 +502,7 @@ def test_the_captured_scan_types_are_the_captured_ones():
     off a real W5 pairing and 24 off a real CTW3 one (issue #4). The remaining
     two reuse the number of their own product line, which is an assumption and
     is marked as one."""
-    from petkit_local.devices.ble import BLE_TYPE_CONFIRMED, BLE_TYPE_MAP, BLE_TYPES
+    from localpaw.devices.ble import BLE_TYPE_CONFIRMED, BLE_TYPE_MAP, BLE_TYPES
 
     assert set(BLE_TYPES) == {"w5", "k3", "w4", "ctw2", "ctw3"}
     assert BLE_TYPE_MAP["w5"] == 14
@@ -517,7 +517,7 @@ def test_the_captured_scan_types_are_the_captured_ones():
 def test_a_guessed_scan_type_says_it_is_guessed():
     """A wrong `type` fails silently at both ends, so the panel has to be able
     to show which accessories are running on an invented number."""
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
 
     assert BLEDevice(ble_type="ctw2", petkit_id=1).scan_type_is_guessed
     assert BLEDevice(ble_type="w4", petkit_id=1).scan_type_is_guessed
@@ -530,7 +530,7 @@ def test_a_guessed_scan_type_says_it_is_guessed():
 def test_the_owner_of_the_hardware_can_correct_the_guess():
     """The one person who can find out which value works is the one holding the
     fountain. An override beats waiting for a capture that may never come."""
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
 
     default = BLEDevice(ble_type="ctw2", petkit_id=1, mac="AABBCCDDEEFF")
     assert default.to_ble_list_entry()["type"] == 24
@@ -556,7 +556,7 @@ CTW3_CMD230 = "AQEBAgAAAAAAABAgdzsBAAFGBAAUwBBvZABgCU8JAwMBLASwAQMAAAAA"
 
 
 def _ctw3(data=CTW3_CMD230, cmd=230):
-    from petkit_local.devices.ble import parse_ctw3_ble_response
+    from localpaw.devices.ble import parse_ctw3_ble_response
     # `device.type` is deliberately the WRONG value here: the reporter had 14
     # in their relay list and the parent echoed it back. Matching is by MAC.
     return parse_ctw3_ble_response(
@@ -613,7 +613,7 @@ def test_the_older_ctw3_firmware_that_stops_at_26_bytes_is_still_read():
     from real hardware."""
     import base64
 
-    from petkit_local.devices.ble import CTW3_CONFIG_OFFSET
+    from localpaw.devices.ble import CTW3_CONFIG_OFFSET
 
     full = base64.b64decode(CTW3_CMD230)
     short = base64.b64encode(full[:26]).decode()
@@ -657,7 +657,7 @@ def test_the_ctw3_entities_read_what_the_decoder_writes():
     A button is exempt and has to be: it names no path because it is an action,
     not a reading.
     """
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.ha.entities.ble import get_ble_entities
 
     fragment = _ctw3()
     for entity in get_ble_entities("ctw3"):
@@ -756,7 +756,7 @@ async def test_the_session_is_closed_once_the_reading_is_in():
 # silence and looks exactly like one that never arrived.
 
 def _paired_ctw3(**state):
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
     dev = BLEDevice(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     dev.state = {"states": state}
     return dev
@@ -777,7 +777,7 @@ def test_an_outbound_frame_has_the_shape_the_accessory_answers_with():
     session closed. Silence at both ends, which is why no settings write to a
     CTW3 has ever been seen to take.
     """
-    from petkit_local.devices.ble import build_ble_frame
+    from localpaw.devices.ble import build_ble_frame
 
     raw = _decode_frame(build_ble_frame(220, 7, bytes([1, 1, 2])))
     assert raw[:3] == bytes([0xFA, 0xFC, 0xFD])
@@ -793,7 +793,7 @@ def test_the_frame_builder_and_the_frame_reader_agree():
     """They never did. `_ble_unframe` has always read the payload from offset
     8 while the builder put it at 7, so this module encoded and decoded to two
     different specifications."""
-    from petkit_local.devices.ble import _ble_unframe, build_ble_frame
+    from localpaw.devices.ble import _ble_unframe, build_ble_frame
 
     payload = bytes(range(20))
     cmd, data = _ble_unframe(_decode_frame(build_ble_frame(221, 3, payload)))
@@ -802,7 +802,7 @@ def test_the_frame_builder_and_the_frame_reader_agree():
 
 
 def test_a_command_we_have_no_frame_for_is_not_invented():
-    from petkit_local.devices.ble import ble_command_frame
+    from localpaw.devices.ble import ble_command_frame
 
     assert ble_command_frame(999, 0, b"") is None
     assert ble_command_frame(221, 0, b"\x01") is not None
@@ -847,7 +847,7 @@ def _write_reply(bridge, parent, cmd):
     This, not the parent's MQTT ack, is what proves the frame landed; a write
     that never sees it is resent (see `publish_ble_command`).
     """
-    from petkit_local.devices.ble import build_ble_frame
+    from localpaw.devices.ble import build_ble_frame
     content = json.dumps({"device": {"mac": "aa:bb:cc:dd:ee:ff"},
                           "payload": [{"cmd": cmd,
                                        "data": build_ble_frame(cmd, 0, bytes([1]))}]})
@@ -894,7 +894,7 @@ async def test_a_failed_link_still_sends_instead_of_hanging(monkeypatch):
 
 async def test_an_unconfirmed_link_times_out_and_sends_anyway(monkeypatch):
     """A parent that never answers with relay events must not stall writes."""
-    import petkit_local.mqtt.ble_relay as ble_relay_module
+    import localpaw.mqtt.ble_relay as ble_relay_module
     monkeypatch.setattr(ble_relay_module, "BLE_LINK_WAIT_SECONDS", 0.1)
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
@@ -911,7 +911,7 @@ async def test_a_write_the_accessory_never_answers_is_resent(monkeypatch):
     session the previous attempt opened — the manual "send it twice"
     workaround, made automatic and bounded.
     """
-    import petkit_local.mqtt.ble_relay as ble_relay_module
+    import localpaw.mqtt.ble_relay as ble_relay_module
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
     bridge, parent, dev, sent = _write_bridge()
     bridge._ble_relay._link_up[700] = True
@@ -921,7 +921,7 @@ async def test_a_write_the_accessory_never_answers_is_resent(monkeypatch):
 
 async def test_resending_stops_the_moment_the_accessory_replies(monkeypatch):
     """One reply on the cmd is enough; a fountain is not a queue to drain."""
-    import petkit_local.mqtt.ble_relay as ble_relay_module
+    import localpaw.mqtt.ble_relay as ble_relay_module
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.3)
     bridge, parent, dev, sent = _write_bridge()
     bridge._ble_relay._link_up[700] = True
@@ -935,7 +935,7 @@ async def test_resending_stops_the_moment_the_accessory_replies(monkeypatch):
 
 async def test_a_status_frame_does_not_count_as_a_write_reply(monkeypatch):
     """Only the cmd that was written releases the writer — a 230 push must not."""
-    import petkit_local.mqtt.ble_relay as ble_relay_module
+    import localpaw.mqtt.ble_relay as ble_relay_module
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
     monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
     bridge, parent, dev, sent = _write_bridge()
@@ -951,7 +951,7 @@ async def test_a_status_frame_does_not_count_as_a_write_reply(monkeypatch):
 def test_setting_the_mode_restates_power_and_suspend():
     """cmd 220 carries all three. Sending it with only the field that changed
     would switch the fountain off as a side effect of changing its mode."""
-    from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
+    from localpaw.devices.ble import CMD_SET_MODE, ble_command_for
 
     dev = _paired_ctw3(powerStatus=1, suspendStatus=1, mode=1)
     cmd, payload = ble_command_for(dev, "ctw3_mode", 2)
@@ -963,7 +963,7 @@ def test_picking_a_mode_means_running_in_it():
     """Reading power back out of the last status sends `power=0` whenever the
     fountain was caught in the sleep half of its smart cycle, which leaves the
     pump off and makes the mode select look like it did nothing."""
-    from petkit_local.devices.ble import ble_command_for
+    from localpaw.devices.ble import ble_command_for
 
     asleep = _paired_ctw3(powerStatus=0, suspendStatus=0, mode=2)
     assert ble_command_for(asleep, "ctw3_mode", 1)[1] == bytes([1, 1, 1])
@@ -971,7 +971,7 @@ def test_picking_a_mode_means_running_in_it():
 
 
 def test_switching_a_ctw3_off_leaves_nothing_suspended():
-    from petkit_local.devices.ble import ble_command_for
+    from localpaw.devices.ble import ble_command_for
 
     dev = _paired_ctw3(powerStatus=1, suspendStatus=1, mode=1)
     assert ble_command_for(dev, "ctw3_power", 0)[1] == bytes([0, 0, 1])
@@ -987,7 +987,7 @@ def test_setting_the_brightness_restates_the_whole_config_block():
     capture. The app is the other end of that conversation and needs no
     interpreting; this is the assertion that would have caught it.
     """
-    from petkit_local.devices.ble import CMD_SET_CONFIG, ble_command_for
+    from localpaw.devices.ble import CMD_SET_CONFIG, ble_command_for
 
     dev = _paired_ctw3(smartWorkingTime=3, smartSleepTime=3, energyInterval=300,
                        sleepTime=1200, lightSwitch=1, brightness=3,
@@ -1014,7 +1014,7 @@ def test_a_config_write_is_refused_before_the_first_full_status():
     The mode select is the exception and has to be: it states all three of
     cmd 220's fields itself, so it needs nothing read back.
     """
-    from petkit_local.devices.ble import Refused, ble_command_for
+    from localpaw.devices.ble import Refused, ble_command_for
 
     with pytest.raises(Refused):
         ble_command_for(_paired_ctw3(), "ctw3_brightness", 2)
@@ -1024,7 +1024,7 @@ def test_a_config_write_is_refused_before_the_first_full_status():
 
 
 def test_a_key_that_is_not_writable_is_refused_not_guessed():
-    from petkit_local.devices.ble import Refused, ble_command_for
+    from localpaw.devices.ble import Refused, ble_command_for
 
     with pytest.raises(Refused):
         ble_command_for(_paired_ctw3(), "ctw3_battery", 50)
@@ -1033,7 +1033,7 @@ def test_a_key_that_is_not_writable_is_refused_not_guessed():
 def test_a_ctw3_key_is_refused_on_a_w5_and_the_other_way_round():
     """One dispatcher serves both families now, and a key that belongs to the
     other one has to be refused rather than half-recognised."""
-    from petkit_local.devices.ble import BLEDevice, Refused, ble_command_for
+    from localpaw.devices.ble import BLEDevice, Refused, ble_command_for
 
     w5 = BLEDevice(ble_type="w5", petkit_id=701, mac="AABBCCDDEEFF")
     w5.state = {"states": {"powerStatus": 1, "mode": 1}}
@@ -1046,15 +1046,15 @@ def test_a_ctw3_key_is_refused_on_a_w5_and_the_other_way_round():
 def test_the_filter_reset_needs_no_reading_at_all():
     """It carries no payload built from state, so it is the one write that
     works on an accessory that has never reported."""
-    from petkit_local.devices.ble import CMD_RESET_FILTER, ble_command_for
+    from localpaw.devices.ble import CMD_RESET_FILTER, ble_command_for
 
     assert ble_command_for(_paired_ctw3(), "ctw3_reset_filter", 0)[0] == CMD_RESET_FILTER
 
 
 def test_every_writable_entity_has_a_frame_behind_it():
     """A switch HA can toggle but nothing can send is worse than no switch."""
-    from petkit_local.devices.ble import CTW3_WRITABLE, W5_WRITABLE
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.devices.ble import CTW3_WRITABLE, W5_WRITABLE
+    from localpaw.ha.entities.ble import get_ble_entities
 
     assert {e.key for e in get_ble_entities("ctw3") if e.is_settable} == CTW3_WRITABLE
     assert {e.key for e in get_ble_entities("w5") if e.is_settable} == W5_WRITABLE
@@ -1068,7 +1068,7 @@ def test_every_writable_entity_has_a_frame_behind_it():
 # which is exactly why it is asserted rather than described.
 
 def _paired_w5(**state):
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
 
     dev = BLEDevice(ble_type="w5", petkit_id=701, mac="AABBCCDDEEFF", link_with=10)
     dev.state = {"states": state}
@@ -1086,7 +1086,7 @@ def test_a_w5_settings_frame_decodes_field_for_field():
     restate — both schedules included — had nowhere to come from."""
     import base64
 
-    from petkit_local.devices.ble import parse_w5_ble_response
+    from localpaw.devices.ble import parse_w5_ble_response
 
     st = parse_w5_ble_response({
         "device": {"mac": "aabbccddeeff"},
@@ -1108,7 +1108,7 @@ def test_a_w5_settings_write_restates_the_schedules_it_did_not_change():
     """The block goes whole and carries both schedules as minutes from
     midnight. Rebuilding it from anything but the last reading would erase
     them, and nothing else in the relayed traffic carries them."""
-    from petkit_local.devices.ble import (
+    from localpaw.devices.ble import (
         CMD_SET_CONFIG, _decode_w5_config, ble_command_for,
     )
 
@@ -1126,7 +1126,7 @@ def test_a_w5_settings_write_is_13_bytes_because_the_app_sends_13():
     official app or slespersen ever sends, and the fountain ACKs frames it
     then ignores. Both field-proven builders stop after `noDisturbingEndTime`
     — so a non-lock write must be byte-identical to the app's frame."""
-    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+    from localpaw.devices.ble import _decode_w5_config, ble_command_for
 
     dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
     for key, value in (("w5_light", 0), ("w5_dnd", 0),
@@ -1138,7 +1138,7 @@ def test_a_w5_settings_write_is_13_bytes_because_the_app_sends_13():
 def test_a_w5_child_lock_write_is_the_only_one_that_appends_the_lock_byte():
     """No field-proven builder ever sends the lock byte, so it rides only on
     the write that asks for it — every other frame stays the app's 13 bytes."""
-    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+    from localpaw.devices.ble import _decode_w5_config, ble_command_for
 
     dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
     _, payload = ble_command_for(dev, "w5_child_lock", 0)
@@ -1149,7 +1149,7 @@ def test_a_w5_child_lock_write_is_the_only_one_that_appends_the_lock_byte():
 def test_a_w5_brightness_write_needs_the_light_ring_on():
     """The official app refuses brightness while the ring is off — the
     fountain ignores the byte, so the write would be another silent ACK."""
-    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+    from localpaw.devices.ble import Refused, _decode_w5_config, ble_command_for
 
     dark = _paired_w5(**_decode_w5_config(W5_CONFIG))
     dark.state["states"]["lampRingSwitch"] = 0
@@ -1160,7 +1160,7 @@ def test_a_w5_brightness_write_needs_the_light_ring_on():
 def test_a_w5_smart_cycle_time_out_of_range_is_refused_not_acknowledged():
     """slespersen's field notes: both smart times run 1-60 minutes. The write
     that started this bug was a smartSleepTime of 0 — ACKed, ignored."""
-    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+    from localpaw.devices.ble import Refused, _decode_w5_config, ble_command_for
 
     dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
     with pytest.raises(Refused):
@@ -1172,7 +1172,7 @@ def test_a_w5_smart_cycle_time_out_of_range_is_refused_not_acknowledged():
 def test_a_w5_settings_write_is_refused_until_a_settings_frame_arrives():
     """A status frame carries the smart-cycle times but neither schedule, so
     reporting is not the same as being writable here."""
-    from petkit_local.devices.ble import Refused, ble_command_for
+    from localpaw.devices.ble import Refused, ble_command_for
 
     with pytest.raises(Refused):
         ble_command_for(_paired_w5(smartWorkingTime=5, smartSleepTime=10), "w5_light", 1)
@@ -1183,7 +1183,7 @@ def test_a_w5_write_puts_power_first_and_mode_second():
     mode)`. The old `[mode, 0]` builder wrote the mode into the power byte
     and left the mode byte 0, which is why every write no-oped on a live W5
     (power 2 invalid, mode 0 undefined)."""
-    from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
+    from localpaw.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
     assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
@@ -1197,7 +1197,7 @@ def test_a_w5_write_puts_power_first_and_mode_second():
 
 
 def test_the_w5_filter_reset_is_the_same_command_on_both_families():
-    from petkit_local.devices.ble import CMD_RESET_FILTER, ble_command_for
+    from localpaw.devices.ble import CMD_RESET_FILTER, ble_command_for
 
     assert ble_command_for(_paired_w5(), "w5_reset_filter", 0)[0] == CMD_RESET_FILTER
 
@@ -1214,7 +1214,7 @@ W5_SMART_REPORTING_ZERO = "AQAAAAABANk2AwABAADZNA%3D%3D"
 
 
 def _w5_decode(encoded, cmd=210):
-    from petkit_local.devices.ble import parse_w5_ble_response
+    from localpaw.devices.ble import parse_w5_ble_response
     return parse_w5_ble_response(
         {"device": {"type": 14, "mac": "aabbccddeeff"},
          "payload": [{"cmd": cmd, "data": encoded}]})
@@ -1230,14 +1230,14 @@ def test_a_powered_on_zero_mode_reads_as_smart_not_as_nothing():
 
 
 async def test_a_command_reaches_the_parent_as_a_ble_service_call(monkeypatch):
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     dev.state = {"states": {"powerStatus": 1, "suspendStatus": 1, "mode": 1}}
 
-    from petkit_local.devices.ble import ble_command_for
+    from localpaw.devices.ble import ble_command_for
     cmd, payload = ble_command_for(dev, "ctw3_power", 0)
     assert await bridge.publish_ble_command(reg.get(10), dev, cmd, payload)
 
@@ -1250,9 +1250,9 @@ async def test_a_command_reaches_the_parent_as_a_ble_service_call(monkeypatch):
 
 
 async def test_the_sequence_number_advances_per_accessory(monkeypatch):
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     for _ in range(3):
@@ -1279,7 +1279,7 @@ async def test_an_accessory_remembers_when_it_last_spoke():
     assert stamped > 0
     # It has to survive a restart: an accessory reports only when polled, so a
     # freshly loaded registry would otherwise read "never" for minutes.
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
     assert BLEDevice.from_dict(ble.get(700).to_dict()).last_seen == stamped
 
 
@@ -1287,9 +1287,9 @@ def test_the_refused_a_write_raises_is_the_one_the_panel_catches():
     """Two classes of one name reaching the same `except` is a trap, and the
     panel imports one of them from `ha.commands` while the accessory raises
     the other."""
-    from petkit_local.devices.base import Refused as Base
-    from petkit_local.devices.ble import Refused as Ble
-    from petkit_local.devices.base import Refused as Ha
+    from localpaw.devices.base import Refused as Base
+    from localpaw.devices.ble import Refused as Ble
+    from localpaw.devices.base import Refused as Ha
 
     assert Ble is Ha is Base
 
@@ -1301,7 +1301,7 @@ def test_the_mac_goes_out_in_the_shape_the_cloud_uses():
     frame carries lowercase. Nothing says the parent compares case-sensitively,
     but nothing says it does not, and a MAC it will not match is a pairing that
     fails with no symptom."""
-    from petkit_local.devices.ble import BLEDevice
+    from localpaw.devices.ble import BLEDevice
 
     dev = BLEDevice(ble_type="ctw3", petkit_id=1, mac="A4C138AABBCC")
     assert dev.mac == "A4C138AABBCC"          # stored, for matching
@@ -1316,11 +1316,11 @@ async def test_relay_plumbing_stays_out_of_the_timeline():
 
     `codes.MQTT_TRANSPORT_TOPICS` names all six and asks the bridge to read it;
     the bridge had drifted to a hardcoded three."""
-    from petkit_local.events import codes
+    from localpaw.events import codes
 
     assert {"ble_relay_start", "ble_relay_over", "property_post"} <= codes.MQTT_TRANSPORT_TOPICS
     src = (Path(__file__).resolve().parents[1]
-           / "petkit_local" / "mqtt" / "bridge.py").read_text()
+           / "localpaw" / "mqtt" / "bridge.py").read_text()
     assert "event_type not in codes.MQTT_TRANSPORT_TOPICS" in src
     assert 'event_type not in ("property", "data_get", "ble_response")' not in src
 
@@ -1350,7 +1350,7 @@ def test_a_powered_off_w5_does_not_forget_which_mode_it_was_in():
     fountain back on silently puts it in normal because the smart it was in
     reads as nothing.
     """
-    from petkit_local.devices.ble import _decode_w5_status
+    from localpaw.devices.ble import _decode_w5_status
 
     running = bytes([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 90, 1])
     assert _decode_w5_status(running)["states"]["mode"] == 2
@@ -1363,7 +1363,7 @@ def test_switching_a_w5_back_on_returns_it_to_smart():
     """The whole point of latching. Turning the fountain on has to name the
     mode it was last in — `[power, mode]` — or a smart-mode fountain quietly
     becomes a normal-mode one every time somebody uses the switch."""
-    from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
+    from localpaw.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
     assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
@@ -1408,7 +1408,7 @@ async def test_the_parent_is_asked_to_hold_the_session_open():
     short 251/252 and only then does its own run-info pass, so the status
     arrives after the window. `time` is how long to hold it — confirmed at 30
     on hardware by @strxno."""
-    from petkit_local.mqtt.ble_relay import BLE_SESSION_HOLD_SECONDS
+    from localpaw.mqtt.ble_relay import BLE_SESSION_HOLD_SECONDS
 
     bridge, reg, ble = _bridge_with("d4sh")
     await bridge._ble_relay._poll_ble_accessories(reg.get(10))
@@ -1450,9 +1450,9 @@ async def test_a_write_opens_the_session_it_needs(monkeypatch):
     does nothing. @strxno saw the same 221 frame acknowledged with a session
     held open and ignored in silence without one — which from here is
     indistinguishable from a frame the accessory refused."""
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
-    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("localpaw.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     assert await bridge.publish_ble_command(reg.get(10), ble.get(700), 222, b"")
 
@@ -1532,9 +1532,9 @@ async def test_a_silent_accessory_does_not_stall_the_ha_command_loop():
     """A relayed write waits for the link and the accessory's reply, up to
     ~50 s. Run inline, one silent fountain would hold every other HA command
     behind it; the router runs it beside the loop, one write per accessory."""
-    from petkit_local.devices.ble import BLERegistry
-    from petkit_local.devices.registry import DeviceRegistry
-    from petkit_local.ha.command_router import CommandRouter
+    from localpaw.devices.ble import BLERegistry
+    from localpaw.devices.registry import DeviceRegistry
+    from localpaw.ha.command_router import CommandRouter
     from tests._fakes import FakeMessage
 
     reg = DeviceRegistry()
@@ -1558,13 +1558,13 @@ async def test_a_silent_accessory_does_not_stall_the_ha_command_loop():
 
     router = CommandRouter(publisher=None, registry=reg, ble_registry=ble)
     router.set_command_sink(SlowSink())
-    from petkit_local.ha.entities.ble import get_ble_entities
+    from localpaw.ha.entities.ble import get_ble_entities
     entities = get_ble_entities("ctw3")
     router.set_entities(700, entities)
     suffix = next(e.unique_id_suffix for e in entities if e.key == "ctw3_mode")
 
     await asyncio.wait_for(router.handle_command(
-        FakeMessage(f"petkit-local/700/cmd/{suffix}", b"smart")), timeout=1)
+        FakeMessage(f"localpaw/700/cmd/{suffix}", b"smart")), timeout=1)
     await asyncio.sleep(0)
     assert calls == ["write"]  # in flight, and the loop already returned
 
@@ -1575,7 +1575,7 @@ async def test_a_silent_accessory_does_not_stall_the_ha_command_loop():
 
 
 async def test_shutdown_cancels_a_write_still_waiting():
-    from petkit_local.ha.command_router import CommandRouter
+    from localpaw.ha.command_router import CommandRouter
 
     router = CommandRouter(publisher=None, registry=None, ble_registry=None)
     started = asyncio.Event()
@@ -1599,7 +1599,7 @@ def test_w5_settings_block_matches_the_layout_three_implementations_agree_on():
     relay frame, slespersen/PetkitW5BLEMQTT's `Device.config` and aavdberg's
     builder. The 14th `isLock` byte is deliberately NOT part of this pin: its
     presence is unresolved (see the note in devices/ble/w5.py)."""
-    from petkit_local.devices.ble.w5 import (
+    from localpaw.devices.ble.w5 import (
         W5_CONFIG_LEN, w5_config_payload,
     )
 
@@ -1634,7 +1634,7 @@ async def test_the_refetch_hint_lapses_back_to_an_hour(monkeypatch):
     ble.register(ble_type="ctw3", petkit_id=700, mac="aabbccddeeff", link_with=10)
     assert (await _tick(ble))["nextTick"] == 60
     real = _time.time()
-    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    monkeypatch.setattr("localpaw.devices.ble.registry.time.time", lambda: real + 901)
     assert (await _tick(ble))["nextTick"] == 3600
 
 
@@ -1643,7 +1643,7 @@ async def test_an_unchanged_list_does_not_extend_the_hint(monkeypatch):
     ble = BLERegistry()
     ble.register(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     real = _time.time()
-    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    monkeypatch.setattr("localpaw.devices.ble.registry.time.time", lambda: real + 901)
     # A parent re-reporting the same accessory is not a change.
     ble.register(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     assert (await _tick(ble))["nextTick"] == 3600
@@ -1655,11 +1655,11 @@ async def test_moving_or_removing_an_accessory_hints_both_parents(monkeypatch):
     ble.register(ble_type="w5", petkit_id=700, mac="aabbccddeeff", link_with=10)
     ble.register(ble_type="w5", petkit_id=701, mac="aabbccddeef0", link_with=11)
     real = _time.time()
-    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    monkeypatch.setattr("localpaw.devices.ble.registry.time.time", lambda: real + 901)
     assert not ble.list_recently_changed(10, 900) and not ble.list_recently_changed(11, 900)
     ble.register(petkit_id=700, link_with=11)            # moved 10 -> 11
     assert ble.list_recently_changed(10, 900) and ble.list_recently_changed(11, 900)
-    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 5000)
+    monkeypatch.setattr("localpaw.devices.ble.registry.time.time", lambda: real + 5000)
     ble.remove(701)
     assert ble.list_recently_changed(11, 900)
 

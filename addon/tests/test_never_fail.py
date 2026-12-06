@@ -18,9 +18,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.middleware import never_fail_middleware
-from petkit_local.http.server import create_app
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.middleware import never_fail_middleware
+from localpaw.http.server import create_app
 
 CONFIG = {"api_url": "http://server/6/", "mqtt_port": 1883, "proxy_mode": False,
           "proxy_upstream": "", "proxy_block_run_cmd": True, "capture": False}
@@ -114,7 +114,7 @@ async def test_a_write_failure_refuses_the_key_instead_of_erroring(monkeypatch):
     """`_store_upload` used to catch only IsADirectoryError/NotADirectoryError,
     so ENOSPC escaped as a 500 — and per `_denied`, a 5xx makes the cloud
     process retry the same key forever. A full /media took every device with it."""
-    from petkit_local.http import bucket
+    from localpaw.http import bucket
 
     def full_disk(dest, body):
         raise OSError(28, "No space left on device")
@@ -135,7 +135,7 @@ async def test_a_key_whose_parent_is_a_file_is_refused_not_a_500(monkeypatch):
     """`Path.mkdir(exist_ok=True)` raises FileExistsError when a parent path
     component is an existing regular file — neither of the two types the old
     handler caught. The device can produce such a key on its own."""
-    from petkit_local.http import bucket
+    from localpaw.http import bucket
 
     with tempfile.TemporaryDirectory() as tmp:
         app = bucket.create_bucket_app(str(Path(tmp) / "media"))

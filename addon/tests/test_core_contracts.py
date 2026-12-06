@@ -1,15 +1,15 @@
-"""The manufacturer-independent contracts in `petkit_local.core`."""
+"""The manufacturer-independent contracts in `localpaw.core`."""
 import pytest
 
-from petkit_local.core.adapters import AdapterHost, DeviceSnapshot, ManufacturerAdapter
-from petkit_local.core.capabilities import (
+from localpaw.core.adapters import AdapterHost, DeviceSnapshot, ManufacturerAdapter
+from localpaw.core.capabilities import (
     Access, Capability, Support, is_valid_capability_id,
 )
-from petkit_local.core.commands import (
+from localpaw.core.commands import (
     CommandReceipt, CommandRequest, CommandState, can_transition,
 )
-from petkit_local.core.identity import DeviceIdentity, DeviceRelations
-from petkit_local.events.history import DeviceIdentity as HistoryIdentity, event_key
+from localpaw.core.identity import DeviceIdentity, DeviceRelations
+from localpaw.events.history import DeviceIdentity as HistoryIdentity, event_key
 
 PK = DeviceIdentity("petkit", "100")
 

@@ -41,7 +41,7 @@ FROM python:3.12-slim AS base-arm
 
 FROM base-${TARGETARCH}
 
-WORKDIR /opt/petkit-local
+WORKDIR /opt/localpaw
 
 COPY requirements.txt .
 
@@ -121,10 +121,10 @@ RUN set -eux; \
     chmod +x /usr/local/bin/go2rtc
 
 COPY pyproject.toml .
-COPY petkit_local ./petkit_local
+COPY localpaw ./localpaw
 
-ENV PYTHONPATH=/opt/petkit-local \
+ENV PYTHONPATH=/opt/localpaw \
     PYTHONUNBUFFERED=1
 
 # Self-configures from /data/options.json + the Supervisor MQTT service.
-CMD ["python3", "-m", "petkit_local.main", "--ha-addon"]
+CMD ["python3", "-m", "localpaw.main", "--ha-addon"]

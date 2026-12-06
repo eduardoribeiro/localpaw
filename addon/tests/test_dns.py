@@ -5,8 +5,8 @@ import struct
 
 import pytest
 
-from petkit_local.http import dns
-from petkit_local.http.dns import (
+from localpaw.http import dns
+from localpaw.http.dns import (
     UpstreamResolver,
     _build_query,
     _parse_answers,

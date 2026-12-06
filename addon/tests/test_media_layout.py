@@ -1,6 +1,6 @@
 import os
 
-from petkit_local.media import layout
+from localpaw.media import layout
 
 
 def test_device_folder_name_uses_display_name():

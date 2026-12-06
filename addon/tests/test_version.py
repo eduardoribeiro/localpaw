@@ -9,7 +9,7 @@ than showing nothing, because it is believed.
 import re
 from pathlib import Path
 
-from petkit_local.utils.const import VERSION
+from localpaw.utils.const import VERSION
 
 ADDON = Path(__file__).resolve().parent.parent
 

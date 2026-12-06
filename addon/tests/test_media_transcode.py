@@ -1,6 +1,6 @@
 import asyncio
 
-from petkit_local.media import transcode
+from localpaw.media import transcode
 
 
 def test_have_ffmpeg_returns_bool_and_caches():

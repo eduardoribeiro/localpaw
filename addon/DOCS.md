@@ -6,7 +6,7 @@ instead of PetKit's servers; entities appear in Home Assistant via MQTT
 discovery. Nothing leaves your network.
 
 ```
-PetKit device ──HTTP───► petkit-local ──MQTT discovery──► Home Assistant
+PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home Assistant
               ──MQTT──►  embedded broker ──bridge──►
               ──HTTPS─►  media bucket ──decrypt/remux──► /media/petkit
 ```

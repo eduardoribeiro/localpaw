@@ -1,7 +1,7 @@
 import json
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.publisher import HAPublisher
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.publisher import HAPublisher
 from tests._fakes import FakeMqttClient
 
 
@@ -24,11 +24,11 @@ async def test_publish_pet_discovery_uses_distinct_identifiers_and_topics():
     assert configs, "expected at least one discovery config"
     for cfg in configs:
         assert cfg["device"]["identifiers"] == ["petkit_pet_1"]
-        assert cfg["state_topic"] == "petkit-local/pet/1/state"
-        assert cfg["availability"]["topic"] == "petkit-local/pet/1/availability"
+        assert cfg["state_topic"] == "localpaw/pet/1/state"
+        assert cfg["availability"]["topic"] == "localpaw/pet/1/availability"
         assert cfg["unique_id"].startswith("petkit_pet_1_")
 
-    avail = [p for t, p, kw in pub._client.published if t == "petkit-local/pet/1/availability"]
+    avail = [p for t, p, kw in pub._client.published if t == "localpaw/pet/1/availability"]
     assert avail == ["online"]
 
 
@@ -40,7 +40,7 @@ async def test_publish_pet_state_builds_stats_and_resolves_device_name(event_sto
 
     await pub.publish_pet_state({"id": 7, "name": "Mruczek"}, event_store)
 
-    state_msgs = [p for t, p, _ in pub._client.published if t == "petkit-local/pet/7/state"]
+    state_msgs = [p for t, p, _ in pub._client.published if t == "localpaw/pet/7/state"]
     assert state_msgs
     state = json.loads(state_msgs[-1])["state"]
     assert state["lastVisitWeight"] == 2200.0

@@ -4,7 +4,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SVG_COPIES = ["addon/petkit_local/web/static/logo.svg", "website/assets/logo.svg"]
+SVG_COPIES = ["addon/localpaw/web/static/logo.svg", "website/assets/logo.svg"]
 
 
 def _png(path: Path):

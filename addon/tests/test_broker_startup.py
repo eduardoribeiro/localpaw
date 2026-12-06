@@ -1,6 +1,6 @@
 """Exercise the real TLS listener and amqtt's SSL context integration."""
 
-from petkit_local.mqtt.broker import start_broker
+from localpaw.mqtt.broker import start_broker
 
 
 async def test_broker_starts_with_tls(tmp_path):

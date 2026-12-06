@@ -4,10 +4,10 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.ai.pets import PetRegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.http.server import create_app
+from localpaw.ai.pets import PetRegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.http.server import create_app
 
 CONFIG = {
     "api_url": "http://192.0.2.50:8080/6/",

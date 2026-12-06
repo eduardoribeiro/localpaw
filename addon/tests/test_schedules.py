@@ -15,12 +15,12 @@ import pytest
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices import defaults, payloads
-from petkit_local.devices.base import Device, encode_multi_range
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.web.hub import EventHub
-from petkit_local.web.panel import create_panel_app
+from localpaw.devices import defaults, payloads
+from localpaw.devices.base import Device, encode_multi_range
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.web.hub import EventHub
+from localpaw.web.panel import create_panel_app
 
 
 def _decode(reply, key):
@@ -76,7 +76,7 @@ def test_only_the_silencing_windows_default_to_empty():
     other way round: all day would disable automatic cleaning on every litter
     box, and water top-up on every fountain, that nobody had given a window to.
     """
-    from petkit_local.devices.defaults import MULTI_RANGE_DEFAULTS
+    from localpaw.devices.defaults import MULTI_RANGE_DEFAULTS
 
     for key, value in MULTI_RANGE_DEFAULTS.items():
         if key in SILENCING_RANGES:

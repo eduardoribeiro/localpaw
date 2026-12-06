@@ -5,12 +5,12 @@ import time
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.core.commands import CommandState
-from petkit_local.devices.base import Device
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
-from petkit_local.http.server import create_app
-from petkit_local.manufacturers.petkit.delivery import (
+from localpaw.core.commands import CommandState
+from localpaw.devices.base import Device
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.manufacturers.petkit.commands import make_mqtt_property_set
+from localpaw.http.server import create_app
+from localpaw.manufacturers.petkit.delivery import (
     ACTUATOR_TTL_SECONDS, COMMAND_LOG, deliver, is_actuator,
 )
 
@@ -124,7 +124,7 @@ async def test_heartbeat_never_sends_an_expired_feed_and_says_so():
 
 
 async def test_the_log_is_bounded_per_device():
-    from petkit_local.manufacturers.petkit.delivery import CommandLog
+    from localpaw.manufacturers.petkit.delivery import CommandLog
     log = CommandLog(per_device=3, total=5)
     d = Device(device_type="t5", petkit_id=1, serial_number="S")
     receipts = [await deliver(d, *_setting(), command_log=log) for _ in range(4)]
@@ -134,9 +134,9 @@ async def test_the_log_is_bounded_per_device():
 
 
 async def test_panel_reports_the_receipt_and_serves_it():
-    from petkit_local.devices.ble import BLERegistry
-    from petkit_local.web.hub import EventHub
-    from petkit_local.web.panel import create_panel_app
+    from localpaw.devices.ble import BLERegistry
+    from localpaw.web.hub import EventHub
+    from localpaw.web.panel import create_panel_app
 
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
@@ -158,7 +158,7 @@ async def test_panel_reports_the_receipt_and_serves_it():
 
 # --- evidence (P2.4) ---------------------------------------------------------
 
-from petkit_local.manufacturers.petkit.delivery import (  # noqa: E402
+from localpaw.manufacturers.petkit.delivery import (  # noqa: E402
     note_feed_report, note_property_post, note_service_reply,
 )
 
@@ -216,7 +216,7 @@ async def test_a_property_echo_confirms_the_value_that_was_written():
 
 
 async def test_the_bridge_routes_a_device_reply_to_the_receipt():
-    from petkit_local.mqtt.bridge import MQTTBridge
+    from localpaw.mqtt.bridge import MQTTBridge
 
     reg = DeviceRegistry()
     d = reg.get_or_create(petkit_id=1, device_type="t5", serial_number="S")

@@ -1,4 +1,4 @@
-"""Tests for petkit_local.utils.coerce.
+"""Tests for localpaw.utils.coerce.
 
 The functions parse device-controlled input, so the rejection cases matter as
 much as the accepted ones: anything that raises here becomes an HTTP 500 in a
@@ -7,7 +7,7 @@ request handler.
 import tempfile
 from pathlib import Path
 
-from petkit_local.utils.coerce import to_bool, to_float, to_int
+from localpaw.utils.coerce import to_bool, to_float, to_int
 
 # Inputs no coercion should ever choke on. Reused by the "nothing raises"
 # sweep at the bottom.
@@ -222,7 +222,7 @@ def test_to_bool_returns_the_given_default():
 # --- parity with the helpers this module replaces ---------------------------
 
 def test_superset_of_ha_commands_helpers():
-    from petkit_local.ha.commands import _coerce_number, _coerce_switch
+    from localpaw.ha.commands import _coerce_number, _coerce_switch
 
     for payload in ("ON", "TRUE", "1", "on", "true"):
         assert to_bool(payload, False) is bool(_coerce_switch(payload)), payload

@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.0.0
+
+**Breaking: the project is now LocalPaw everywhere.** The add-on slug, the container image, the Python
+package, the MQTT topic root and the compose service were renamed from the old PetKit Local names. Devices
+need no change: they keep calling your Home Assistant address and ports. Home Assistant entities keep their
+unique ids, so they and their history survive.
+
+- **Add-on slug** `petkitlocal` is now `localpaw`. Home Assistant treats this as a different add-on, so an
+  existing install does not update in place: back up, put its data in `/share/localpaw-migration`, install
+  LocalPaw, and it imports that data at its first start (devices, history, pets, panel settings; not the add-on
+  options). The exact steps are in `docs/MIGRATION.md`.
+- **Image** is now `ghcr.io/eduardoribeiro/localpaw`.
+- **MQTT topics** moved from `petkit-local/...` to `localpaw/...` (state, availability, events, commands,
+  pets). Home Assistant picks up the new discovery configs by itself; anything of your own that subscribed
+  to the old topics must be updated.
+- **Python package** `petkit_local` is now `localpaw` (the command is `localpaw`); the standalone compose
+  service and container are `localpaw`.
+- Unchanged on purpose: entity unique ids (`petkit_{id}_{key}`), the data file names (`petkit.db`,
+  `devices.json`, `ble_devices.json`), the device-facing bucket path and names, and every API path.
+
 ## 2.15.0
 
 - **A Bluetooth fountain relayed by an ESP32 device is now clearly read-only.** An ESP32 litter box or

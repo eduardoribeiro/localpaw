@@ -1,15 +1,15 @@
-# petkit-local
+# LocalPaw
 
 A Home Assistant add-on that impersonates the PetKit cloud: a litter box, feeder or fountain
 is pointed at it instead of PetKit's servers (the Pura Air purifiers are BLE-only and reach it
-through a parent device), and petkit-local answers as the official API, stores events and media
+through a parent device), and LocalPaw answers as the official API, stores events and media
 locally, and publishes entities via MQTT discovery.
 
 A device speaks HTTP **or** MQTT, not both: it starts on HTTP and stops polling the heartbeat once
 it reaches the broker. Neither transport is dedicated to a kind of message — see `ARCHITECTURE.md`.
 
 It is an add-on **repository** — `repository.yaml` at the root, the add-on in `addon/`, the package
-in `addon/petkit_local/`. It also runs as a plain container or bare process (`docker-compose.yml`
+in `addon/localpaw/`. It also runs as a plain container or bare process (`docker-compose.yml`
 at the root, or `--no-ha`); HA Container and HA Core have no add-on system, so that path is
 supported, not a fallback.
 
@@ -186,16 +186,16 @@ Two rules about placement that the map does not make obvious:
 ```sh
 cd addon && pytest                   # the whole suite, no device or broker needed
 cd addon && pytest --firmware        # also the patcher tests, if tests/firmware/ is populated
-ruff check petkit_local/ tests/      # narrow lint gate; CI runs it too
+ruff check localpaw/ tests/      # narrow lint gate; CI runs it too
 # The panel's CSS/JS are prettier-formatted (.prettierrc at the repo root).
 # CI checks this, so run it before pushing rather than after:
-npx prettier@3 --write addon/petkit_local/web/static/js/*.js addon/petkit_local/web/static/styles.css
+npx prettier@3 --write addon/localpaw/web/static/js/*.js addon/localpaw/web/static/styles.css
 pytest tests/test_media_stitch.py    # one module
 # deploy to a HAOS box — code/Dockerfile only. If config.yaml itself changed, the Supervisor
 # caches it by mtime: rsync, `touch` it, `ha supervisor restart`, `ha addons update <addon>`.
 rsync -av --delete --exclude='__pycache__' --exclude='*.pyc' \
-  addon/ root@<HAOS-HOST>:/addons/petkitlocal/
-ssh root@<HAOS-HOST> 'chown -R root:root /addons/petkitlocal && ha addons rebuild local_petkitlocal'
+  addon/ root@<HAOS-HOST>:/addons/localpaw/
+ssh root@<HAOS-HOST> 'chown -R root:root /addons/localpaw && ha addons rebuild local_localpaw'
 ```
 
 **NEVER deploy an untested Dockerfile.** The Supervisor deletes the old image before rebuilding, so

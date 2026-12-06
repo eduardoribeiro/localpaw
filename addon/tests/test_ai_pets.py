@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from petkit_local.ai.pets import PetRegistry, _safe_photo_filename
-from petkit_local.events.store import MAX_FACES_PER_PET, EventStore
+from localpaw.ai.pets import PetRegistry, _safe_photo_filename
+from localpaw.events.store import MAX_FACES_PER_PET, EventStore
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"A" * 60
 
@@ -176,7 +176,7 @@ async def test_resolve_pet_ref_survives_unparseable_aliases(pet_registry: PetReg
 async def test_a_legacy_single_photo_is_migrated_into_pet_faces(tmp_path: Path):
     """Installs predating `pet_faces` kept the one photo on the pet row; it has
     to survive, or their device is told to recognise nobody."""
-    from petkit_local.events.store import EventStore
+    from localpaw.events.store import EventStore
 
     store = EventStore(tmp_path / "petkit.db")
     await store.connect()
@@ -214,7 +214,7 @@ async def test_pet_for_related_event_resolves_attributed_pet(pet_registry: PetRe
 
 
 def test_jpeg_dimensions_reads_the_frame_header():
-    from petkit_local.media.transcode import jpeg_dimensions
+    from localpaw.media.transcode import jpeg_dimensions
     # SOI, a APP0 segment to skip over, then SOF0 carrying 224x224
     jpeg = (b"\xff\xd8"
             + b"\xff\xe0" + (16).to_bytes(2, "big") + b"\x00" * 14
@@ -229,7 +229,7 @@ def test_jpeg_dimensions_reads_the_frame_header():
 async def test_a_face_photo_already_the_right_size_is_stored_untouched():
     """The cloud's own reference photos are 224x224 face crops; re-encoding one
     would cost a JPEG generation for nothing."""
-    from petkit_local.media.transcode import FACE_PHOTO_SIZE, normalize_face_photo
+    from localpaw.media.transcode import FACE_PHOTO_SIZE, normalize_face_photo
     jpeg = (b"\xff\xd8"
             + b"\xff\xc0" + (17).to_bytes(2, "big") + b"\x08"
             + (FACE_PHOTO_SIZE).to_bytes(2, "big") + (FACE_PHOTO_SIZE).to_bytes(2, "big")
@@ -249,7 +249,7 @@ async def test_an_unconvertible_photo_is_still_stored(pet_registry: PetRegistry)
 def test_jpeg_dimensions_skips_legal_fill_bytes():
     """0xFF padding before a marker is legal JPEG. Treating one as the marker
     read a length out of the real marker and lost the frame header."""
-    from petkit_local.media.transcode import jpeg_dimensions
+    from localpaw.media.transcode import jpeg_dimensions
     jpeg = (b"\xff\xd8"
             + b"\xff\xff\xff"                                   # fill
             + b"\xff\xc0" + (17).to_bytes(2, "big") + b"\x08"
@@ -278,7 +278,7 @@ async def test_add_face_returns_none_when_the_file_cannot_be_written(pet_registr
 def test_best_match_still_falls_back_when_score_info_is_empty():
     """`score_info` is an empty list on 31 of 33 captured detection results, so
     an `is None` check would swallow a sibling bare `score`."""
-    from petkit_local.events.ingest import _extract_pet_ref, _extract_score
+    from localpaw.events.ingest import _extract_pet_ref, _extract_score
     assert _extract_score({"score_info": [], "score": 131}) == 131
     assert _extract_score({"score_info": [131]}) == 131
     assert _extract_score({"score_info": []}) is None

@@ -10,11 +10,11 @@ import time
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.handlers.heartbeat import IOT_STATUS_GRACE
-from petkit_local.http.server import create_app
-from petkit_local.patchers.common import cleanup_staged, stage_file
+from localpaw.devices.base import Device
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.handlers.heartbeat import IOT_STATUS_GRACE
+from localpaw.http.server import create_app
+from localpaw.patchers.common import cleanup_staged, stage_file
 
 CONFIG = {
     "api_url": "http://server/6/",
@@ -325,8 +325,8 @@ def test_a_command_is_labelled_with_a_msg_type_the_device_dispatches():
     was discarded by the device while the queue drained and
     `wait_for_heartbeat` reported delivery.
     """
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
-    from petkit_local.http.handlers.heartbeat import _to_heartbeat_content
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+    from localpaw.http.handlers.heartbeat import _to_heartbeat_content
 
     device = Device(device_type="d4sh", petkit_id=1, serial_number="F")
     for key, build in ALL_ACTIONS.items():
@@ -341,8 +341,8 @@ def test_a_command_is_labelled_with_a_msg_type_the_device_dispatches():
 
 
 def test_a_settings_write_goes_to_the_property_set_handler():
-    from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
-    from petkit_local.http.handlers.heartbeat import _to_heartbeat_content
+    from localpaw.manufacturers.petkit.commands import make_mqtt_property_set
+    from localpaw.http.handlers.heartbeat import _to_heartbeat_content
 
     content = json.loads(_to_heartbeat_content(
         make_mqtt_property_set({"petDetection": 1})))
@@ -359,7 +359,7 @@ def test_a_settings_write_goes_to_the_property_set_handler():
 def test_a_service_keeps_the_name_the_firmware_dispatches_on():
     """`parse_service_invoke_msg` takes the service from `type` verbatim when
     `service_id` is absent, which is exactly the HTTP case."""
-    from petkit_local.http.handlers.heartbeat import _to_heartbeat_content
+    from localpaw.http.handlers.heartbeat import _to_heartbeat_content
 
     for method, expected in [("thing.service.start", "start"),
                              ("thing.service.end", "end"),
@@ -858,7 +858,7 @@ async def test_patcher_download_rejects_traversal():
 
 
 async def test_patcher_download_rejects_a_symlink_out_of_the_stage_dir():
-    from petkit_local.patchers.common import _device_stage_dir
+    from localpaw.patchers.common import _device_stage_dir
 
     reg = DeviceRegistry()
     client = await _client(reg)
@@ -894,7 +894,7 @@ async def test_index_lists_devices():
         await client.post("/6/t5/dev_signup", headers=HDR)
         r = await client.get("/")
         data = await r.json()
-        assert data["service"] == "petkit-local"
+        assert data["service"] == "localpaw"
         assert any(d["id"] == 100 for d in data["devices"])
     finally:
         await client.close()

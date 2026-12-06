@@ -1,7 +1,7 @@
 import json
 
-from petkit_local.devices import payloads
-from petkit_local.devices.base import Device
+from localpaw.devices import payloads
+from localpaw.devices.base import Device
 
 
 def test_non_camera_device_has_no_capabilities():

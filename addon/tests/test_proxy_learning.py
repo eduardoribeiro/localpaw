@@ -12,15 +12,15 @@ import json
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices import defaults
-from petkit_local.devices.base import Device, encode_multi_range
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.learn import learn_settings, learnable_scalar_fields
-from petkit_local.http.proxy import close_proxy_session
-from petkit_local.http.redact import RedactionPolicy
-from petkit_local.http.server import create_app
-from petkit_local.mqtt.upstream import UpstreamCredentials, UpstreamMQTT
-from petkit_local.web.hub import EventHub
+from localpaw.devices import defaults
+from localpaw.devices.base import Device, encode_multi_range
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.ha.learn import learn_settings, learnable_scalar_fields
+from localpaw.http.proxy import close_proxy_session
+from localpaw.http.redact import RedactionPolicy
+from localpaw.http.server import create_app
+from localpaw.mqtt.upstream import UpstreamCredentials, UpstreamMQTT
+from localpaw.web.hub import EventHub
 
 REAL = {"product_key": "realpk", "device_name": "realdn",
         "device_secret": "realsecret", "mqtt_host": "realpk.iot-as-mqtt.example"}
@@ -258,7 +258,7 @@ def _boom(*_a, **_kw):
 async def test_a_failing_learner_relays_the_same_bytes(tmp_path, monkeypatch):
     up, device, _, _, local = _upstream(tmp_path, live=PROXY_ON)
     await up._on_upstream(device, REAL, _set({"volume": 3}))
-    monkeypatch.setattr("petkit_local.mqtt.upstream.learn_settings", _boom)
+    monkeypatch.setattr("localpaw.mqtt.upstream.learn_settings", _boom)
     await up._on_upstream(device, REAL, _set({"volume": 3}))
     assert len(local) == 2 and local[0] == local[1]
 
@@ -276,7 +276,7 @@ async def test_a_failing_learner_or_publisher_still_answers_the_same(monkeypatch
         r = await client.post("/6/w7h/dev_device_info", headers=W7H_HDR)
         normal = await r.read()
 
-        monkeypatch.setattr("petkit_local.http.middleware.proxy.learn_settings", _boom)
+        monkeypatch.setattr("localpaw.http.middleware.proxy.learn_settings", _boom)
         r = await client.post("/6/w7h/dev_device_info", headers=W7H_HDR)
         assert r.status == 200 and await r.read() == normal
         monkeypatch.undo()
@@ -334,7 +334,7 @@ async def test_device_info_does_not_revert_a_value_set_locally():
 
 
 async def test_local_write_during_cloud_publish_wins_even_after_aba(tmp_path):
-    from petkit_local.manufacturers.petkit.commands import store_setting
+    from localpaw.manufacturers.petkit.commands import store_setting
 
     up, device, _, _, _ = _upstream(tmp_path, live=PROXY_ON)
     device.config['settings']['volume'] = 0

@@ -2,12 +2,12 @@
 import json
 import logging
 
-from petkit_local.main.diagnostics import PersistentDiagnostics
-from petkit_local.web.api.logs import _read_service_diagnostics
+from localpaw.main.diagnostics import PersistentDiagnostics
+from localpaw.web.api.logs import _read_service_diagnostics
 
 
 def test_diagnostics_survive_restart_and_do_not_store_runtime_values(tmp_path):
-    logger = logging.getLogger('petkit_local.test_diagnostics')
+    logger = logging.getLogger('localpaw.test_diagnostics')
     logger.setLevel(logging.INFO)
     handler = PersistentDiagnostics(str(tmp_path))
     logger.addHandler(handler)

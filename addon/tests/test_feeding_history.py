@@ -4,8 +4,8 @@ from datetime import datetime
 from aiohttp.test_utils import TestClient, TestServer
 from aiohttp import web
 
-from petkit_local.events.store import EventStore
-from petkit_local.web.api.feeding_history import api_feeding_history
+from localpaw.events.store import EventStore
+from localpaw.web.api.feeding_history import api_feeding_history
 
 
 def completion(uid, amount1=2, amount2=0, ts=1796078969):
@@ -127,10 +127,10 @@ async def test_other_devices_and_non_feeding_events_are_not_projected(event_stor
 
 
 async def test_manual_origin_requires_echoed_locally_issued_feed_id(event_store):
-    from petkit_local.devices.base import Device
-    from petkit_local.events.feeding_history import manual_feed_origin
-    from petkit_local.ha.categories import get_entities_for_device
-    from petkit_local.ha.commands import handle_ha_command
+    from localpaw.devices.base import Device
+    from localpaw.events.feeding_history import manual_feed_origin
+    from localpaw.ha.categories import get_entities_for_device
+    from localpaw.ha.commands import handle_ha_command
 
     device = Device(device_type='d4s', petkit_id=42)
     entity = next(e for e in get_entities_for_device(device) if e.key == 'feed_hopper_1')
@@ -150,10 +150,10 @@ async def test_manual_origin_requires_echoed_locally_issued_feed_id(event_store)
 
 
 def test_manual_command_ids_survive_device_registry_restart(tmp_path):
-    from petkit_local.devices.registry import DeviceRegistry
-    from petkit_local.events.feeding_history import manual_feed_origin
-    from petkit_local.ha.categories import get_entities_for_device
-    from petkit_local.ha.commands import handle_ha_command
+    from localpaw.devices.registry import DeviceRegistry
+    from localpaw.events.feeding_history import manual_feed_origin
+    from localpaw.ha.categories import get_entities_for_device
+    from localpaw.ha.commands import handle_ha_command
 
     path = tmp_path / 'devices.json'
     registry = DeviceRegistry(persist_path=path)

@@ -4,10 +4,10 @@ from urllib.parse import urlencode
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.http.server import create_app
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.http.server import create_app
 
 
 async def test_http_state_and_event_snapshot_update_only_linked_k3(tmp_path):

@@ -5,9 +5,9 @@ import tempfile
 from aiohttp.test_utils import TestClient, TestServer
 from yarl import URL
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.bucket import create_bucket_app
-from petkit_local.web.hub import EventHub
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.bucket import create_bucket_app
+from localpaw.web.hub import EventHub
 
 
 async def _client(media_root, hub=None, log_root=None, registry=None):
@@ -320,7 +320,7 @@ async def test_media_uploads_are_unaffected_by_a_configured_log_root():
 async def test_the_log_prefix_can_never_collide_with_a_device_codename():
     """A media key begins with a codename, so the routing prefix must not be
     one — otherwise that model's uploads would be diverted into the log tree."""
-    from petkit_local.utils.const import DEVICE_LOG_KEY_PREFIX, DEVICE_NAMES
+    from localpaw.utils.const import DEVICE_LOG_KEY_PREFIX, DEVICE_NAMES
 
     assert DEVICE_LOG_KEY_PREFIX not in DEVICE_NAMES
 

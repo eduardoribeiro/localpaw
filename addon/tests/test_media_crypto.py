@@ -2,7 +2,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from petkit_local.media import crypto
+from localpaw.media import crypto
 
 
 def test_resolve_key_never_rotates_an_existing_key():

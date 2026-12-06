@@ -148,7 +148,7 @@ def test_all_firmware_is_uimage_squashfs(any_fw):
 
 @pytest.mark.firmware
 def test_mqtt_patch_ctrl(mips_fw):
-    from petkit_local.patchers.mqtt import patch_ctrl
+    from localpaw.patchers.mqtt import patch_ctrl
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "ctrl")
     patched, offset = patch_ctrl(data)
@@ -158,7 +158,7 @@ def test_mqtt_patch_ctrl(mips_fw):
 
 @pytest.mark.firmware
 def test_mqtt_patch_already_patched(mips_fw):
-    from petkit_local.patchers.mqtt import patch_ctrl
+    from localpaw.patchers.mqtt import patch_ctrl
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "ctrl")
     patched, _ = patch_ctrl(data)
@@ -169,7 +169,7 @@ def test_mqtt_patch_already_patched(mips_fw):
 @pytest.mark.firmware
 def test_mips_ctrl_has_verify_symbol(mips_fw):
     from elftools.elf.elffile import ELFFile
-    from petkit_local.patchers.mqtt import SYMBOL_NAME
+    from localpaw.patchers.mqtt import SYMBOL_NAME
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "ctrl")
     elf = ELFFile(io.BytesIO(data))
@@ -182,7 +182,7 @@ def test_mips_ctrl_has_verify_symbol(mips_fw):
 
 @pytest.mark.firmware
 def test_mips_ctrl_symbol_offset_in_bounds(mips_fw):
-    from petkit_local.patchers.mqtt import find_offset
+    from localpaw.patchers.mqtt import find_offset
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "ctrl")
     offset = find_offset(data)
@@ -191,7 +191,7 @@ def test_mips_ctrl_symbol_offset_in_bounds(mips_fw):
 
 @pytest.mark.firmware
 def test_mqtt_patch_ctrl_arm(arm_fw):
-    from petkit_local.patchers.mqtt import patch_ctrl
+    from localpaw.patchers.mqtt import patch_ctrl
     device, version, bin_path = arm_fw
     data = _read_binary(bin_path, "ctrl")
     patched, offset = patch_ctrl(data)
@@ -201,7 +201,7 @@ def test_mqtt_patch_ctrl_arm(arm_fw):
 
 @pytest.mark.firmware
 def test_mqtt_patch_already_patched_arm(arm_fw):
-    from petkit_local.patchers.mqtt import patch_ctrl
+    from localpaw.patchers.mqtt import patch_ctrl
     device, version, bin_path = arm_fw
     data = _read_binary(bin_path, "ctrl")
     patched, _ = patch_ctrl(data)
@@ -211,7 +211,7 @@ def test_mqtt_patch_already_patched_arm(arm_fw):
 
 @pytest.mark.firmware
 def test_mqtt_arm_prologue_is_unique(arm_fw):
-    from petkit_local.patchers.mqtt import _ARM_PROLOGUE
+    from localpaw.patchers.mqtt import _ARM_PROLOGUE
     device, version, bin_path = arm_fw
     data = _read_binary(bin_path, "ctrl")
     assert data.count(_ARM_PROLOGUE) == 1
@@ -223,7 +223,7 @@ def test_mqtt_arm_prologue_is_unique(arm_fw):
 
 @pytest.mark.firmware
 def test_cloud_patch(mips_fw):
-    from petkit_local.patchers.cloud import patch_cloud
+    from localpaw.patchers.cloud import patch_cloud
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "cloud")
     patched, applied = patch_cloud(data)
@@ -234,7 +234,7 @@ def test_cloud_patch(mips_fw):
 
 @pytest.mark.firmware
 def test_cloud_patch_already_patched(mips_fw):
-    from petkit_local.patchers.cloud import patch_cloud
+    from localpaw.patchers.cloud import patch_cloud
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "cloud")
     patched, _ = patch_cloud(data)
@@ -246,8 +246,8 @@ def test_cloud_patch_already_patched(mips_fw):
 def test_cloud_isCClassIP_xori_within_function(mips_fw):
     """The xori instruction is inside the symbol range, not necessarily the last word."""
     from elftools.elf.elffile import ELFFile
-    from petkit_local.patchers.cloud import ISCC_ORIGINAL
-    from petkit_local.patchers.verify import MIPS_ELF_BASE
+    from localpaw.patchers.cloud import ISCC_ORIGINAL
+    from localpaw.patchers.verify import MIPS_ELF_BASE
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "cloud")
     elf = ELFFile(io.BytesIO(data))
@@ -269,8 +269,8 @@ def test_cloud_isCClassIP_xori_within_function(mips_fw):
 @pytest.mark.firmware
 def test_cloud_connect_to_within_function(mips_fw):
     from elftools.elf.elffile import ELFFile
-    from petkit_local.patchers.cloud import CONNECT_TO_PATTERN
-    from petkit_local.patchers.verify import MIPS_ELF_BASE
+    from localpaw.patchers.cloud import CONNECT_TO_PATTERN
+    from localpaw.patchers.verify import MIPS_ELF_BASE
     device, version, bin_path = mips_fw
     data = _read_binary(bin_path, "cloud")
     elf = ELFFile(io.BytesIO(data))
@@ -291,7 +291,7 @@ def test_cloud_connect_to_within_function(mips_fw):
 
 @pytest.mark.firmware
 def test_cloud_patch_arm(arm_fw):
-    from petkit_local.patchers.cloud import patch_cloud
+    from localpaw.patchers.cloud import patch_cloud
     device, version, bin_path = arm_fw
     data = _read_binary(bin_path, "cloud")
     patched, applied = patch_cloud(data)
@@ -302,7 +302,7 @@ def test_cloud_patch_arm(arm_fw):
 
 @pytest.mark.firmware
 def test_cloud_patch_already_patched_arm(arm_fw):
-    from petkit_local.patchers.cloud import patch_cloud
+    from localpaw.patchers.cloud import patch_cloud
     device, version, bin_path = arm_fw
     data = _read_binary(bin_path, "cloud")
     patched, _ = patch_cloud(data)
@@ -323,7 +323,7 @@ def test_cloud_arm_isCClassIP_string_present(arm_fw):
 
 @pytest.mark.firmware
 def test_ca_bundle_valid(any_fw):
-    from petkit_local.patchers.verify import assert_ca_bundle
+    from localpaw.patchers.verify import assert_ca_bundle
     device, version, bin_path = any_fw
     data = _read_binary(bin_path, "ca.crt")
     assert_ca_bundle(data, "ca.crt")
@@ -331,7 +331,7 @@ def test_ca_bundle_valid(any_fw):
 
 @pytest.mark.firmware
 def test_ca_patch_appends(any_fw):
-    from petkit_local.patchers.cacert import patch_ca_bundle
+    from localpaw.patchers.cacert import patch_ca_bundle
     device, version, bin_path = any_fw
     original = _read_binary(bin_path, "ca.crt")
     ours = b"-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n"

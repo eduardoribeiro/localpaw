@@ -57,8 +57,8 @@ jobs:
         # of failing CI.
         run: |
           python -c "
-          import importlib, pkgutil, petkit_local
-          for mod in pkgutil.walk_packages(petkit_local.__path__, 'petkit_local.'):
+          import importlib, pkgutil, localpaw
+          for mod in pkgutil.walk_packages(localpaw.__path__, 'localpaw.'):
               importlib.import_module(mod.name)
           "
       - name: Run test suite
@@ -113,9 +113,9 @@ jobs:
       - name: Lint
         run: |
           pip install ruff
-          ruff check petkit_local/ tests/
+          ruff check localpaw/ tests/
       # The panel's CSS/JS are prettier-formatted, and until now the only thing
       # enforcing that was a line in CLAUDE.md asking people to run it by hand.
       # No package.json needed — npx matches how it is run locally.
       - name: Check panel formatting
-        run: npx prettier@3 --check petkit_local/web/static/js/*.js petkit_local/web/static/styles.css
+        run: npx prettier@3 --check localpaw/web/static/js/*.js localpaw/web/static/styles.css

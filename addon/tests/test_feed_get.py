@@ -8,14 +8,14 @@ import time
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.handlers.feed import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.handlers.feed import (
     _amount_fields,
     _build_latest,
     _compute_next_tick,
     migrate_minute_schedule,
 )
-from petkit_local.http.server import create_app
+from localpaw.http.server import create_app
 
 
 @pytest.fixture

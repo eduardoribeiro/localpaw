@@ -1,4 +1,4 @@
-"""Process lifecycle wiring in `petkit_local/main/`.
+"""Process lifecycle wiring in `localpaw/main/`.
 
 `main()` itself ends in `web.run_app`, so it cannot be called from a test.
 What IS testable — and what actually broke in production — is the shutdown
@@ -13,10 +13,10 @@ import re
 
 from aiohttp import web
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.http.proxy import close_proxy_session, get_proxy_session
-from petkit_local.http.server import create_app
-from petkit_local.main.lifecycle import BACKGROUND_TASKS, _spawn, _stop_tasks
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.http.proxy import close_proxy_session, get_proxy_session
+from localpaw.http.server import create_app
+from localpaw.main.lifecycle import BACKGROUND_TASKS, _spawn, _stop_tasks
 
 CONFIG = {
     "api_url": "http://server/6/",
@@ -26,7 +26,7 @@ CONFIG = {
     "proxy_block_run_cmd": True,
 }
 
-MAIN = pathlib.Path(__file__).resolve().parent.parent / "petkit_local" / "main"
+MAIN = pathlib.Path(__file__).resolve().parent.parent / "localpaw" / "main"
 MAIN_PY = MAIN / "__init__.py"
 WIRING_PY = MAIN / "wiring.py"
 LIFECYCLE_PY = MAIN / "lifecycle.py"
@@ -186,7 +186,7 @@ async def test_media_pipeline_tasks_finish_before_the_store_would_close():
     `on_cleanup`; `main()` appends `cleanup_background` (which closes the
     store) after it, and aiohttp fires cleanup callbacks in registration order.
     """
-    from petkit_local.http.handlers import upload_file_info as ufi
+    from localpaw.http.handlers import upload_file_info as ufi
 
     order = []
 
@@ -271,14 +271,14 @@ def test_event_store_is_opened_before_anything_can_query_it():
 
 
 def test_ssl_is_imported_once_and_the_logger_is_module_named():
-    import petkit_local.main as main_module
+    import localpaw.main as main_module
 
     source = LIFECYCLE_PY.read_text()
     assert len(re.findall(r"^import ssl", source, re.M)) == 1
     assert "import ssl as _ssl" not in source
-    assert 'logging.getLogger("petkit-local")' not in MAIN_PY.read_text()
-    # Same name imported or run as `python3 -m petkit_local.main`.
-    assert main_module.log.name == "petkit_local.main"
+    assert 'logging.getLogger("localpaw")' not in MAIN_PY.read_text()
+    # Same name imported or run as `python3 -m localpaw.main`.
+    assert main_module.log.name == "localpaw.main"
 
 
 # --- proxy session ---------------------------------------------------------
@@ -328,12 +328,12 @@ class _Collector(logging.Handler):
 def _capture() -> _Collector:
     handler = _Collector()
     handler.setFormatter(logging.Formatter("%(message)s"))
-    logger = logging.getLogger("petkit_local.main")
+    logger = logging.getLogger("localpaw.main")
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
     return handler
 
 
 def _release(handler: _Collector) -> str:
-    logging.getLogger("petkit_local.main").removeHandler(handler)
+    logging.getLogger("localpaw.main").removeHandler(handler)
     return "\n".join(handler.lines)

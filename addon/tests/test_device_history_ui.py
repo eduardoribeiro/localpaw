@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 MODULE = (Path(__file__).resolve().parents[1] /
-          "petkit_local/web/static/js/device-history.js")
+          "localpaw/web/static/js/device-history.js")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

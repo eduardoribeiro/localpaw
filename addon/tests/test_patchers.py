@@ -1,10 +1,10 @@
-"""Tests for petkit_local/patchers/common.py — run_cmd queueing, file staging,
+"""Tests for localpaw/patchers/common.py — run_cmd queueing, file staging,
 and the unified app_init.sh wrapper generator."""
 import json
 import os
 
-from petkit_local.devices.base import Device
-from petkit_local.patchers.common import (
+from localpaw.devices.base import Device
+from localpaw.patchers.common import (
     build_run_cmd,
     send_run_cmd,
     stage_file,
@@ -22,7 +22,7 @@ from petkit_local.patchers.common import (
     patcher_device_files,
     set_patch_storage_dir,
 )
-from petkit_local.patchers.ssh import build_install_commands
+from localpaw.patchers.ssh import build_install_commands
 
 
 # --- run_cmd delivery ---
@@ -229,7 +229,7 @@ def test_wrapper_talk_composes_with_camera():
 
 
 def test_talk_patcher_is_registered():
-    from petkit_local.web.api.patchers import ALL_PATCHERS
+    from localpaw.web.api.patchers import ALL_PATCHERS
     assert "talk" in ALL_PATCHERS
     assert ALL_PATCHERS["talk"]["files"] == ["pktalk_sink.sh"]
 
@@ -237,8 +237,8 @@ def test_talk_patcher_is_registered():
 def test_talk_sink_file_installed_in_store():
     """The sink script is a real file in the patch store (not a /tmp heredoc), so
     it must resolve to a store path and thus be deleted on removal."""
-    from petkit_local.patchers.common import TALK_SINK_NAME, patcher_device_files
-    from petkit_local.patchers.talk import PATCHER_INFO
+    from localpaw.patchers.common import TALK_SINK_NAME, patcher_device_files
+    from localpaw.patchers.talk import PATCHER_INFO
     assert patcher_device_files(PATCHER_INFO) == [f"/system/{TALK_SINK_NAME}"]
 
 
@@ -254,8 +254,8 @@ async def test_talk_apply_stages_sink_and_wrapper(monkeypatch, tmp_path):
     """
     from unittest.mock import AsyncMock, MagicMock
 
-    from petkit_local.patchers.common import TALK_SINK_NAME, get_staged_path
-    from petkit_local.web.api import patchers as P
+    from localpaw.patchers.common import TALK_SINK_NAME, get_staged_path
+    from localpaw.web.api import patchers as P
 
     monkeypatch.setattr(P, "detect_patch_storage_dir", AsyncMock(return_value="/system"))
     monkeypatch.setattr(P, "ensure_space_for", AsyncMock(return_value="space ok"))
@@ -358,7 +358,7 @@ async def test_user_conf_probe_prefers_system_when_present(monkeypatch):
         assert "/opt/user.conf" in command
         return "STORAGE /system\nSTORAGE /opt\n"
 
-    monkeypatch.setattr("petkit_local.patchers.common.run_cmd_capture", fake_run_cmd_capture)
+    monkeypatch.setattr("localpaw.patchers.common.run_cmd_capture", fake_run_cmd_capture)
     assert await detect_patch_storage_dir(d, "127.0.0.1") == "/system"
     assert app_init_wrapper_path(d) == APP_INIT_WRAPPER
 
@@ -371,7 +371,7 @@ async def test_user_conf_probe_uses_opt_when_system_is_absent(monkeypatch):
         assert "/opt/user.conf" in command
         return "STORAGE /opt\n"
 
-    monkeypatch.setattr("petkit_local.patchers.common.run_cmd_capture", fake_run_cmd_capture)
+    monkeypatch.setattr("localpaw.patchers.common.run_cmd_capture", fake_run_cmd_capture)
     assert await detect_patch_storage_dir(d, "127.0.0.1") == "/opt"
     assert app_init_wrapper_path(d) == OPT_APP_INIT_WRAPPER
 
@@ -382,7 +382,7 @@ async def test_user_conf_probe_refuses_to_guess(monkeypatch):
     async def fake_run_cmd_capture(device, device_ip, command, **kwargs):
         return ""
 
-    monkeypatch.setattr("petkit_local.patchers.common.run_cmd_capture", fake_run_cmd_capture)
+    monkeypatch.setattr("localpaw.patchers.common.run_cmd_capture", fake_run_cmd_capture)
     try:
         await detect_patch_storage_dir(d, "127.0.0.1")
     except RuntimeError as e:

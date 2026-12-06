@@ -1,4 +1,4 @@
-from petkit_local.utils.timeutil import local_day_bounds
+from localpaw.utils.timeutil import local_day_bounds
 
 
 async def test_stats_empty_for_pet_with_no_visits(event_store):

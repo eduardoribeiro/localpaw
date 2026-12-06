@@ -10,15 +10,15 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
-from petkit_local.ai.pets import PetRegistry
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import MAX_FACES_PER_PET, EventStore
-from petkit_local.media.retention import RetentionConfig
-from petkit_local.web.hub import EventHub
-from petkit_local.web.api.media import (
+from localpaw.ai.pets import PetRegistry
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import MAX_FACES_PER_PET, EventStore
+from localpaw.media.retention import RetentionConfig
+from localpaw.web.hub import EventHub
+from localpaw.web.api.media import (
     _generate_video_thumb, _safe_media_path, _session_media_urls,
 )
-from petkit_local.web.panel import create_panel_app
+from localpaw.web.panel import create_panel_app
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"A" * 60
 
@@ -103,7 +103,7 @@ def test_stitched_playback_is_shown():
 
 
 def test_lone_settled_chunk_becomes_ready_after_quiet_period():
-    from petkit_local.web.api.media import _STITCH_QUIET
+    from localpaw.web.api.media import _STITCH_QUIET
     row = {"category": "fullVideo", "status": "ready", "media_path": "/root/Playback/only.mp4",
            "stitch_state": None, "created_at": 1000.0}
     # still fresh -> pending
@@ -327,7 +327,7 @@ async def test_concurrent_video_thumbs_never_expose_a_partial_file():
     """Two Timeline cards asking for the same missing thumbnail used to run two
     ffmpeg processes writing the same output path, so one request could serve a
     half-written JPEG. Each run now writes a temp file and renames it in."""
-    from petkit_local.media.transcode import have_ffmpeg
+    from localpaw.media.transcode import have_ffmpeg
     if not have_ffmpeg():
         return  # nothing to assert without ffmpeg; the failure path is covered above
 

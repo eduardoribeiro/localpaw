@@ -11,11 +11,11 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.ble import BLERegistry
-from petkit_local.devices.ble.relay_apply import apply_relayed_content
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.store import EventStore
-from petkit_local.http.server import create_app
+from localpaw.devices.ble import BLERegistry
+from localpaw.devices.ble.relay_apply import apply_relayed_content
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.events.store import EventStore
+from localpaw.http.server import create_app
 
 # A real cmd-230 frame set relayed by a D4 for a CTW3 (type 14 on the wire).
 FRAME = "AQEBAgAAAAAAAADd22EBAAC7gAAUERB8ZAAKCfoIAwMAGQ4QAAIAAAAA"

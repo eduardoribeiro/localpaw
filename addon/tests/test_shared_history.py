@@ -5,16 +5,16 @@ from datetime import datetime
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.manufacturers.petkit.readings import (
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.manufacturers.petkit.readings import (
     readings_from_state, record_petkit_readings, record_report_readings,
 )
-from petkit_local.events.models import HistoryEvent, HistoryReading
-from petkit_local.events.store import EventStore
-from petkit_local.http.server import create_app
-from petkit_local.media.retention import RetentionConfig, sweep_all
-from petkit_local.mqtt.bridge import MQTTBridge
-from petkit_local.web.api.history import api_history
+from localpaw.events.models import HistoryEvent, HistoryReading
+from localpaw.events.store import EventStore
+from localpaw.http.server import create_app
+from localpaw.media.retention import RetentionConfig, sweep_all
+from localpaw.mqtt.bridge import MQTTBridge
+from localpaw.web.api.history import api_history
 
 
 async def test_events_survive_pruning_and_correct_after_restart(tmp_path):

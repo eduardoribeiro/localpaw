@@ -9,9 +9,9 @@ import json
 import subprocess
 import sys
 
-from petkit_local.config import Config
-from petkit_local.devices import payloads
-from petkit_local.devices.base import Device
+from localpaw.config import Config
+from localpaw.devices import payloads
+from localpaw.devices.base import Device
 
 
 def test_it_follows_the_address_the_device_was_given():
@@ -45,7 +45,7 @@ def test_an_explicit_endpoint_wins():
 
 def test_the_cli_exposes_bucket_endpoint():
     proc = subprocess.run(
-        [sys.executable, "-m", "petkit_local.main", "--help"],
+        [sys.executable, "-m", "localpaw.main", "--help"],
         capture_output=True,
         text=True,
         timeout=20,

@@ -10,13 +10,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from petkit_local.devices.base import Device
-from petkit_local.patchers.common import (
+from localpaw.devices.base import Device
+from localpaw.patchers.common import (
     SPACE_MARGIN_BYTES, WRAPPER_RESERVE_BYTES, InsufficientDeviceSpace,
     ensure_space_for, parse_df_available_bytes, parse_wc_c_sizes,
     required_free_bytes, run_cmd_capture,
 )
-from petkit_local.web.api.patchers import ALL_PATCHERS
+from localpaw.web.api.patchers import ALL_PATCHERS
 
 
 def _device() -> Device:
@@ -217,7 +217,7 @@ def test_the_requirement_never_goes_negative():
 async def _gate(monkeypatch, captured):
     async def fake(device, ip, command, **kw):
         return captured
-    monkeypatch.setattr("petkit_local.patchers.common.run_cmd_capture", fake)
+    monkeypatch.setattr("localpaw.patchers.common.run_cmd_capture", fake)
     return await ensure_space_for(_device(), "127.0.0.1", write_bytes=1_000_000,
                                   targets=["/system/ctrl_patched"])
 
@@ -240,7 +240,7 @@ async def test_an_unanswered_probe_warns_instead_of_blocking(monkeypatch):
     a device whose busybox simply has no `df`."""
     async def fake(device, ip, command, **kw):
         return None
-    monkeypatch.setattr("petkit_local.patchers.common.run_cmd_capture", fake)
+    monkeypatch.setattr("localpaw.patchers.common.run_cmd_capture", fake)
     msg = await ensure_space_for(_device(), "127.0.0.1", write_bytes=1_000_000)
     assert msg.startswith("WARNING")
 

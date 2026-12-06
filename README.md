@@ -272,7 +272,7 @@ look; use one of the two above for anything you rely on.
 ```sh
 cd addon
 pip install -r requirements.txt
-python -m petkit_local.main \
+python -m localpaw.main \
     --port 8080 \
     --api-url "http://<your-host>:8080/6/" \
     --data-dir ./data \
@@ -384,5 +384,5 @@ but a modified version you distribute has to stay under the same terms with its 
 
 Third-party components keep their own licences: the reference work above (both Jezza34000 projects
 and ha-petkit are MIT), the shipped `dropbear-mipsel` binary carries its own notice in
-[`addon/petkit_local/web/static/bin/`](addon/petkit_local/web/static/bin/), and the image installs
+[`addon/localpaw/web/static/bin/`](addon/localpaw/web/static/bin/), and the image installs
 FFmpeg from Alpine (Debian on 32-bit ARM).

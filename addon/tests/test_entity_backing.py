@@ -15,10 +15,10 @@ import inspect
 
 import pytest
 
-from petkit_local.devices import defaults, state_parsers
-from petkit_local.devices.base import Device
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.utils.const import DEVICE_TYPES_ALL
+from localpaw.devices import defaults, state_parsers
+from localpaw.devices.base import Device
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.utils.const import DEVICE_TYPES_ALL
 
 #: `state.*` keys that no state parser produces because they are not device
 #: telemetry — each is derived at runtime, and named here with what writes it.
@@ -365,8 +365,8 @@ def test_the_runtime_derived_allowlist_stays_honest():
     """Each exemption above claims something writes it. If that stops being
     true the allow-list silently starts hiding real gaps, so check the two
     writers still exist."""
-    from petkit_local.events.ingest import apply_derived_state
-    from petkit_local.ha.publisher import HAPublisher
+    from localpaw.events.ingest import apply_derived_state
+    from localpaw.ha.publisher import HAPublisher
 
     src = inspect.getsource(apply_derived_state)
     for key in ("lastClean", "lastVisit", "lastFeed", "petWeight"):
@@ -398,7 +398,7 @@ def test_no_user_facing_label_still_says_sand():
     this rename only checked `EntityDef.name` and so missed four labels in
     `events/codes.py`, which render straight onto Timeline cards.
     """
-    from petkit_local.events import codes
+    from localpaw.events import codes
 
     for device_type in ("t3", "t5"):
         device = Device(petkit_id=1, device_type=device_type, serial_number="SN")

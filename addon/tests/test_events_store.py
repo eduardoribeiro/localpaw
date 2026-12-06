@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from petkit_local.events.store import EventStore
+from localpaw.events.store import EventStore
 
 
 async def test_upsert_event_dedups_by_event_uid(event_store: EventStore):

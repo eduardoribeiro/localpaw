@@ -1,11 +1,11 @@
-from petkit_local.devices import defaults
-from petkit_local.devices.base import Device
+from localpaw.devices import defaults
+from localpaw.devices.base import Device
 import pytest
 
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import _coerce_number, _coerce_switch, handle_ha_command
-from petkit_local.devices.base import Refused
-from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.ha.commands import _coerce_number, _coerce_switch, handle_ha_command
+from localpaw.devices.base import Refused
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
 
 
 def _settable_index(device):
@@ -195,7 +195,7 @@ def test_the_feed_id_counts_seconds_since_local_midnight():
     device's own reading of the feed it just ran."""
     import time
 
-    from petkit_local.utils.timeutil import local_day_start
+    from localpaw.utils.timeutil import local_day_start
 
     d = Device(device_type="d4sh", petkit_id=2, serial_number="F")
     idx = _settable_index(d)
@@ -375,7 +375,7 @@ def test_a_command_id_stays_within_signed_int32():
     int32 (47214543..2144539517, never the 2**31..2**32-1 half), and a raw ms
     timestamp overflows it — so the envelope wraps into the signed range so a
     firmware signed-atoi never reads it negative."""
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
     device = Device(device_type="d4sh", petkit_id=1, serial_number="F")
     for name, make in ALL_ACTIONS.items():
         target = device
@@ -401,14 +401,14 @@ def test_a_number_outside_its_range_is_refused_not_clamped():
     Refused rather than clamped, because writing a number nobody asked for is
     the failure this project avoids everywhere else.
     """
-    from petkit_local.devices.base import Device
-    from petkit_local.ha.categories import get_entities_for_device
+    from localpaw.devices.base import Device
+    from localpaw.ha.categories import get_entities_for_device
 
     dev = Device(device_type="t5", petkit_id=1, serial_number="SN")
     volume = next(e for e in get_entities_for_device(dev) if e.key == "volume")
     before = dict(dev.config.get("settings", {}))
 
-    from petkit_local.devices.base import Refused
+    from localpaw.devices.base import Refused
 
     # `Refused`, not None: None already means "applied, nothing to send to the
     # device", so returning it here made the panel answer {"ok": true} to a

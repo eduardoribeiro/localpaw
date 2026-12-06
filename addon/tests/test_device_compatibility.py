@@ -5,7 +5,7 @@ A catalogue that drifts is worse than none: it states evidence nobody can check.
 import re
 from pathlib import Path
 
-from petkit_local.utils.const import DEVICE_TYPES_ALL, DEVICE_TYPES_BLE_ONLY
+from localpaw.utils.const import DEVICE_TYPES_ALL, DEVICE_TYPES_BLE_ONLY
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOGUE = (ROOT / "docs" / "DEVICE_COMPATIBILITY.md").read_text()

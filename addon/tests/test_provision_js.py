@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-PROVISION_JS = (Path(__file__).resolve().parent.parent / "petkit_local" / "web" / "static"
+PROVISION_JS = (Path(__file__).resolve().parent.parent / "localpaw" / "web" / "static"
                 / "js" / "provision.js")
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None,

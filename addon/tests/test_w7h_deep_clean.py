@@ -14,21 +14,21 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from jinja2 import Template
 
-from petkit_local.devices import defaults
-from petkit_local.devices.base import Device
-from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.devices.state_parsers import (normalize_property_params,
+from localpaw.devices import defaults
+from localpaw.devices.base import Device
+from localpaw.devices.registry import DeviceRegistry
+from localpaw.devices.state_parsers import (normalize_property_params,
                                                 parse_state_report)
-from petkit_local.events import codes
-from petkit_local.events.decode import event_label
-from petkit_local.events.ingest import apply_derived_state
-from petkit_local.events.normalize import classify_event_kind, entity_for_event
-from petkit_local.events.store import EventStore
-from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import handle_ha_command
-from petkit_local.ha.discovery import build_discovery_payload
-from petkit_local.http.server import create_app
-from petkit_local.mqtt import topics
+from localpaw.events import codes
+from localpaw.events.decode import event_label
+from localpaw.events.ingest import apply_derived_state
+from localpaw.events.normalize import classify_event_kind, entity_for_event
+from localpaw.events.store import EventStore
+from localpaw.ha.categories import get_entities_for_device
+from localpaw.ha.commands import handle_ha_command
+from localpaw.ha.discovery import build_discovery_payload
+from localpaw.http.server import create_app
+from localpaw.mqtt import topics
 
 NEW_KEYS = {"fountain_deep_clean", "fountain_reset_circulation_pump",
             "deep_clean_stage", "last_deep_clean", "last_deep_clean_result"}
@@ -50,7 +50,7 @@ def _tpl(key: str) -> str:
     payload = build_discovery_payload(
         entity=_entity(key), device_id=1, device_type="w7h",
         device_name="dev", serial_number="SN",
-        state_topic="petkit-local/1/state",
+        state_topic="localpaw/1/state",
     )
     return payload["value_template"]
 
@@ -263,10 +263,10 @@ async def test_the_panel_asks_before_a_deep_clean_and_says_why():
     """It needs a person with boiling water; the generic prompt hides that."""
     from aiohttp.test_utils import TestClient, TestServer
 
-    from petkit_local.devices.ble import BLERegistry
-    from petkit_local.devices.registry import DeviceRegistry
-    from petkit_local.web.hub import EventHub
-    from petkit_local.web.panel import create_panel_app
+    from localpaw.devices.ble import BLERegistry
+    from localpaw.devices.registry import DeviceRegistry
+    from localpaw.web.hub import EventHub
+    from localpaw.web.panel import create_panel_app
 
     reg = DeviceRegistry()
     reg.get_or_create(petkit_id=1, device_type="w7h", serial_number="W")
@@ -281,9 +281,9 @@ async def test_the_panel_asks_before_a_deep_clean_and_says_why():
 
 
 def test_a_queued_deep_clean_expires_like_any_actuator():
-    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
-    from petkit_local.manufacturers.petkit.delivery import is_actuator
-    from petkit_local.devices.base import Device
+    from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+    from localpaw.manufacturers.petkit.delivery import is_actuator
+    from localpaw.devices.base import Device
 
     suffix, envelope = ALL_ACTIONS["fountain_deep_clean"](
         Device(device_type="w7h", petkit_id=1, serial_number="W"))

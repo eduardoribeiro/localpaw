@@ -6,7 +6,7 @@ Status: **proposed** (2026-12-04). Nothing here is implemented. Decision record:
 ## Purpose
 
 Let a coding or operations agent (Claude Code, another MCP client) work with a running
-petkit-local/LocalPaw installation to:
+LocalPaw installation to:
 
 1. **Collect data** to understand why something misbehaves: device freshness, command receipts,
    history, diagnostics, protocol gaps.
@@ -134,7 +134,7 @@ Only after the command lifecycle is verified on real hardware and standalone aut
    required packages, and the add-on works without it.
 2. **After Phase 3 authentication:** an optional streamable-HTTP endpoint in the add-on behind a
    bearer token with scopes (`read`, `issues`, `write`), off by default.
-3. Code lives in `petkit_local/integrations/mcp/` and imports only `core` contracts and the API
+3. Code lives in `localpaw/integrations/mcp/` and imports only `core` contracts and the API
    client; `tests/test_core_boundaries.py`-style tests keep it from importing manufacturer modules.
 
 ## Dependencies on existing work
