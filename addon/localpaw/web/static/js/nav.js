@@ -5,7 +5,8 @@ import { loadCapture } from './capture.js';
 import { loadPatchers } from './patchers.js';
 import { loadSetup } from './setup.js';
 import { loadProvision } from './provision.js';
-import { loadTimeline } from './timeline.js';
+import { loadTimeline, tlSetDevice } from './timeline.js';
+import { closeDrawer } from './cards.js';
 import { loadPets } from './pets.js';
 
 // The top bar has four places; the older tabs live behind two of them as a view
@@ -84,6 +85,13 @@ onAction('goto-tab', el => {
   // The Add device dialog's Bluetooth option is a goto-tab too; close it on the way.
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   gotoTab(el.dataset.tab);
+});
+
+// The drawer's Timeline tab: close it and show this device's day in Activity.
+onAction('show-device-activity', el => {
+  closeDrawer();
+  tlSetDevice(String(el.dataset.id));
+  gotoTab('timeline');
 });
 
 export { gotoTab };

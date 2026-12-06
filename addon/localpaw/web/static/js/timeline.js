@@ -519,4 +519,4 @@ function scheduleTimeline() {
   _timelineT = setTimeout(loadTimeline, 400);
 }
 
-export { loadTimeline, scheduleTimeline };
+export { loadTimeline, scheduleTimeline, tlSetDevice };

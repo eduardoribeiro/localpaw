@@ -201,7 +201,85 @@ function accSummary(a) {
     <span class="mut dp-meta">${esc((a.entities || []).length)} entities · ${esc(seen)}</span>`;
 }
 
-function accBody(a) {
+// ---------------- Drawer tabs ----------------
+// A device's panel is one long list of cards. `renderPanelSections` and
+// `accSections` mark where each card belongs with `<!--tab:name-->`, and this
+// turns that into a tab bar with one tab showing: Overview (what it is doing,
+// what you can press), Settings (what you can change), Advanced (what can break
+// it) and Timeline (a hand-off to Activity). A tab with nothing in it is not
+// shown, so a model with no settings does not get an empty one.
+const TABS = [
+  ['overview', 'Overview'],
+  ['settings', 'Settings'],
+  ['advanced', 'Advanced'],
+  ['timeline', 'Timeline'],
+];
+let DRAWER_TAB = 'overview';
+let TAB_FOR = null;
+// `#d3/settings` in the address opens device 3 on its Settings tab.
+{
+  const m = /^#[da](\d+)\/(\w+)$/.exec(location.hash);
+  if (m && TABS.some(([k]) => k === m[2])) {
+    DRAWER_TAB = m[2];
+    TAB_FOR = Number(m[1]);
+  }
+}
+
+function splitTabs(html) {
+  const parts = {};
+  let tab = 'overview';
+  let last = 0;
+  const re = /<!--tab:(\w+)-->/g;
+  let m;
+  while ((m = re.exec(html))) {
+    parts[tab] = (parts[tab] || '') + html.slice(last, m.index);
+    tab = m[1];
+    last = re.lastIndex;
+  }
+  parts[tab] = (parts[tab] || '') + html.slice(last);
+  return parts;
+}
+
+function timelineTab(id) {
+  return `<div class="card"><h3>Activity</h3>
+    <p class="sub">Everything this device reported, by day, with its photos and clips where it has any.</p>
+    <button class="act" data-action="show-device-activity" data-id="${esc(id)}">Open in Activity</button></div>`;
+}
+
+function withTabs(id, html, hasTimeline) {
+  const parts = splitTabs(html);
+  if (TAB_FOR !== id) {
+    DRAWER_TAB = 'overview'; // a different device opens on its Overview
+    TAB_FOR = id;
+  }
+  const avail = TABS.filter(([k]) => (k === 'timeline' ? hasTimeline : (parts[k] || '').trim()));
+  if (!avail.some(([k]) => k === DRAWER_TAB)) DRAWER_TAB = avail.length ? avail[0][0] : 'overview';
+  const bar = `<div class="dtabs" role="tablist" aria-label="Device sections">${avail
+    .map(
+      ([k, label]) =>
+        `<button role="tab" class="${k === DRAWER_TAB ? 'on' : ''}" aria-selected="${k === DRAWER_TAB}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
+    )
+    .join('')}</div>`;
+  const body = DRAWER_TAB === 'timeline' ? timelineTab(id) : parts[DRAWER_TAB] || '';
+  return bar + `<div class="dtab-body">${body}</div>`;
+}
+onAction('drawer-tab', el => {
+  DRAWER_TAB = el.dataset.tab;
+  // paintPanelBody never repaints under the cursor, and the button just clicked is in the panel.
+  if (document.activeElement) document.activeElement.blur();
+  const panel = el.closest('.devpanel');
+  if (!panel) return;
+  const id = Number(panel.dataset.id);
+  if (panel.classList.contains('accpanel')) {
+    const a = ACCESSORIES.find(x => x.petkit_id === id);
+    if (a) panel.querySelector('.devbody').innerHTML = accBody(a);
+  } else paintPanelBody(id);
+});
+
+const accBody = a => withTabs(a.petkit_id, accSections(a), false);
+const renderPanelBody = d => withTabs(d.id, renderPanelSections(d), true);
+
+function accSections(a) {
   const ents = a.entities || [];
   const sensors = ents.filter(e => e.component === 'sensor' || e.component === 'binary_sensor');
   const controls = ents.filter(e => ['switch', 'number', 'select'].includes(e.component));
@@ -209,7 +287,7 @@ function accBody(a) {
   // Everything below that writes, or asks the parent for a reading, needs a parent on
   // MQTT. Offering it otherwise only produces a refusal.
   const canWrite = a.relay === 'full';
-  return `<div class="dh"></div>
+  return `<!--tab:overview--><div class="dh"></div>
   <div class="meta">
     <div><div class="m-k">Bluetooth address</div><div class="m-v"><code>${esc(a.mac)}</code></div></div>
     <div><div class="m-k">Relayed by</div><div class="m-v">${a.parent_name ? esc(a.parent_name) + ' #' + esc(a.link_with) : '—'}</div></div>
@@ -256,6 +334,7 @@ function accBody(a) {
     <details class="adv"><summary>Raw parsed state JSON</summary><pre>${esc(JSON.stringify(a.state, null, 2))}</pre></details></div>`
       : `<div class="card"><h3>State</h3><p class="mut" style="margin:0">Nothing reported yet. An accessory only speaks when its parent is asked to open a Bluetooth session to it.</p></div>`
   }
+  <!--tab:settings-->
   ${
     controls.length && canWrite
       ? `<div class="card"><h3>Controls</h3><div class="ctrls">${controls
@@ -712,7 +791,7 @@ onAction('ble-relay', async el => {
   loadDevices();
 });
 
-function renderPanelBody(d) {
+function renderPanelSections(d) {
   const ents = d.entities || [];
   const section = e => ENTITY_SECTION[e.component];
   // Capability toggles get their own card below, and the AI detections live on
@@ -738,6 +817,7 @@ function renderPanelBody(d) {
   const unrouted = ents.filter(e => !section(e));
   const hbAgo = d.last_heartbeat ? relTime(d.last_heartbeat) : 'never';
   return `
+  <!--tab:overview-->
   <div class="card">
     <div class="meta">
       <div><div class="m-k">Serial</div><div class="m-v">${esc(d.sn) || '—'}</div></div>
@@ -771,14 +851,14 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:settings-->${
     controls.length
       ? `<div class="card"><h3>Controls</h3>
     <div class="ctrls">${controls.map(e => controlRow(d.id, e)).join('')}</div></div>`
       : ''
   }
 
-  ${
+  <!--tab:overview-->${
     sensors.length
       ? `<div class="card"><h3>State${help(
           'What this device is reporting right now. "Show every entity" adds the controls, buttons and event entities too — the full list Home Assistant has, so you can check the two agree.',
@@ -789,7 +869,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:settings-->${
     d.is_camera && d.capInfo
       ? `<div class="card"><h3>Media Capabilities${help(
           "Turns the upload off at the source: the device stops sending that media type at all, so there is nothing to prune and no bandwidth spent. Takes effect on the device's next STS poll.",
@@ -800,14 +880,14 @@ function renderPanelBody(d) {
       : ''
   }
 
-  <div class="card"><h3>MQTT product key</h3>
+  <!--tab:advanced--><div class="card"><h3>MQTT product key</h3>
     <p class="sub">If your device requires its original product key, enter the value observed from PetKit. Disconnect it from MQTT first, then restart it after saving.</p>
     <div class="ctrls"><label class="ctrl"><span>Product key</span><span class="cn">
       <input type="text" maxlength="64" value="${esc(d.pk)}" data-input="product-key">
       <button class="mini" data-action="set-product-key" data-id="${esc(d.id)}">Save</button>
     </span></label></div></div>
 
-  ${
+  <!--tab:settings-->${
     d.timezoneInfo
       ? `<div class="card"><h3>Timezone${help(
           'The device has no clock of its own: it is given an offset once, over Bluetooth, and burns it into its video watermarks. Setting one here pushes it to a device that is already paired, so a box provisioned before this field existed can be corrected without re-provisioning. The device reports back to one decimal, so 5.75 reads as 5.8.',
@@ -829,7 +909,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:advanced-->${
     d.logInfo
       ? `<div class="card"><h3>Debug log collection${help(
           'Lets the device upload its own devRun.log here instead of to PetKit. Needs the cacert patcher, since the upload is HTTPS to our self-signed bucket. The device decides when to send one — a reboot is the usual trigger.',
@@ -845,7 +925,7 @@ function renderPanelBody(d) {
   }
 
 
-  <div class="card"><h3>BLE accessories${help(
+  <!--tab:settings--><div class="card"><h3>BLE accessories${help(
     "The device never goes looking for accessories: it asks us for a list of Bluetooth addresses and scans for exactly those, and no firmware can report a new one back. Pairing normally happens in PetKit's app, so with the app gone it has to be entered here.",
   )}</h3>
     <p class="sub">A Pura Air spray or an EverSweet fountain has no network of its own — this device relays for it over Bluetooth.</p>
@@ -899,9 +979,9 @@ function renderPanelBody(d) {
     </details>
   </div>
 
-  ${renderSection('schedules', d, schedules)}
+  <!--tab:settings-->${renderSection('schedules', d, schedules)}
 
-  ${
+  <!--tab:overview-->${
     media.length
       ? `<div class="card"><h3>Camera &amp; media${help(
           'Live view comes from this app’s own go2rtc, which reads the device and republishes it as RTSP. It only pulls from the device while somebody is watching. Recordings arrive whether or not any of this is set up.',
@@ -938,7 +1018,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:advanced-->${
     unrouted.length
       ? `<div class="card" style="border-color:var(--warn)"><h3>Not shown above</h3>
     <p class="sub">These entities are published to Home Assistant but this panel has no card for them, which means <code>ENTITY_SECTION</code> in <code>devices.js</code> is missing an entry. Please report it.</p>
@@ -950,7 +1030,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:settings-->${
     d.is_feeder
       ? `<div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="deferred" ${secOpen(d.id, 'deferred', false) ? 'open' : ''}><summary>Schedule a Feed</summary>
     <div id="deferred-${esc(d.id)}"><p class="sub">Loading...</p></div>
@@ -966,7 +1046,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  ${
+  <!--tab:settings-->${
     d.is_camera && d.is_feeder
       ? `<div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="sounds" ${secOpen(d.id, 'sounds', false) ? 'open' : ''}><summary>Custom Sounds</summary>
     <div id="sounds-${esc(d.id)}"><p class="sub">Loading...</p></div>
@@ -979,7 +1059,7 @@ function renderPanelBody(d) {
       : ''
   }
 
-  <div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="diag" ${secOpen(d.id, 'diag', false) ? 'open' : ''}><summary>Diagnostics &amp; raw payloads</summary>
+  <!--tab:advanced--><div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="diag" ${secOpen(d.id, 'diag', false) ? 'open' : ''}><summary>Diagnostics &amp; raw payloads</summary>
     <div class="row" style="margin-top:8px">
       <div class="col"><b>Last HTTP state_report</b><pre>${esc(JSON.stringify(d.diag.last_state_report || { note: 'none yet' }, null, 2))}</pre></div>
       <div class="col"><b>Last MQTT property.post</b><pre>${esc(JSON.stringify(d.diag.last_property || { note: 'none yet' }, null, 2))}</pre></div>

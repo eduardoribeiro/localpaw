@@ -149,7 +149,10 @@ onAction('add-relay-pick', el => {
   dlg().close();
   openDevice(el.dataset.key);
 });
-// A link like `#d3` (or `#a7` for an accessory) opens that device's drawer.
-if (/^#[da]\d+$/.test(location.hash)) SELECTED = location.hash.slice(1);
+// A link like `#d3` (or `#a7` for an accessory) opens that device's drawer; `#d3/advanced` opens a tab.
+{
+  const m = /^#([da]\d+)(?:\/\w+)?$/.exec(location.hash);
+  if (m) SELECTED = m[1];
+}
 
 export { renderCards, applySelection, selectedKey, closeDrawer };

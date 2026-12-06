@@ -2170,6 +2170,31 @@ button.help[aria-expanded='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* The drawer's tab bar (devices.js: withTabs). */
+.dtabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 14px;
+  position: sticky;
+  top: -14px;
+  background: var(--bg);
+  z-index: 1;
+}
+.dtabs button {
+  border: 0;
+  background: none;
+  color: var(--mut);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.dtabs button.on {
+  color: var(--accent2);
+  border-bottom-color: var(--accent2);
+}
 @media (prefers-reduced-motion: reduce) {
   .drawer {
     transition: none;
