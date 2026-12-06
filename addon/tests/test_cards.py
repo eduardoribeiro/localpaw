@@ -72,10 +72,14 @@ def test_category_of_unknown_codename_is_other():
 def test_accessory_card_names_its_parent_and_follows_parent_liveness():
     view = {"petkit_id": 7, "ble_type": "ctw3", "name": "Fountain", "parent_name": "Feeder",
             "parent_online": False, "last_seen": 0, "link_with": 3,
+            "relay": "full", "control_blocked": None,
             "entities": [ent("filter_percent", 97), ent("reset_filter", None, "button", "Reset Filter")]}
     c = accessory_card(view)
     assert c["via"] == "Via Feeder (Bluetooth)" and c["status"]["text"] == "Offline"
     assert c["parent"] == 3 and [a["key"] for a in c["actions"]] == ["reset_filter"]
+    # Behind a parent that cannot pass a write on, the button would only fail.
+    c = accessory_card({**view, "relay": "readings_only", "control_blocked": "why"})
+    assert c["actions"] == [] and c["via"] == "Via Feeder (Bluetooth) · readings only"
 
 
 async def test_cards_endpoint_serves_a_litter_box_with_scoop():

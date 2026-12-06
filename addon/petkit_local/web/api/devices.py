@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from petkit_local.devices.ble.relay_policy import relay_capability
 from petkit_local.devices import defaults
 from petkit_local.devices.base import TIMEZONE_PUSHED_KEY, Device
 from petkit_local.devices.state_parsers import apply_consumable_state
@@ -144,6 +145,9 @@ def _device_summary(d: Device, ble_registry: BLERegistry | None, hub: EventHub,
         "firmware": d.firmware,
         "online": d.online,
         "mqtt_connected": d.mqtt_connected,
+        # What it can do for a paired Bluetooth accessory right now
+        # (`devices/ble/relay_policy.py`); "readings_only" for an ESP32 on HTTP.
+        "ble_relay": relay_capability(d),
         "is_camera": d.is_camera,
         "is_feeder": d.is_feeder,
         "supports_ai": d.supports_ai,

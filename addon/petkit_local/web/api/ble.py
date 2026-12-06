@@ -20,6 +20,9 @@ from petkit_local.devices.ble import (
     BLE_TYPES, CLOUD_BINDING_ENDPOINTS, ble_command_for, cloud_bindings, normalize_mac,
 )
 from petkit_local.devices.base import Refused
+from petkit_local.devices.ble.relay_policy import (
+    DIRECT_BLE_NOTE, RELAY_READINGS_ONLY, relay_capability, write_blocked_reason,
+)
 from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
 from petkit_local.ha.entities.ble import get_ble_entities
 from petkit_local.http.cloud_fetch import CLOUD_TIMEOUT, CloudRefused, fetch_as_device
@@ -93,6 +96,13 @@ def _ble_view(dev: BLEDevice, reg: DeviceRegistry | None = None) -> dict[str, An
         "parent_name": device_display_name(parent.device_type) if parent else "",
         "parent_type": parent.device_type if parent else "",
         "parent_online": bool(parent and parent.online),
+        # What the parent can do for it right now (`relay_policy.RELAY_*`), and
+        # in words when that is less than everything. An ESP32 parent on HTTP
+        # relays readings but no commands, and the panel says so rather than
+        # offering controls that cannot work.
+        "relay": relay_capability(parent),
+        "control_blocked": write_blocked_reason(parent),
+        "direct_ble_note": DIRECT_BLE_NOTE,
         "last_seen": dev.last_seen,
         "entities": [{
             "component": e.component, "key": e.key, "name": e.name,
@@ -482,11 +492,9 @@ async def api_ble_command(request: web.Request) -> web.Response:
             {"error": "no registered parent to relay through"}, status=409)
     if bridge is None or not getattr(bridge, "_client", None):
         return web.json_response({"error": "MQTT bridge is not running"}, status=409)
-    if not parent.mqtt_connected:
-        return web.json_response(
-            {"error": f"{device_display_name(parent.device_type)} is not on MQTT — "
-                      f"an accessory can only be reached while its parent is"},
-            status=409)
+    blocked = write_blocked_reason(parent)
+    if blocked:
+        return web.json_response({"error": blocked}, status=409)
 
     try:
         cmd, payload = ble_command_for(dev, entity.key, value)
@@ -539,6 +547,14 @@ async def api_ble_poll(request: web.Request) -> web.Response:
             {"error": "no registered parent to relay through"}, status=409)
     if bridge is None or not getattr(bridge, "_client", None):
         return web.json_response({"error": "MQTT bridge is not running"}, status=409)
+    if relay_capability(parent) == RELAY_READINGS_ONLY:
+        # Not an error in the relay: this parent sends readings on its own
+        # timer (the accessory's interval), and has no way to be asked sooner.
+        return web.json_response(
+            {"error": f"{device_display_name(parent.device_type)} talks to this add-on over "
+                      f"HTTP only, so it sends this accessory's readings on its own, about "
+                      f"every {dev.interval} s, and cannot be asked for one sooner"},
+            status=409)
     if not parent.mqtt_connected:
         return web.json_response(
             {"error": f"{device_display_name(parent.device_type)} is not on MQTT — "

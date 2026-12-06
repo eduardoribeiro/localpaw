@@ -10,6 +10,9 @@ from typing import Any
 
 from aiohttp import web
 
+from petkit_local.devices.ble.relay_policy import (
+    RELAY_FULL, RELAY_READINGS_ONLY, relay_capability,
+)
 from petkit_local.manufacturers.petkit import cards
 from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 from petkit_local.utils.const import device_display_name
@@ -30,6 +33,9 @@ def device_card(d: Any, ble_registry: Any) -> dict[str, Any]:
         "actions": cards.actions_for(category, ents, ALL_ACTIONS, DESTRUCTIVE_ACTIONS, ACTION_PROMPTS),
         "via": via, "last_seen": d.last_heartbeat or d.last_state_report or d.last_seen,
         "children": [b.petkit_id for b in (ble_registry.get_linked(d.petkit_id) if ble_registry else [])],
+        # What this device can do as a Bluetooth parent. The "add a fountain"
+        # guide marks an ESP32 one as readings-only BEFORE anyone pairs to it.
+        "ble_relay": relay_capability(d),
     }
 
 
@@ -39,13 +45,18 @@ def accessory_card(view: dict[str, Any]) -> dict[str, Any]:
     alerts = cards.alerts_for(ents)
     online = bool(view["parent_online"])
     via = f"Via {view['parent_name']} (Bluetooth)" if view["parent_name"] else "No device relays for it"
-    buttons = [e for e in ents if e.get("component") == "button"][:2]
+    if view["relay"] == RELAY_READINGS_ONLY:
+        via += " · readings only"
+    # An accessory's buttons are writes too (a filter reset), so they go when
+    # the parent cannot pass one on.
+    buttons = [e for e in ents if e.get("component") == "button"][:2] if view["relay"] == RELAY_FULL else []
     return {
         "id": view["petkit_id"], "kind": "accessory", "type": view["ble_type"], "category": category,
         "name": view["name"], "online": online, "status": cards.status_for(online, alerts),
         "alerts": alerts, "facts": cards.facts_for(category, ents),
         "actions": [{"key": b["key"], "label": b["name"], "destructive": False, "prompt": None} for b in buttons],
         "via": via, "last_seen": view["last_seen"], "children": [], "parent": view["link_with"],
+        "relay": view["relay"], "control_blocked": view["control_blocked"],
     }
 
 

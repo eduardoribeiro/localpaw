@@ -167,6 +167,11 @@ Two rules about placement that the map does not make obvious:
   could deliver a QoS-1 message this firmware may never ack). The OTA topic is deliberately NOT among
   them. `Device.mqtt_subscriptions` makes it visible, because a publish to a filter nobody holds
   looks exactly like one that was obeyed.
+- **A Bluetooth accessory is writable only while its parent holds an MQTT session.** A write is a
+  `thing/service/ble` publish to the parent; stock ESP32 parents (`DEVICE_TYPES_ESP32`) never reach our
+  broker and relay readings only, over HTTP event 53. Every writer and describer asks
+  `devices/ble/relay_policy.py` — the HA router, the panel API, the relay, the cards and the HA
+  `control_availability` topic — so none of them can again publish into nothing and call it delivered.
 - **A `_reply` travels the opposite way to the topic it answers.** The device acknowledges a
   `thing/service/{name}` on `thing/service/{name}_reply`, so `topics.is_server_published` must not
   claim it — classifying it as ours dropped the only evidence a command ever arrived. (Our own

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from petkit_local.devices import defaults
 from petkit_local.devices.base import Device
+from petkit_local.devices.ble.relay_policy import write_blocked_reason
 from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.ha.categories import (
     get_entities_for_device, get_retired_entities_for_device,
@@ -115,6 +116,10 @@ class HAPublisher:
         self._client = None
         self._connected = False
         self._commands = CommandRouter(self, registry, ble_registry)
+        #: The control-availability word last published per accessory, so the
+        #: watchdog republishes only on a change. Cleared nowhere on purpose:
+        #: `publish_ble_discovery` forces a publish, and runs on every connect.
+        self._ble_control_published: dict[int, str] = {}
 
     @property
     def connected(self) -> bool:
@@ -241,6 +246,13 @@ class HAPublisher:
                     if self._hub:
                         self._hub.publish("connect", device.petkit_id,
                                           f"offline (no contact for >{timeout}s)")
+            # A parent's MQTT session comes and goes in three places (broker
+            # connect and disconnect, the heartbeat's iotStatus, the loop
+            # above); following it from here keeps all three out of HA's
+            # business, at the cost of up to one interval's lag.
+            if self._ble_registry:
+                for ble_dev in self._ble_registry.all():
+                    await self.publish_ble_control_availability(ble_dev)
 
     async def cancel_pending_writes(self) -> None:
         """Cancel accessory writes still in flight (`CommandRouter`); shutdown only."""
@@ -514,12 +526,37 @@ class HAPublisher:
                 device_name=device_name,
                 serial_number=ble_dev.serial_number,
                 state_topic=state_topic,
+                control_availability_topic=self._ble_control_topic(ble_dev),
             )
             await self._emit(topic, json.dumps(payload), retain=True)
         if entities:
             await self._emit(f"petkit-local/{ble_dev.petkit_id}/availability", "online", retain=True)
+            await self.publish_ble_control_availability(ble_dev, force=True)
             log.info("Published %d discovery configs for BLE %s (id=%d)",
                      len(entities), ble_dev.ble_type, ble_dev.petkit_id)
+
+    @staticmethod
+    def _ble_control_topic(ble_dev: BLEDevice) -> str:
+        return f"petkit-local/{ble_dev.petkit_id}/control_availability"
+
+    async def publish_ble_control_availability(self, ble_dev: BLEDevice, *,
+                                               force: bool = False) -> None:
+        """Grey an accessory's controls in HA while its parent cannot pass a write on.
+
+        The sensors keep the accessory's own availability: an ESP32 parent on
+        HTTP still relays readings (`devices/ble/relay_policy.py`). Only the
+        settable entities subscribe to this topic as well, so a fountain behind
+        a D4 shows its battery and filter and offers no switch that would snap
+        back. The entity keys and unique ids are unchanged.
+        """
+        if not self._client or not self._connected:
+            return
+        parent = self._registry.get(ble_dev.link_with) if ble_dev.link_with else None
+        word = "offline" if write_blocked_reason(parent) else "online"
+        if not force and self._ble_control_published.get(ble_dev.petkit_id) == word:
+            return
+        if await self._emit(self._ble_control_topic(ble_dev), word, retain=True):
+            self._ble_control_published[ble_dev.petkit_id] = word
 
     async def publish_ble_state(self, ble_dev: BLEDevice) -> None:
         """Publish a BLE accessory's state document (retained)."""

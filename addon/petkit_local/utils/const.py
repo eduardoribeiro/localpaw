@@ -117,6 +117,20 @@ DEVICE_TYPES_CAMERA = {"t5", "t6", "t7", "d4h", "d4sh", "w7h"}
 # instructions, where they can never belong.
 DEVICE_TYPES_NEXT_GEN = {"t5", "t6", "t7", "d4h", "d4sh", "w7h"}
 
+# The plain-HTTP WiFi models, named here so nothing has to compute the complement
+# above and pick up the Bluetooth-only ones by accident. ESP32 by the D4, Feeder Mini
+# and T4 images; T3, D3, D4S and `feeder` are placed by their product line (inferred).
+#
+# What matters about them here: stock firmware never reaches our broker. It refuses
+# any MQTT server certificate not chained to PetKit's CA, and the only known way
+# round that is modified firmware served over the air, which we do not ship
+# (docs/REFERENCE_PROJECTS.md, "The MQTT question"). So as a Bluetooth parent such a
+# device relays an accessory's READINGS on its own (HTTP `dev_event_report` 53), but
+# a write to the accessory has no route: `thing/service/ble` is an MQTT publish, and
+# no HTTP shape for one has ever been captured. `devices/ble/relay_policy.py` turns
+# that into what the panel and Home Assistant say.
+DEVICE_TYPES_ESP32 = {"t3", "t4", "d3", "d4", "d4s", "feeder", "feedermini"}
+
 # Devices whose NPU runs on-device facial recognition (dev_discern_pic /
 # dev_discern_config). This is only a SEED: `Device.supports_ai` also returns
 # True once a device has actually asked for those endpoints, because a codename

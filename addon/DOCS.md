@@ -189,6 +189,28 @@ models and does not support ESP32 feeders such as the D4S Gemini.
 Chrome or Edge only, on desktop or Android. Firefox, Safari and iOS have no Web
 Bluetooth at all.
 
+## Bluetooth accessories (fountains and the Pura Air spray)
+
+An EverSweet fountain (W4, W5, CTW2, CTW3) or a Pura Air spray has no network of
+its own. A litter box or feeder within Bluetooth range relays for it, and which
+device you choose decides what you get:
+
+| Relaying device | Readings | Control (switches, mode, filter reset) |
+|---|---|---|
+| A Linux model connected to this app's MQTT broker (T5, T6, T7, D4H, D4SH) | yes | yes |
+| An **ESP32 model** (T3, T4, D3, D4, D4S, Feeder, Feeder Mini) | yes | **no** |
+
+An ESP32 model with stock firmware cannot connect to this app's MQTT broker. It only
+trusts PetKit's own certificate authority, and this app does not install modified
+firmware. So it talks over HTTP only. It still sends the fountain's readings
+(battery, filter, water, pump) by itself, but there is no way to send it a command
+for the fountain. The fountain's controls are therefore **unavailable** in Home
+Assistant and absent from the panel. Its sensors keep working. The panel marks
+such a device **readings only** before you pair anything to it.
+
+**Coming soon:** direct Bluetooth control through a Home Assistant Bluetooth proxy
+(ESPHome), so a fountain can be controlled without a relaying litter box or feeder.
+
 ## Troubleshooting
 
 - **No entities appear:** confirm the device reached it (the log

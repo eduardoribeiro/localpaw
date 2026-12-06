@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **A Bluetooth fountain relayed by an ESP32 device is now clearly read-only.** An ESP32 litter box or
+  feeder (T3, T4, D3, D4, D4S, Feeder, Feeder Mini) cannot reach this app's MQTT broker with stock
+  firmware. It still relays a fountain's readings over HTTP, but a command has no way through. Before
+  this change, a switch flipped in Home Assistant was sent to a topic nobody listens on. It waited about
+  30 seconds, was reported as delivered, and snapped back. Now:
+  - the write is refused straight away, with the reason in the log;
+  - the fountain's controls show as unavailable in Home Assistant while its sensors stay available;
+  - the panel shows the device and the fountain as **readings only**, both in the add-device guide and
+    in each drawer, and offers no controls that cannot work.
+
+  Direct Bluetooth control through a Home Assistant Bluetooth proxy is coming. The same rule applies to
+  a Linux relay that is between MQTT sessions; its controls come back when it reconnects. Entity ids are
+  unchanged.
+- **The add-on no longer polls a relay that is not on MQTT for accessory readings.** Such a relay sends
+  them unprompted, and the poll was an MQTT message it never received.
+- **EverSweet Ultra AI (W7H):** the clean-water and waste tank states now read "not empty"/"empty" and
+  "not full"/"full" instead of bare numbers, as observed on a live unit (upstream PR #60). Any other code
+  is still shown as its number. **Tray Full** is no longer styled as a problem, because a full drinking
+  tray is the normal state.
+
 ## 2.14.0
 
 - **A new Devices page.** Devices now appear as cards: a picture (or an icon), a connection badge, the

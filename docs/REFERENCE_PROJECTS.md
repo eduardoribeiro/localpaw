@@ -65,7 +65,8 @@ D4S) stays on HTTP, and anything that needs the device on MQTT does not work for
 
 Consequence for Bluetooth accessories: the relay commands `thing.service.connect` and
 `ble_relay_update` are MQTT-only in our code, so a CTW3/W5 behind an HTTP-only ESP32 parent cannot be
-polled (TODO.md). localkit lists "Bluetooth Proxy" for the T4 and D4, but only after the modified
+polled or written to. It relays readings unprompted (event 53), so such an accessory is **readings only**:
+`devices/ble/relay_policy.py` refuses writes, and its HA controls are unavailable (TODO.md). localkit lists "Bluetooth Proxy" for the T4 and D4, but only after the modified
 firmware puts them on its broker.
 
 ## Per project
