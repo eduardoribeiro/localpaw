@@ -142,7 +142,8 @@ Owner actions, not done by this project (each is a purchase or an account step):
 
 | Item | Status | Notes |
 |---|---|---|
-| Domain | **open** | `.org`, `.io`, `.dev`, `.app` had no name servers on 2026-12-04 (a hint, not proof). Register, then record it here and point the website at it. |
-| PyPI and npm `localpaw` | **open** | Free on 2026-12-04. Reserve with a placeholder only if a package is intended; the Python package is still `petkit_local` until the breaking release. |
+| Domain | **registered 2026-12-06** | `localpaw.eu` and `localpaw.casa` (the owner's registrar; propagation was still in progress, `.eu` resolved first). Point the website at one and record which here. |
+| PyPI and npm `localpaw` | **not needed** | No Python or npm package is planned: LocalPaw ships as a container image, and the long-term direction is Rust. Free on 2026-12-04; reserve only if that changes. |
+| crates.io `localpaw` | optional, later | Free on 2026-12-06. Reserve when a Rust crate is about to be published, not before. |
 | Trademark and manufacturer-clash review | **not done, known risk** | No register was searched. Confirm the name does not suggest a pet-device maker speaks for it. |
 | Organisation | not wanted now | A transfer can happen later; GitHub redirects it too. |
