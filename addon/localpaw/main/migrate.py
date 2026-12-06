@@ -25,8 +25,11 @@ MARKER = ".legacy-imported"
 BACKUP_DIR = "pre-import"
 
 #: Files in the old `/data` that hold user state. The database's WAL files travel with it.
+#: `bucket_aes_key.txt` is the key the devices encrypt their uploaded media with. It MUST travel: with
+#: no key on disk a new random one is generated, and every file already uploaded becomes undecryptable.
+#: `sidebar_offered.flag` must NOT travel: it would stop the new add-on from offering its sidebar panel.
 FILES = ("devices.json", "ble_devices.json", "petkit.db", "petkit.db-wal", "petkit.db-shm",
-         "settings_overrides.json", "proxy_upstream.json")
+         "settings_overrides.json", "proxy_upstream.json", "bucket_aes_key.txt")
 #: Directories: pet mugshots. Thumbnails, captures, device logs and certificates are rebuilt or
 #: regenerated, and the media folder (`/media/petkit`) is shared by both add-ons and stays put.
 DIRS = ("faces",)

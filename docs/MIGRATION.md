@@ -192,9 +192,10 @@ only the Home Assistant UI and a way to put files in `/share` (the Samba share a
 add-on). No host access and no Protection mode change.
 
 What travels: `devices.json`, `ble_devices.json`, `petkit.db` (history), the pet mugshots (`faces/`),
-`settings_overrides.json` (the settings you changed in the panel, including proxy and capture switches) and
-`proxy_upstream.json`. What does not: the add-on **options** (re-enter them: copy them first from the old
-add-on's Configuration, in YAML view), certificates and thumbnails (regenerated), captures and device logs.
+`settings_overrides.json` (the settings you changed in the panel, including proxy and capture switches),
+`proxy_upstream.json` and `bucket_aes_key.txt` (the key the devices encrypt uploaded media with; without it a
+new one is generated and earlier uploads cannot be decrypted). What does not: the add-on **options** (re-enter them; the old values are in the backup's
+`data/options.json`, or in the old add-on's Configuration, in YAML view), certificates and thumbnails (regenerated), captures and device logs.
 The media folder (`/media/petkit`) is shared by both add-ons and stays where it is.
 
 1. **Back up.** Settings, System, Backups: take a full backup. Keep it until everything works.

@@ -12,6 +12,8 @@ def _old(root: Path, nested=False) -> Path:
     (base / "petkit.db").write_bytes(b"db")
     (base / "faces").mkdir()
     (base / "faces" / "1.jpg").write_bytes(b"jpg")
+    (base / "bucket_aes_key.txt").write_text("0123456789abcdef")
+    (base / "sidebar_offered.flag").write_text("x")  # must not travel
     (base / "options.json").write_text("{}")      # Supervisor-owned: must not travel
     (base / "capture").mkdir()
     (base / "capture" / "x.jsonl").write_text("x")  # not user state
@@ -23,7 +25,8 @@ def test_imports_user_state_only_and_marks_done(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     done = import_legacy_data(str(data), str(src))
-    assert set(done) == {"devices.json", "petkit.db", "faces"}
+    assert set(done) == {"devices.json", "petkit.db", "bucket_aes_key.txt", "faces"}
+    assert not (data / "sidebar_offered.flag").exists()
     assert (data / "devices.json").read_text() == '{"old": 1}'
     assert (data / "faces" / "1.jpg").read_bytes() == b"jpg"
     assert not (data / "options.json").exists() and not (data / "capture").exists()
