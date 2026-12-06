@@ -1969,7 +1969,20 @@ button.help[aria-expanded='true'] {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--card2);
+  /* product photos are shot on white (or off-white): a white plate keeps them intended in dark mode, and
+     multiplying removes the photo's own background (see the `load` listener in cards.js) */
+  background: transparent;
+  mix-blend-mode: multiply;
+  /* lifts an off-white photo background (the Pura Max one is #f4f4f4-ish) to pure white */
+  filter: brightness(1.04) contrast(1.07);
+  padding: 6px;
+  box-sizing: border-box;
+}
+.dart.has-img {
+  background: #fff;
+}
+.dart.has-img .dicon {
+  display: none;
 }
 .dbadge {
   position: absolute;
@@ -2436,7 +2449,10 @@ button.help[aria-expanded='true'] {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--card);
+  background: #fff;
+  border-radius: 10px;
+  padding: 12%;
+  box-sizing: border-box;
 }
 .brand-tile .tag {
   position: absolute;
