@@ -5,7 +5,7 @@
 **A report that your model works.** Reports from device owners help distinguish
 hardware observations from inferred support. Include the model, firmware and
 features tested when possible; a report that nothing is wrong is welcome too. There is a
-[Device report](https://github.com/eduardoribeiro/petkit-home/issues/new?template=device_report.yml)
+[Device report](https://github.com/eduardoribeiro/localpaw/issues/new?template=device_report.yml)
 template that asks for nothing you would have to go and collect.
 
 Also welcome:

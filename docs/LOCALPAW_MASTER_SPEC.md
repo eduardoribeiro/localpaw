@@ -14,7 +14,7 @@ release numbers remain proposals, not implemented facts. Preserve AGENTS.md prot
 reconcile conflicts against actual code and evidence before edits.
 
 ## 2. Source baseline and provenance
-- Primary: https://github.com/eduardoribeiro/petkit-home (GPL-3.0).
+- Primary: https://github.com/eduardoribeiro/localpaw (GPL-3.0).
 - Secondary: https://github.com/smcneece/petlibro-local (MIT, copyright 2026 Shawn McNeece).
 - PetKit upstream: https://github.com/alex-so-3/petkit-local.
 - Petlibro references: https://github.com/smcneece/petlibro-local/blob/HEAD/docs/networking.md ; https://github.com/smcneece/petlibro-local/blob/HEAD/docs/devices.md ; https://github.com/smcneece/petlibro-local/blob/HEAD/docs/mqtt-protocol.md .

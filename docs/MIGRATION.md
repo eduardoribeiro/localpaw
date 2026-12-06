@@ -57,7 +57,7 @@ Assistant database, an automation or a script already depends on.
 | Add-on slug | `petkitlocal` (`addon/config.yaml`) | Home Assistant derives the add-on's identity, data directory and backups from it; a new slug is a different add-on with empty data |
 | Container image | `ghcr.io/eduardoribeiro/petkit-local` | Installed add-ons and compose files pull it by name |
 | Compose service and container | `petkit-local` | Operators' scripts and logs refer to it |
-| GitHub repository and URLs | `eduardoribeiro/petkit-home` | Add-on `url`, links in issues and docs; renaming is a separate, approved step |
+| GitHub repository and URLs | now `eduardoribeiro/localpaw` (renamed 2026-12-06 from `petkit-home`; GitHub redirects the old URL) | Add-on `url`, links in issues and docs |
 | MQTT topics | `petkit-local/{id}/state`, `/cmd/{suffix}`, `/event/{suffix}`, `petkit-local/pet/...`, availability | Home Assistant entities and automations subscribe to them |
 | HA unique ids and device identifiers | `petkit_{id}_{suffix}`, `petkit_{id}` | Changing one orphans a live entity and its history |
 | HA entity keys | every `EntityDef.key` | Entity keys are user state (AGENTS.md); pinned by a test against 729 discovery configs |
@@ -102,7 +102,7 @@ fork of PetKit Local that ...", so existing users recognise it.
    "formerly PetKit Home" line, and updated the internal docs' codename. `tests/test_branding.py` fails if an old
    name appears in a user-facing file without the "formerly" context. No identifier changed. Releases as a
    minor version, with its own version-bump PR.
-3. **Stage C, only with separate approval: external names.** Renaming the GitHub repository
+3. **Stage C, external names. Repository rename done 2026-12-06; the rest are owner actions (below).** Renaming the GitHub repository
    (GitHub redirects the old URL; the add-on `url` and the README links then move), creating an
    organisation, registering domains and reserving package names. Each is its own decision.
 4. **Stage D, only if ever needed: identifiers.** Moving the add-on slug, image name, MQTT topics or
@@ -124,3 +124,25 @@ data or their backups. A Stage C or D step must ship its own rollback before it 
 - Whether the repository rename (Stage C) is wanted at all: GitHub's redirect makes it cheap, but the
   image name `petkit-local` and the slug would still carry the old names.
 - Whether the add-on store listing needs a release note explaining the new display name.
+
+## Stage C record (2026-12-06)
+
+Decisions (owner): rename the repository in place to **`eduardoribeiro/localpaw`**; no organisation
+for now; register a domain and reserve the package names; the user-state identifiers move later in
+one breaking release, designed after the interface redesign (see TODO).
+
+Done: the repository was renamed (open PRs and issues came with it; the old URL redirects). The
+add-on `url`, `repository.yaml`, README, CONTRIBUTING, SECURITY, the website and the docs now use the
+new URL. The container image stays `ghcr.io/eduardoribeiro/petkit-local` (frozen above); the release
+workflow reads it from `addon/config.yaml`, so it is unaffected. `prune-packages.yml` derives the
+package name from the repository name, which did not match the image before the rename either;
+it is a tracked fix in TODO.
+
+Owner actions, not done by this project (each is a purchase or an account step):
+
+| Item | Status | Notes |
+|---|---|---|
+| Domain | **open** | `.org`, `.io`, `.dev`, `.app` had no name servers on 2026-12-04 (a hint, not proof). Register, then record it here and point the website at it. |
+| PyPI and npm `localpaw` | **open** | Free on 2026-12-04. Reserve with a placeholder only if a package is intended; the Python package is still `petkit_local` until the breaking release. |
+| Trademark and manufacturer-clash review | **not done, known risk** | No register was searched. Confirm the name does not suggest a pet-device maker speaks for it. |
+| Organisation | not wanted now | A transfer can happen later; GitHub redirects it too. |

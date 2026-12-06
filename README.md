@@ -210,7 +210,7 @@ talk you out of it.
 **Settings → Apps → Install app → ⋮ → Repositories**, add:
 
 ```
-https://github.com/eduardoribeiro/petkit-home
+https://github.com/eduardoribeiro/localpaw
 ```
 
 > Recent Home Assistant releases renamed **Add-ons** to **Apps** in the interface. If your menu still
