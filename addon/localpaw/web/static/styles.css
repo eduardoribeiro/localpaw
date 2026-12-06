@@ -2444,6 +2444,23 @@ button.help[aria-expanded='true'] {
   left: 50%;
   transform: translateX(-50%);
 }
+.wiz-how {
+  margin: 0 0 12px;
+}
+.wiz-why {
+  margin: 4px 0 10px;
+  font-size: 13px;
+}
+.wiz-help {
+  display: block;
+  font-size: 11px;
+  margin: 2px 0 6px;
+}
+.wiz-body .primary {
+  background: var(--accent2);
+  border-color: var(--accent2);
+  color: #fff;
+}
 @media (prefers-reduced-motion: reduce) {
   .wiz-bar i {
     transition: none;

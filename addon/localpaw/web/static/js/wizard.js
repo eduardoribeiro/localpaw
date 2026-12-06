@@ -1,8 +1,8 @@
 import { api, esc, relTime } from './core.js';
 import { onAction, onInput } from './delegate.js';
 import { runProvision, provisionWarning, provisionUrlWarning, tzOptions } from './provision.js';
-import { showDeviceTab } from './devices.js';
-import { openDevice } from './cards.js';
+import { showDeviceTab, loadDevices } from './devices.js';
+import { openDevice, closeDrawer } from './cards.js';
 
 // The Add device wizard: one dialog, a short list of steps per way of connecting a device.
 //
@@ -292,18 +292,156 @@ const relayPickStep = {
   ],
 };
 
-const relayAddStep = {
-  label: 'Add it',
-  render(w) {
-    const x = (w.d.parents || []).find(p => String(p.id) === String(w.d.parent));
-    return `<p>Open <b>${esc(x ? x.name : 'the device')}</b> and add the accessory in <b>Settings, Bluetooth accessories</b>. You will need its Bluetooth address, and either its pairing secret or an import from your PetKit account.</p>
-      <p class="mut">Put the fountain or purifier within range of that device first.</p>`;
+const BLE_TYPES = [
+  ['ctw3', 'EverSweet Max Cordless (CTW3)'],
+  ['ctw2', 'EverSweet Solo 2 (CTW2)'],
+  ['w5', 'EverSweet 3 Pro / Solo (W5)'],
+  ['w4', 'EverSweet (W4)'],
+  ['k3', 'Pura Air spray (K3)'],
+];
+const HOWS = [
+  ['import', 'Import from PetKit'],
+  ['move', 'Move one I already added'],
+  ['hand', 'Enter by hand'],
+];
+const postJson = (path, body) =>
+  api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+const helpText = text => `<span class="mut wiz-help">${esc(text)}</span>`;
+
+// Which accessories are registered under a different device, so one can be moved here. A K3 is
+// excluded: it is linked from its litter box, not relayed.
+function movable(w) {
+  return (w.d.devices || [])
+    .filter(x => String(x.id) !== String(w.d.parent))
+    .flatMap(x => (x.ble || []).filter(b => b.type !== 'k3').map(b => ({ ...b, from: x })));
+}
+
+const relayAccessoryStep = {
+  label: 'Accessory',
+  async enter(w) {
+    w.d.how = w.d.how || 'import';
+    w.d.note = '';
+    const ds = await api('devices').catch(() => []);
+    w.d.devices = Array.isArray(ds) ? ds : [];
+    const p = w.d.devices.find(x => String(x.id) === String(w.d.parent));
+    w.d.parentName = p ? p.name : 'the device';
+    paint();
   },
-  nav: () => [
+  render(w) {
+    const how = w.d.how;
+    const tabs = `<div class="viewswitch wiz-how" role="group" aria-label="How to add it">${HOWS.map(
+      ([k, label]) =>
+        `<button class="${k === how ? 'on' : ''}" aria-pressed="${k === how}" data-action="wiz-how" data-how="${k}">${esc(label)}</button>`,
+    ).join('')}</div>`;
+    const note = w.d.note ? `<p class="wiz-status" role="status">${esc(w.d.note)}</p>` : '';
+    const busy = w.d.busy ? ' disabled' : '';
+    let main = '';
+    if (how === 'import') {
+      main = `<p class="mut">Asks PetKit which accessories <b>${esc(w.d.parentName)}</b> owns, and copies each one's Bluetooth address and pairing secret across. It only works for a device that is in your PetKit account, and it asks PetKit only when you press the button.</p>
+        <button class="act primary" data-action="wiz-import"${busy}>${w.d.busy ? 'Asking PetKit…' : 'Import from PetKit'}</button>${note}`;
+    } else if (how === 'move') {
+      const rows = movable(w);
+      main = rows.length
+        ? `<p class="mut">These are already known to LocalPaw but relayed by another device. Move one to <b>${esc(w.d.parentName)}</b> when it is the device in Bluetooth range of the accessory. Only the link changes. Only one device should relay it.</p>
+          <table class="stbl"><tbody>${rows
+            .map(
+              b => `<tr><td><b>${esc(b.type.toUpperCase())}</b> <span class="mut">#${esc(b.id)}</span></td>
+              <td><code>${esc(b.mac)}</code></td><td class="mut">relayed by ${esc(b.from.name || b.from.type)}</td>
+              <td><button class="act" data-action="wiz-move" data-id="${esc(b.id)}"${busy}>Relay through ${esc(w.d.parentName)}</button></td></tr>`,
+            )
+            .join('')}</tbody></table>${note}`
+        : `<p class="mut">No accessory is registered under another device.</p>${note}`;
+    } else {
+      const v = k => esc(w.d[k] || '');
+      main = `<p class="mut">Only if PetKit cannot supply them. You need the accessory's <b>Bluetooth address</b> and its <b>pairing secret</b>, both from the accessory itself or PetKit's app. There is no way to work them out here, and the accessory refuses the connection without the right secret.</p>
+        <label class="mut field-label">Accessory</label>
+        <select data-input="wiz-field" data-field="ble_type"><option value="">Choose…</option>${BLE_TYPES.map(([k, l]) => `<option value="${k}"${w.d.ble_type === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label class="mut field-label">Bluetooth address (MAC)</label>
+        <input data-input="wiz-field" data-field="mac" value="${v('mac')}" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off">
+        <label class="mut field-label">Pairing secret</label>
+        <input data-input="wiz-field" data-field="secret" value="${v('secret')}" placeholder="from the accessory" autocomplete="off">
+        ${helpText('Eight bytes, written into the accessory once and kept until a factory reset. PetKit’s cloud generates it the first time the app sets the fountain up, and the accessory refuses any other, so one that has been through PetKit’s app needs THAT secret. A factory-fresh accessory has none and accepts eight zero bytes.')}
+        <label class="mut field-label">Name it (optional)</label>
+        <input data-input="wiz-field" data-field="sn" value="${v('sn')}" placeholder="serial or a label" autocomplete="off">
+        <details class="adv"><summary>Advanced</summary>
+          <label class="mut field-label">Identifier</label>
+          <input data-input="wiz-field" data-field="ble_id" value="${v('ble_id')}" placeholder="chosen for you">
+          ${helpText('A number this app uses for the accessory; it becomes its Home Assistant device id. Leave it blank unless you want to reuse the id PetKit’s app gave it.')}
+          <label class="mut field-label">Poll interval</label>
+          <input data-input="wiz-field" data-field="interval" value="${esc(w.d.interval || '240')}">
+          ${helpText('How often the relay reads the accessory. 240 is what PetKit sends. On the one D4 we have captured it behaved as minutes, so a reading about every 4 hours; lower it for fresher readings.')}
+          <label class="mut field-label">Scan type</label>
+          <input data-input="wiz-field" data-field="scan_type" value="${v('scan_type')}" placeholder="default">
+          ${helpText('The number the relay is told to scan for. Leave blank for the default of the model you chose, and say which value worked if you change it.')}
+        </details>${note}`;
+    }
+    return `${tabs}${main}`;
+  },
+  nav: w => [
     { label: 'Back', action: 'wiz-back' },
-    { label: 'Open its settings', action: 'wiz-relay-open', primary: true },
+    w.d.how === 'hand'
+      ? {
+          label: w.d.busy ? 'Adding…' : 'Add accessory',
+          action: 'wiz-pair',
+          primary: true,
+          disabled: !(w.d.ble_type && w.d.mac) || w.d.busy,
+        }
+      : { label: 'Close', action: 'wiz-cancel' },
   ],
 };
+
+const relayDoneStep = {
+  label: 'Done',
+  render(w) {
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+      <h3>Accessory added</h3>
+      <p class="mut">${esc(w.d.result || '')}</p>
+      <p class="mut">${esc(w.d.parentName || 'The device')} reads it over Bluetooth. A device that polls over HTTP picks up its new list on its next fetch, which can be up to a few minutes.</p></div>`;
+  },
+  nav: () => [
+    { label: 'Add another', action: 'wiz-relay-again' },
+    { label: 'Open the device', action: 'wiz-relay-open', primary: true },
+  ],
+};
+
+// An action in the accessory step: run it, say what happened, move to Done on success.
+async function accessoryAction(run) {
+  const d = W.d;
+  d.busy = true;
+  d.note = '';
+  paint();
+  let r;
+  try {
+    r = await run();
+  } catch (e) {
+    r = { error: String(e) };
+  }
+  d.busy = false;
+  if (!dlg() || !dlg().open) return;
+  const fail = text => {
+    d.note = text;
+    paint();
+  };
+  if (r.error) return fail('Error: ' + r.error);
+  if (r.account_unknown)
+    return fail(
+      'PetKit does not know this device: it was never added to your PetKit account, so it cannot say which accessories it owns. Import on a device that is in your account (a litter box or feeder set up with the PetKit app), then move the accessory here. Or enter it by hand.',
+    );
+  if (r.imported === 0) return fail('PetKit has no new accessories for this device.');
+  const refused = (r.results || []).filter(
+    x => !['imported', 'updated', 'unchanged'].includes(x.outcome),
+  );
+  d.result =
+    r.imported != null
+      ? `Imported ${r.imported} accessor${r.imported === 1 ? 'y' : 'ies'}${refused.length ? `, ${refused.length} skipped: ${refused.map(x => x.outcome).join('; ')}` : ''}.`
+      : r.note || 'It is registered.';
+  loadDevices();
+  goTo(W.i + 1);
+}
 
 // ---- the brands and their methods ----------------------------------------------------------
 // A brand is a tile on the first step; `disabled` is the reason shown on one that is not built yet.
@@ -326,6 +464,18 @@ const METHODS = [
     title: 'Set up over Bluetooth',
     desc: 'Send Wi-Fi details to a new feeder, litter box or fountain from this browser.',
     tag: 'Chrome / Edge',
+    // Web Bluetooth needs a secure page AND Chrome or Edge. When this browser cannot do it, the
+    // method is switched off here, on the choice, with the reason, instead of failing two steps in.
+    unavailable() {
+      const secure = window.isSecureContext;
+      const warn = provisionWarning(
+        !!(navigator.bluetooth && navigator.bluetooth.requestDevice),
+        secure,
+      );
+      return warn.card
+        ? { tag: secure ? 'Chrome / Edge only' : 'Needs HTTPS', html: warn.card }
+        : null;
+    },
     steps: [prepareStep, networkStep, runStep, doneStep],
   },
   {
@@ -334,7 +484,7 @@ const METHODS = [
     icon: '🔁',
     title: 'Add through another device (relay)',
     desc: 'A fountain or purifier that talks Bluetooth, through a feeder or litter box you already have.',
-    steps: [relayPickStep, relayAddStep],
+    steps: [relayPickStep, relayAccessoryStep, relayDoneStep],
   },
   {
     id: 'proxy',
@@ -374,11 +524,14 @@ const methodStep = {
     `<p class="mut">How will this ${esc(W.brand ? W.brand.name : '')} device reach LocalPaw?</p>${METHODS.filter(
       m => W.brand && m.brand === W.brand.id,
     )
-      .map(
-        m => `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${m.disabled ? ' disabled' : ''}>
+      .map(m => {
+        const why = m.unavailable ? m.unavailable() : null;
+        const off = m.disabled || why;
+        const tag = m.disabled || (why && why.tag) || m.tag;
+        return `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${off ? ' disabled' : ''}>
         <span class="optrow"><span class="optic" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><span class="mut">${esc(m.desc)}</span></span>
-        ${m.disabled || m.tag ? `<span class="tag">${esc(m.disabled || m.tag)}</span>` : ''}</span></button>`,
-      )
+        ${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span></button>${why ? `<div class="card notice wiz-why">${why.html}</div>` : ''}`;
+      })
       .join('')}`,
   nav: () => [{ label: 'Back', action: 'wiz-back' }],
 };
@@ -443,7 +596,8 @@ onAction('wiz-brand', el => {
 });
 onAction('wiz-method', el => {
   W.method = METHODS.find(m => m.id === el.dataset.id) || null;
-  if (W.method && !W.method.disabled) goTo(2);
+  if (W.method && !W.method.disabled && !(W.method.unavailable && W.method.unavailable())) goTo(2);
+  else W.method = null;
 });
 onAction('wiz-next', () => goTo(W.i + 1));
 onAction('wiz-back', () => {
@@ -466,6 +620,48 @@ onAction('wiz-relay-open', () => {
   showDeviceTab(id, 'settings');
   openDevice('d' + id);
 });
+onAction('wiz-relay-again', () => goTo(W.i - 1));
+onAction('wiz-how', el => {
+  W.d.how = el.dataset.how;
+  W.d.note = '';
+  paint();
+});
+onAction('wiz-import', () =>
+  accessoryAction(() => postJson('ble/import', { device_id: Number(W.d.parent) })),
+);
+onAction('wiz-move', el =>
+  accessoryAction(() =>
+    postJson('ble/' + encodeURIComponent(el.dataset.id) + '/relay', {
+      device_id: Number(W.d.parent),
+    }),
+  ),
+);
+onAction('wiz-pair', () => {
+  const d = W.d;
+  return accessoryAction(() =>
+    postJson('ble', {
+      ble_type: d.ble_type,
+      petkit_id: Number(d.ble_id) || 0,
+      mac: d.mac,
+      secret: d.secret || '',
+      interval: Number(d.interval) || 240,
+      serial_number: d.sn || '',
+      scan_type: Number(d.scan_type) || 0,
+      link_with: Number(d.parent),
+    }),
+  );
+});
+// "Add an accessory through this device" on a device's own page: straight to the accessory step.
+onAction('wiz-relay-from', el => {
+  W = fresh();
+  W.brand = BRANDS.find(b => b.id === 'petkit');
+  W.method = METHODS.find(m => m.id === 'relay');
+  W.d.parent = String(el.dataset.id);
+  const d = dlg();
+  closeDrawer();
+  if (d && !d.open) d.showModal();
+  goTo(3); // brand, how, relay device (chosen), accessory
+});
 onAction('wiz-again', () => {
   const { brand, method } = W;
   W = fresh();
@@ -483,6 +679,8 @@ onInput('wiz-field', el => {
   W.d[el.dataset.field] = el.value;
   const next = document.querySelector('#wizNav [data-action="wiz-next"]');
   if (next && isOn(networkStep)) next.disabled = !(W.d.ssid && W.d.pass && W.d.server);
+  const pair = document.querySelector('#wizNav [data-action="wiz-pair"]');
+  if (pair) pair.disabled = !(W.d.ble_type && W.d.mac) || !!W.d.busy;
   if (el.dataset.field === 'server' && isOn(networkStep)) {
     const warn = document.getElementById('wizUrlWarn');
     if (warn)

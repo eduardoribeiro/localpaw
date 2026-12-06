@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.4.0
+
+- **Adding a Bluetooth accessory now happens in the Add device wizard, not on the device page.** Choosing
+  **Add through another device (relay)** shows the accessory step with the three ways in: **Import from
+  PetKit** (copies the Bluetooth address and pairing secret from your PetKit account), **Move one I already
+  added** (relay an accessory registered under a different device) and **Enter by hand** (type, address,
+  secret, and under Advanced the identifier, poll interval and scan type). A done screen follows.
+- **The device page keeps only what belongs to the device:** the list of accessories it relays (with unpair)
+  and one button, **Add an accessory through this device**, which opens the wizard straight at the accessory
+  step with that device already chosen. The forms and their buttons were removed from the device page; the
+  endpoints they used are unchanged.
+- **Set up over Bluetooth is switched off, with the reason, when this browser cannot do it.** On a page that is
+  not served over HTTPS the option shows **Needs HTTPS** with the explanation right under it, and in a browser
+  without Web Bluetooth **Chrome / Edge only**, instead of letting you go two steps in before saying so. The
+  Get ready step keeps the same warning for anyone who ends up there anyway.
+
 ## 3.3.0
 
 - **Settings is organised into sections** with a menu on the left: **Connection** (version, addresses, broker and
