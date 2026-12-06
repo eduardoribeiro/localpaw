@@ -73,7 +73,7 @@ from localpaw.web.api.logs import (
 from localpaw.web.api.media import api_media_file, api_media_thumb
 from localpaw.web.api.patchers import api_patcher_apply, api_patcher_status
 from localpaw.web.api.pets import (
-    api_pet_detail, api_pet_face_detail, api_pet_face_photo, api_pet_faces,
+    api_pet_avatar, api_pet_detail, api_pet_face_detail, api_pet_face_photo, api_pet_faces,
     api_pets_import, api_pets_list_create, api_pets_unbound,
 )
 from localpaw.web.api.schedules import api_deferred_feed, api_save_schedule
@@ -310,6 +310,9 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/pets/{id}", api_pet_detail)
     app.router.add_post("/api/pets/{id}", api_pet_detail)
     app.router.add_delete("/api/pets/{id}", api_pet_detail)
+    app.router.add_get("/api/pets/{id}/avatar", api_pet_avatar)
+    app.router.add_post("/api/pets/{id}/avatar", api_pet_avatar)
+    app.router.add_delete("/api/pets/{id}/avatar", api_pet_avatar)
     app.router.add_get("/api/pets/{id}/faces", api_pet_faces)
     app.router.add_post("/api/pets/{id}/faces", api_pet_faces)
     app.router.add_delete("/api/pets/{id}/faces/{face_id}", api_pet_face_detail)

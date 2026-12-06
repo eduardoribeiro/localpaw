@@ -17,6 +17,7 @@ cached from PetKit's cloud reports that cloud's id until it re-syncs.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import logging
 import os
@@ -25,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from localpaw.media.transcode import normalize_face_photo
-from localpaw.utils.coerce import to_int
+from localpaw.utils.coerce import to_bool, to_int
 from localpaw.utils.paths import UnsafePathError, safe_join, sanitize_filename
 
 if TYPE_CHECKING:
@@ -146,6 +147,145 @@ def cloud_pets(payload: Any, device_id: int) -> list[dict[str, Any]]:
     return found
 
 
+# --- the profile ----------------------------------------------------------------------------------
+# What the owner can say about a pet. Everything is optional and everything is stored as the owner
+# typed it, after the checks below: a bad value is REFUSED with a message the form can show, rather
+# than skipped, because the person at the keyboard is looking at the result.
+
+SPECIES = ("cat", "dog", "other")
+SEXES = ("female", "male", "unknown")
+MAX_BREED = 80
+MAX_NOTES = 2000
+MAX_LINKS = 20
+MAX_REF = 128
+MAX_LABEL = 80
+#: A manufacturer or service name used as a key: short, lower-case, no spaces.
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+#: PetKit's own pet ids live in `device_pet_ids_json`, because events are attributed through them
+#: (`resolve_pet_ref`); a generic link to PetKit would be a second, ignored, copy.
+RESERVED_LINK_MANUFACTURERS = ("petkit",)
+MAX_AVATAR_BYTES = 3 * 1024 * 1024
+
+
+class ProfileError(ValueError):
+    """A profile field the owner submitted is not acceptable; the message says which and why."""
+
+
+def clean_links(raw: Any) -> list[dict[str, str]]:
+    """Validate a list of `{manufacturer, ref, label}`; raises `ProfileError`.
+
+    A pet can be known to other manufacturers' systems (a Petlibro pet profile, a Tuya device group).
+    The link is only a recorded fact until an adapter for that manufacturer exists to use it.
+    """
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list):
+        raise ProfileError("links must be a list")
+    if len(raw) > MAX_LINKS:
+        raise ProfileError(f"at most {MAX_LINKS} links")
+    out: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ProfileError("each link needs a manufacturer and a reference")
+        maker = str(item.get("manufacturer", "")).strip().lower()
+        ref = str(item.get("ref", "")).strip()
+        label = str(item.get("label", "")).strip()
+        if not _SLUG.match(maker):
+            raise ProfileError("a link's manufacturer is a short lower-case name, such as petlibro")
+        if maker in RESERVED_LINK_MANUFACTURERS:
+            raise ProfileError("link PetKit pets with the PetKit section, not here")
+        if not ref or len(ref) > MAX_REF:
+            raise ProfileError(f"a link's reference is required and at most {MAX_REF} characters")
+        if len(label) > MAX_LABEL:
+            raise ProfileError(f"a link's label is at most {MAX_LABEL} characters")
+        if (maker, ref) in seen:
+            continue
+        seen.add((maker, ref))
+        out.append({"manufacturer": maker, "ref": ref, "label": label})
+    return out
+
+
+def clean_profile(body: dict[str, Any], today: datetime.date | None = None) -> dict[str, Any]:
+    """The profile fields present in `body`, validated, as column values; raises `ProfileError`.
+
+    Only keys that are present are returned, so a partial update touches only what it names, and an
+    empty string clears a field. `today` is injectable for the birthday check.
+    """
+    today = today or datetime.date.today()
+    out: dict[str, Any] = {}
+    if "species" in body:
+        v = str(body["species"] or "").strip().lower()
+        if v and v not in SPECIES:
+            raise ProfileError("species is cat, dog or other")
+        out["species"] = v or None
+    if "sex" in body:
+        v = str(body["sex"] or "").strip().lower()
+        if v and v not in SEXES:
+            raise ProfileError("sex is female, male or unknown")
+        out["sex"] = v or None
+    if "breed" in body:
+        v = str(body["breed"] or "").strip()
+        if len(v) > MAX_BREED:
+            raise ProfileError(f"breed is at most {MAX_BREED} characters")
+        out["breed"] = v or None
+    if "notes" in body:
+        v = str(body["notes"] or "").strip()
+        if len(v) > MAX_NOTES:
+            raise ProfileError(f"notes are at most {MAX_NOTES} characters")
+        out["notes"] = v or None
+    if "birthday" in body:
+        v = str(body["birthday"] or "").strip()
+        if v:
+            try:
+                born = datetime.date.fromisoformat(v)
+            except ValueError as e:
+                raise ProfileError("birthday must be a date like 2021-04-30") from e
+            if born > today:
+                raise ProfileError("a birthday cannot be in the future")
+            if born.year < 1990:
+                raise ProfileError("that birthday is too long ago to be right")
+        out["birthday"] = v or None
+    if "neutered" in body:
+        v = body["neutered"]
+        if v in (None, ""):
+            out["neutered"] = None
+        else:
+            flag = to_bool(v, None)
+            if flag is None:
+                raise ProfileError("neutered is yes or no")
+            out["neutered"] = int(flag)
+    if "weight" in body:
+        v = body["weight"]
+        if v in (None, ""):
+            out["weight"] = None
+        else:
+            try:
+                kg = float(v)
+            except (TypeError, ValueError) as e:
+                raise ProfileError("weight is a number of kilograms") from e
+            if not 0 < kg < 200:
+                raise ProfileError("weight is between 0 and 200 kg")
+            out["weight"] = round(kg, 2)
+    if "links" in body:
+        out["links_json"] = json.dumps(clean_links(body["links"]))
+    return out
+
+
+def image_kind(data: bytes) -> str | None:
+    """`jpg`, `png` or `webp` from the first bytes, or None. The name the owner gave it proves nothing."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+AVATAR_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
 class PetRegistry:
     """The pets known to this add-on, and their reference face photos.
 
@@ -171,14 +311,21 @@ class PetRegistry:
         self._store = store
         self._faces_dir = faces_dir
         os.makedirs(faces_dir, exist_ok=True)
+        # Profile photos sit BESIDE the faces folder, not in it: `faces` is what the device-facing
+        # server hands to devices, and a family photo is not for them.
+        self._avatars_dir = os.path.join(os.path.dirname(os.path.abspath(faces_dir)), "avatars")
+        os.makedirs(self._avatars_dir, exist_ok=True)
 
     # --- CRUD ---------------------------------------------------------
 
     async def create(self, name: str, device_ids: list[int] | None = None,
-                     weight: float | None = None) -> dict:
-        """Insert a pet and return the stored row (including its new `id`)."""
+                     weight: float | None = None, **profile: Any) -> dict:
+        """Insert a pet and return the stored row (including its new `id`).
+
+        `profile` is the already-validated output of `clean_profile`.
+        """
         pid = await self._store.upsert_pet({
-            "name": name, "device_ids_json": device_ids or [], "weight": weight,
+            "name": name, "device_ids_json": device_ids or [], "weight": weight, **profile,
         })
         return await self._store.get_pet(pid)
 
@@ -201,6 +348,7 @@ class PetRegistry:
         pet = await self._store.get_pet(pet_id)
         if pet is None:
             return False
+        await self.clear_avatar(pet_id)
         for face in await self._store.pet_faces(pet_id):
             if face.get("photo_path"):
                 try:
@@ -230,6 +378,53 @@ class PetRegistry:
     async def for_device(self, device_id: int) -> list[dict]:
         """The pets assigned to one device (its `device_ids_json` membership)."""
         return await self._store.pets_for_device(device_id)
+
+    # --- the profile photo ------------------------------------------------------
+
+    def avatar_file(self, pet: dict | None) -> str | None:
+        """The profile photo's path, re-resolved inside the avatars folder, or None.
+
+        The stored value is a writable column on an unauthenticated panel, so it is reduced to a
+        single file name and joined with `safe_join` rather than trusted.
+        """
+        name = (pet or {}).get("avatar_path")
+        if not name:
+            return None
+        try:
+            path = safe_join(self._avatars_dir, os.path.basename(str(name)))
+        except UnsafePathError:
+            return None
+        return path if os.path.isfile(path) else None
+
+    async def set_avatar(self, pet_id: int, data: bytes) -> dict | None:
+        """Store `data` as the pet's profile photo. None if the pet is unknown or the bytes are not
+        a JPEG, PNG or WebP image; raises `ProfileError` when the photo is too big."""
+        pet = await self._store.get_pet(pet_id)
+        if pet is None:
+            return None
+        if len(data) > MAX_AVATAR_BYTES:
+            raise ProfileError("the photo is over 3 MB; use a smaller one")
+        kind = image_kind(data)
+        if kind is None:
+            return None
+        await self.clear_avatar(pet_id)
+        name = f"pet_{int(pet_id)}.{kind}"
+        path = safe_join(self._avatars_dir, name)
+        await asyncio.to_thread(_write_photo, path, data)
+        await self._store.upsert_pet({"avatar_path": name}, pet_id=pet_id)
+        return await self._store.get_pet(pet_id)
+
+    async def clear_avatar(self, pet_id: int) -> None:
+        """Remove the profile photo's file and forget it. Safe when there is none."""
+        pet = await self._store.get_pet(pet_id)
+        path = self.avatar_file(pet)
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        if pet and pet.get("avatar_path"):
+            await self._store.upsert_pet({"avatar_path": None}, pet_id=pet_id)
 
     # --- face photos ----------------------------------------------------
 

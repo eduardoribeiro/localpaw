@@ -17,8 +17,8 @@ every brand the wizard lists has a logo.
 | File | Product | Notes |
 |---|---|---|
 | `devices/t4.png` | Pura Max | the white box with the orange window |
-| `devices/t5.png` | Pura Max 2 / Purobot Max Pro 2 | the box with the camera arm; **mapping to confirm** |
-| `devices/t6.png` | Purobot Ultra | the round drum with the camera; **mapping to confirm** |
+| `devices/t5.png` | Pura Max 2 / Purobot Max Pro 2 | the box with the camera arm (mapping confirmed by the owner) |
+| `devices/t6.png` | Purobot Ultra | the round drum with the camera (mapping confirmed by the owner) |
 | `devices/d4.png` | Fresh Element Solo | the phone mock-up in the source was cropped out |
 | `devices/d4s.png` | Fresh Element Gemini | the phone mock-up in the source was cropped out (a few pixels of the bowl's edge with it) |
 | `devices/ctw3.png` | EverSweet Max 2 | |

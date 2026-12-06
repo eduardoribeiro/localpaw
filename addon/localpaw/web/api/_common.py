@@ -12,6 +12,7 @@ A helper only one module uses belongs in that module, not here.
 from __future__ import annotations
 
 import json
+import os
 import logging
 from typing import Any
 
@@ -121,7 +122,29 @@ async def _pets_by_id(request: web.Request) -> dict[int, dict[str, Any]]:
     pets = await pet_registry.all()
     for pet in pets:
         pet["faces"] = await _face_summaries(pet_registry, pet["id"])
+        _decorate_pet(pet_registry, pet)
     return {p["id"]: p for p in pets}
+
+
+def _decorate_pet(pet_registry: Any, pet: dict[str, Any]) -> dict[str, Any]:
+    """Add what the panel needs and the table does not hold: `links` (parsed), `petkit_ids` (the
+    PetKit identities bound to this pet, as numbers) and `avatar_url` (None without a photo).
+
+    The raw columns stay as they are (the panel has always read `device_ids_json` and friends).
+    """
+    try:
+        pet["links"] = json.loads(pet.get("links_json") or "[]")
+    except (json.JSONDecodeError, TypeError):
+        pet["links"] = []
+    try:
+        pet["petkit_ids"] = [int(x) for x in json.loads(pet.get("device_pet_ids_json") or "[]")]
+    except (json.JSONDecodeError, TypeError, ValueError):
+        pet["petkit_ids"] = []
+    path = pet_registry.avatar_file(pet)
+    # The modification time in the URL makes a replaced photo show up without a hard refresh.
+    pet["avatar_url"] = (
+        f"api/pets/{pet['id']}/avatar?v={int(os.path.getmtime(path))}" if path else None)
+    return pet
 
 
 def _pet_fields(pets: dict[int, dict[str, Any]], pet_id: Any) -> dict[str, Any]:
@@ -135,9 +158,10 @@ def _pet_fields(pets: dict[int, dict[str, Any]], pet_id: Any) -> dict[str, Any]:
     if pet is None:
         return {"pet_name": None, "pet_photo_url": None}
     faces = pet.get("faces") or []
+    # The profile photo first (it is the one the owner chose to represent the pet), else a mugshot.
     return {
         "pet_name": pet.get("name"),
-        "pet_photo_url": faces[0]["url"] if faces else None,
+        "pet_photo_url": pet.get("avatar_url") or (faces[0]["url"] if faces else None),
     }
 
 

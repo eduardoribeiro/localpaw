@@ -80,7 +80,15 @@
       <div id="feedingHistoryResult" aria-live="polite"></div>
     </details>
   </section>
-  <section id="tab-pets" role="tabpanel" class="hidden"><div id="petsView">…</div></section>
+  <section id="tab-pets" role="tabpanel" class="hidden">
+    <div id="petsView">…</div>
+    <div id="petScrim" class="scrim hidden" data-action="pet-close"></div>
+    <aside id="petDrawer" class="drawer" aria-hidden="true" aria-label="Pet profile">
+      <div class="drawer-h"><div><b id="petDrTitle"></b><div id="petDrSub" class="mut"></div></div>
+        <span class="grow"></span><button class="act ghost" data-action="pet-close">Close</button></div>
+      <div id="petDrBody" class="drawer-body"></div>
+    </aside>
+  </section>
   <section id="tab-log" role="tabpanel" class="hidden">
     <details class="card" data-toggle="service-diagnostics-open">
       <summary>Persistent service diagnostics</summary>

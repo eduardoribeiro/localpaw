@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.6.0
+
+- **The Pets page is about your pets.** Add a pet and give it a photo and a profile: name, kind (cat, dog or
+  other), breed, sex, birthday (with its age), spayed or neutered, weight and notes. Pets are cards, and a card
+  opens a drawer to edit all of it. The page works with no camera device at all; recognition is one more
+  thing a pet can have, shown only when you own a device that does it, with the mugshots and the
+  per-device switches kept as they were.
+- **Links to other services.** A pet can be linked to its PetKit identity (pick one of the pet numbers a
+  device reported that this app had no pet for; linking it names all those past events) and to pets in other
+  services such as Petlibro or Tuya, by that service's own id. The other-service links are recorded for when
+  LocalPaw supports them; nothing reads them yet.
+- **The profile photo** is shrunk in the browser, stored apart from the recognition photos (a device is never
+  offered it), and shown on the card, the drawer and the Timeline.
+- Updating a pet now refuses a bad value with the reason (an impossible birthday, a weight outside 0 to 200 kg)
+  instead of ignoring it. No existing data changes; the new fields are optional. An import from an old
+  installation (`/share/localpaw-migration`) now also brings the profile photos (`avatars/`).
+
 ## 3.5.1
 
 - **Brand logos and product photos.** The Add device wizard's brand tiles now show the PetKit, Petlibro and
