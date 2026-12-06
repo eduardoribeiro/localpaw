@@ -51,7 +51,7 @@ def test_an_esp32_parent_on_http_relays_readings_only():
         assert relay_capability(parent) == RELAY_READINGS_ONLY
         reason = write_blocked_reason(parent)
         assert "ESP32" in reason and "readings" in reason
-        assert "Bluetooth proxy" in reason and "coming soon" in reason
+        assert "Bluetooth proxy" in reason and "Add device" in reason
 
 
 def test_an_esp32_parent_that_did_reach_mqtt_is_a_full_relay():
@@ -202,7 +202,7 @@ async def test_the_panel_says_an_esp32_parent_gives_readings_only():
         r = await c.post("/api/ble/700/command", json={"entity": "ctw3_mode", "value": "smart"})
         assert r.status == 409
         err = (await r.json())["error"]
-        assert "ESP32" in err and "coming soon" in err
+        assert "ESP32" in err and "Add device" in err
         r = await c.post("/api/ble/700/poll")
         assert r.status == 409
         assert "on its own" in (await r.json())["error"]

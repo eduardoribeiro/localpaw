@@ -1,6 +1,8 @@
 # ADR-0012 — Direct Bluetooth transport for accessories
 
-Status: proposed (2026-12-06). Nothing here is implemented or hardware-tested.
+Status: accepted (2026-12-06). The ESPHome proxy backend, the per-accessory transport, the wizard path and the
+proxy test are built (3.7.0) and tested only against fakes: nothing here is hardware-tested yet. The host-adapter
+(`bleak`) backend, several proxies at once and a panel-editable proxy address are not built.
 
 **Decision.** Add a manufacturer-neutral *BLE transport* that LocalPaw can use to reach a
 Bluetooth accessory (CTW3, W5 family) **without** a PetKit parent relaying it, and choose per

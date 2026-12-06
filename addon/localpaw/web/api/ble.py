@@ -23,7 +23,7 @@ from localpaw.devices.base import Refused
 from localpaw.devices.ble.direct import guess_ble_type
 from localpaw.devices.ble.gatt import LinkError
 from localpaw.devices.ble.relay_policy import (
-    DIRECT_BLE_NOTE, RELAY_READINGS_ONLY, relay_capability, write_blocked_reason,
+    DIRECT_BLE_NOTE, RELAY_FULL, RELAY_READINGS_ONLY, relay_capability, write_blocked_reason,
 )
 from localpaw.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
 from localpaw.ha.entities.ble import get_ble_entities
@@ -104,12 +104,15 @@ def _ble_view(dev: BLEDevice, reg: DeviceRegistry | None = None,
                           if dev.transport == "direct" else bool(parent and parent.online)),
         "transport": dev.transport,
         "direct": direct.view(dev) if direct is not None and dev.transport == "direct" else None,
+        # Whether a Bluetooth proxy is configured at all, so the panel knows to offer the switch.
+        "proxy_configured": bool(direct is not None and direct.enabled),
         # What the parent can do for it right now (`relay_policy.RELAY_*`), and
         # in words when that is less than everything. An ESP32 parent on HTTP
         # relays readings but no commands, and the panel says so rather than
         # offering controls that cannot work.
-        "relay": relay_capability(parent),
-        "control_blocked": write_blocked_reason(parent),
+        # A direct accessory is controlled through the proxy, whatever any parent could do for it.
+        "relay": RELAY_FULL if dev.transport == "direct" else relay_capability(parent),
+        "control_blocked": "" if dev.transport == "direct" else write_blocked_reason(parent),
         "direct_ble_note": DIRECT_BLE_NOTE,
         "last_seen": dev.last_seen,
         "entities": [{
@@ -357,6 +360,10 @@ async def api_ble_proxy_probe(request: web.Request) -> web.Response:
     body = await _json_body(request)
     if not isinstance(body, dict):
         return web.json_response({"error": "expected an object"}, status=400)
+    known = request.app["ble_registry"].get(to_int(body.get("petkit_id"), 0) or 0)
+    if known is not None:
+        # An accessory already added: its stored secret is used here, so it never has to travel to the panel.
+        return web.json_response(await direct.probe(known.ble_type, known.mac, known.secret))
     ble_type = str(body.get("ble_type", "")).lower().strip()
     mac = normalize_mac(str(body.get("mac", "")))
     if ble_type not in BLE_TYPES or not mac:

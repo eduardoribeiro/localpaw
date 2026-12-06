@@ -443,6 +443,271 @@ async function accessoryAction(run) {
   goTo(W.i + 1);
 }
 
+// ---- the Bluetooth proxy method ---------------------------------------------------------------------------
+// An accessory read directly through an ESPHome Bluetooth proxy: no PetKit device relays for it. Four
+// steps: hear it (a scan through the proxy), say which secret it uses, test the connection for real, add it.
+// Nothing is saved until the test has passed, and an accessory LocalPaw already knows is switched over
+// rather than added a second time (its stored secret never travels to the panel).
+
+//: What `/api/ble/proxy` last said; null until asked. The "How" step asks, so it can disable this method
+//: with the reason instead of failing three steps in.
+let PROXY = null;
+async function refreshProxy() {
+  PROXY = await api('ble/proxy').catch(() => ({
+    configured: false,
+    connected: false,
+    error: 'could not ask the add-on',
+  }));
+}
+const normMac = m =>
+  String(m || '')
+    .replace(/[^0-9a-f]/gi, '')
+    .toUpperCase();
+const BLE_MODELS = [
+  ['ctw3', 'EverSweet Max Cordless (CTW3)'],
+  ['ctw2', 'EverSweet Solo 2 (CTW2)'],
+  ['w5', 'EverSweet 3 Pro / Solo (W5)'],
+  ['w4', 'EverSweet (W4)'],
+];
+const modelSelect = (cur, field = 'ble_type') =>
+  `<select data-input="wiz-field" data-field="${field}"><option value="">Choose…</option>${BLE_MODELS.map(
+    ([k, l]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`,
+  ).join('')}</select>`;
+
+async function proxyScan(w) {
+  w.d.scanning = true;
+  w.d.scanError = '';
+  paint();
+  const r = await api('ble/proxy/scan?seconds=8');
+  if (!dlg() || !dlg().open) return;
+  w.d.scanning = false;
+  if (r.error) {
+    w.d.scanError = r.error;
+    w.d.found = [];
+  } else w.d.found = r.devices || [];
+  paint();
+}
+
+const proxyFindStep = {
+  label: 'Find it',
+  async enter(w) {
+    if (w.d.found === undefined) await proxyScan(w);
+  },
+  render(w) {
+    const d = w.d;
+    if (d.scanning)
+      return `<p class="wiz-status" role="status">Listening through ${esc((PROXY && PROXY.name) || 'the proxy')} for about 8 seconds…</p>
+        <p class="mut">Make sure the accessory is powered, and not connected to a phone or another app: it accepts one connection at a time.</p>`;
+    const list = (d.found || [])
+      .map(
+        x => `<button class="opt${normMac(d.mac) === normMac(x.mac) ? ' on' : ''}" data-action="wiz-proxy-pick" data-mac="${esc(x.mac)}">
+        <span class="optrow"><span><b>${esc(x.name || x.mac)}</b>
+        <span class="mut">${esc(x.mac)} · signal ${esc(x.rssi)} dBm${x.known_id ? ' · already in LocalPaw, will be switched to the proxy' : ''}</span></span>
+        ${x.ble_type ? `<span class="tag">${esc(x.ble_type.toUpperCase())}</span>` : ''}</span></button>`,
+      )
+      .join('');
+    const hand = `<details class="adv"${d.found && d.found.length ? '' : ' open'}><summary>Not listed? Enter it by hand</summary>
+        <label class="mut field-label">Model</label>${modelSelect(d.ble_type)}
+        <label class="mut field-label">Bluetooth address (MAC)</label>
+        <input data-input="wiz-field" data-field="mac" value="${esc(d.mac || '')}" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"></details>`;
+    return `${d.scanError ? `<div class="card notice">${esc(d.scanError)}</div>` : ''}
+      ${
+        list
+          ? `<p class="mut">PetKit accessories this proxy can hear, strongest first. Pick yours.</p>${list}`
+          : d.scanError
+            ? ''
+            : '<p class="mut">The proxy heard no PetKit accessory. Bring it closer, check the accessory is powered and free, then scan again.</p>'
+      }${hand}`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'Scan again', action: 'wiz-proxy-rescan', disabled: w.d.scanning },
+    {
+      label: 'Next',
+      action: 'wiz-next',
+      primary: true,
+      disabled: w.d.scanning || !(w.d.ble_type && normMac(w.d.mac).length === 12),
+    },
+  ],
+};
+
+const proxySecretStep = {
+  label: 'Secret',
+  render(w) {
+    const d = w.d;
+    if (d.known_id)
+      return `<p>LocalPaw already holds this accessory's pairing secret (from your PetKit account or an earlier entry), so there is nothing to type. Next, it is tested through the proxy before anything changes.</p>`;
+    return `<p class="mut">An accessory accepts a connection only from someone who knows its pairing secret. PetKit's cloud makes it the first time the PetKit app sets the fountain up.</p>
+      ${d.ble_type ? '' : `<label class="mut field-label">Model</label>${modelSelect(d.ble_type)}`}
+      <label class="mut field-label">Pairing secret</label>
+      <input data-input="wiz-field" data-field="secret" value="${esc(d.secret || '')}" placeholder="hexadecimal, from the PetKit account" autocomplete="off">
+      <p class="mut wiz-note">Leave it empty only for a factory-fresh accessory, which accepts a blank secret. One that has been through the PetKit app needs its own, and it can be added through a PetKit device first (Add through another device, then Import from PetKit) and switched to the proxy afterwards. LocalPaw never writes a new secret into an accessory.</p>`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'Next', action: 'wiz-next', primary: true, disabled: !w.d.ble_type },
+  ],
+};
+
+async function proxyTest(w) {
+  const d = w.d;
+  d.test = { phase: 'running' };
+  d.finishError = '';
+  paint();
+  const body = d.known_id
+    ? { petkit_id: d.known_id }
+    : { ble_type: d.ble_type, mac: d.mac, secret: d.secret || '' };
+  const r = await postJson('ble/proxy/probe', body);
+  if (!dlg() || !dlg().open) return;
+  d.test = r.ok
+    ? { phase: 'ok', reading: r.reading }
+    : { phase: 'fail', error: r.error || 'it did not answer' };
+  paint();
+}
+
+// Up to six of what it reported, the useful ones first, as `batteryPercent 100` and so on.
+const READING_FIRST = [
+  'batteryPercent',
+  'filterPercent',
+  'powerStatus',
+  'mode',
+  'lackWarning',
+  'filterWarning',
+];
+function readingSummary(reading) {
+  const flat = [];
+  for (const section of Object.values(reading || {}))
+    for (const [k, v] of Object.entries(section || {}))
+      if (typeof v === 'number' || typeof v === 'string') flat.push([k, v]);
+  const rank = k => {
+    const i = READING_FIRST.indexOf(k);
+    return i < 0 ? READING_FIRST.length : i;
+  };
+  return flat
+    .sort((x, y) => rank(x[0]) - rank(y[0]))
+    .slice(0, 6)
+    .map(([k, v]) => `<li><span class="mut">${esc(k)}</span> <b>${esc(v)}</b></li>`)
+    .join('');
+}
+
+const proxyTestStep = {
+  label: 'Test',
+  async enter(w) {
+    if (!w.d.test || w.d.test.phase === 'fail') await proxyTest(w);
+  },
+  render(w) {
+    const t = w.d.test || {};
+    if (t.phase === 'running' || !t.phase)
+      return `<p class="wiz-status" role="status">Connecting through the proxy, checking the pairing secret and asking for a reading…</p>
+        <p class="mut">This can take up to half a minute. Nothing has been saved yet.</p>`;
+    if (t.phase === 'fail')
+      return `<div class="card notice"><b>That did not work.</b><p style="margin:6px 0 0">${esc(t.error)}</p></div>
+        <p class="mut">Nothing was changed. Fix the cause, then try again.</p>`;
+    return `<p class="wiz-status" role="status">It answered. The proxy can reach the accessory and the secret is right.</p>
+      <ul class="wiz-sum">${readingSummary(t.reading)}</ul>
+      ${w.d.finishError ? `<div class="card notice">${esc(w.d.finishError)}</div>` : ''}
+      <p class="mut">${
+        w.d.known_id
+          ? 'Adding it switches this accessory from its PetKit device to the proxy, and tells that device to stop scanning for it.'
+          : 'Adding it saves the accessory and reads it through the proxy from now on.'
+      }</p>`;
+  },
+  nav: w => {
+    const p = (w.d.test || {}).phase;
+    if (p === 'ok')
+      return [
+        { label: 'Back', action: 'wiz-back' },
+        {
+          label: w.d.finishing ? 'Adding…' : 'Add it',
+          action: 'wiz-proxy-finish',
+          primary: true,
+          disabled: !!w.d.finishing,
+        },
+      ];
+    if (p === 'fail')
+      return [
+        { label: 'Back', action: 'wiz-back' },
+        { label: 'Try again', action: 'wiz-proxy-test', primary: true },
+      ];
+    return [{ label: 'Testing…', action: '', disabled: true }];
+  },
+};
+
+const proxyDoneStep = {
+  label: 'Done',
+  render(w) {
+    const a = w.d.added || {};
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+      <h3>${esc(a.name || 'Accessory')} is read through the proxy</h3>
+      <p class="mut">${a.switched ? 'It was switched from its PetKit device.' : 'It was added.'} LocalPaw reads it now and then on its poll interval; the Read now button takes a reading straight away.</p></div>`;
+  },
+  nav: () => [
+    { label: 'Add another', action: 'wiz-proxy-again' },
+    { label: 'Open it', action: 'wiz-proxy-open', primary: true },
+  ],
+};
+
+async function proxyFinish() {
+  const d = W.d;
+  d.finishing = true;
+  d.finishError = '';
+  paint();
+  const r = d.known_id
+    ? await postJson('ble/' + encodeURIComponent(d.known_id) + '/transport', {
+        transport: 'direct',
+      })
+    : await postJson('ble', {
+        ble_type: d.ble_type,
+        mac: d.mac,
+        secret: d.secret || '',
+        transport: 'direct',
+      });
+  d.finishing = false;
+  if (!dlg() || !dlg().open) return;
+  if (r.error) {
+    d.finishError = 'Error: ' + r.error;
+    paint();
+    return;
+  }
+  const acc = (r.accessories || []).find(x => normMac(x.mac) === normMac(d.mac));
+  d.added = {
+    id: acc ? acc.petkit_id : d.known_id,
+    name: acc ? acc.name : '',
+    switched: !!d.known_id,
+  };
+  loadDevices();
+  goTo(W.i + 1);
+}
+
+onAction('wiz-proxy-pick', el => {
+  const x = (W.d.found || []).find(f => f.mac === el.dataset.mac);
+  if (!x) return;
+  W.d.mac = x.mac;
+  W.d.ble_type = x.ble_type || W.d.ble_type || '';
+  W.d.known_id = x.known_id || null;
+  W.d.secret = '';
+  W.d.test = null;
+  paint();
+});
+onAction('wiz-proxy-rescan', () => {
+  W.d.found = undefined;
+  proxyScan(W);
+});
+onAction('wiz-proxy-test', () => proxyTest(W));
+onAction('wiz-proxy-finish', () => proxyFinish());
+onAction('wiz-proxy-again', () => {
+  const { brand, method } = W;
+  W = fresh();
+  W.brand = brand;
+  W.method = method;
+  goTo(2);
+});
+onAction('wiz-proxy-open', () => {
+  const id = W.d.added && W.d.added.id;
+  close();
+  if (id) openDevice('a' + id);
+});
+
 // ---- the brands and their methods ----------------------------------------------------------
 // A brand is a tile on the first step; `disabled` is the reason shown on one that is not built yet.
 // The logo is `static/brands/<id>.png`, supplied by the owner like the device images; when the file
@@ -492,8 +757,22 @@ const METHODS = [
     icon: '📡',
     title: 'Add through a Bluetooth proxy',
     desc: 'An ESPHome Bluetooth proxy near the device. No PetKit device needed.',
-    disabled: 'Coming',
-    steps: [],
+    // Switched off, with the reason, until a proxy is configured and reachable.
+    unavailable() {
+      if (!PROXY) return { tag: 'Checking…', html: 'Looking for your Bluetooth proxy…' };
+      if (!PROXY.configured)
+        return {
+          tag: 'Not set up',
+          html: 'No Bluetooth proxy is configured. Set <b>Bluetooth proxy address</b> in this add-on’s Configuration (an ESP32 running ESPHome with <code>bluetooth_proxy: active: true</code> near the accessory), save and restart, then come back.',
+        };
+      if (!PROXY.connected)
+        return {
+          tag: 'Cannot reach it',
+          html: `The proxy is set up but LocalPaw cannot use it: ${esc(PROXY.error)}.`,
+        };
+      return null;
+    },
+    steps: [proxyFindStep, proxySecretStep, proxyTestStep, proxyDoneStep],
   },
   {
     id: 'redirect',
@@ -520,6 +799,10 @@ const brandStep = {
 
 const methodStep = {
   label: 'How',
+  async enter() {
+    await refreshProxy();
+    paint();
+  },
   render: () =>
     `<p class="mut">How will this ${esc(W.brand ? W.brand.name : '')} device reach LocalPaw?</p>${METHODS.filter(
       m => W.brand && m.brand === W.brand.id,
@@ -677,6 +960,8 @@ onAction('wiz-open', () => {
 // Typing updates the state without repainting: a repaint would drop the caret.
 onInput('wiz-field', el => {
   W.d[el.dataset.field] = el.value;
+  // a test result belongs to the address, model and secret it was run with
+  if (['secret', 'mac', 'ble_type'].includes(el.dataset.field)) W.d.test = null;
   const next = document.querySelector('#wizNav [data-action="wiz-next"]');
   if (next && isOn(networkStep)) next.disabled = !(W.d.ssid && W.d.pass && W.d.server);
   const pair = document.querySelector('#wizNav [data-action="wiz-pair"]');

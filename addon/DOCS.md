@@ -48,6 +48,10 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `mqtt_strict_auth` | `false` | Enforce the Aliyun HMAC signature. Off by default so a signature nuance cannot lock a device out. |
 | `panel_auth` | `off` | `token` makes the web panel and its API require a sign-in; `off` changes nothing. See *Panel sign-in* below. Not settable from the panel itself, on purpose. |
 | `panel_token` | *(empty)* | The token, at least 24 characters. With `panel_auth: token` and no valid token the panel answers 503 (the devices keep working). |
+| `ble_proxy_host` | *(empty)* | The address of an ESPHome **Bluetooth proxy** near your fountain or purifier. Set it to read an accessory directly, without a PetKit device relaying for it. See *Bluetooth accessories*. |
+| `ble_proxy_port` | `6053` | The ESPHome API port of that proxy. |
+| `ble_proxy_key` | *(empty)* | The `api: encryption: key:` of the proxy's ESPHome configuration. Leave empty if it has none. |
+| `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 
 Fresh Element Gemini D4S firmware 1.198 was tested with the default
@@ -211,8 +215,37 @@ such a device **readings only** before you pair anything to it.
 
 The full per-model matrix is in the [device compatibility catalogue](https://github.com/eduardoribeiro/localpaw/blob/main/docs/DEVICE_COMPATIBILITY.md#architecture-and-bluetooth-relay-matrix).
 
-**Coming soon:** direct Bluetooth control through a Home Assistant Bluetooth proxy
-(ESPHome), so a fountain can be controlled without a relaying litter box or feeder.
+### Reading and controlling an accessory directly, through a Bluetooth proxy
+
+An ESP32 running ESPHome with `bluetooth_proxy: active: true` can carry LocalPaw's Bluetooth
+traffic, so a fountain needs **no PetKit device at all**, and an ESP32 litter box or feeder that cannot
+pass commands on stops mattering. LocalPaw talks to the proxy over your network with ESPHome's own API
+(the one Home Assistant uses). You need:
+
+1. An ESPHome device near the accessory with `bluetooth_proxy: active: true` (ESPHome 2022.12 or later).
+2. Its address (and, if its API is encrypted, the key) in this add-on's options: `ble_proxy_host`,
+   `ble_proxy_key`. Save and restart.
+3. **Add device, PetKit, Add through a Bluetooth proxy.** The wizard listens through the proxy and lists
+   the PetKit accessories it hears; you pick yours, give its pairing secret (or reuse the one LocalPaw
+   already holds), and it **tests the connection for real before anything is saved**.
+
+An accessory already added through a device can be switched over in its own page (Settings, Connection)
+and back again. It is reached one way or the other, never both: a fountain accepts one Bluetooth
+connection at a time, and once it is direct the PetKit device is told to stop scanning for it.
+
+What to know:
+
+- **Close any other controller first.** A phone running the PetKit app, or another integration, holding
+  the fountain will make the connection fail. The panel says so in words.
+- **The pairing secret** is the one PetKit's account made when the fountain was first set up. The easiest
+  way to have LocalPaw hold it is to add the accessory through a PetKit device first (Import from
+  PetKit) and then switch it. LocalPaw never writes a new secret into an accessory.
+- **This is new and untested on real hardware.** PetKit's secret is 12 hexadecimal digits and the
+  accessory expects 8 bytes; LocalPaw tries zero-padding at the end and, if that is refused, at the start,
+  and the log says which one worked (`accepted secret form`). If your accessory refuses both, please
+  report it with the log line.
+- Home Assistant entities, history and controls are the same as for a relayed accessory.
+- Direct Bluetooth through an adapter on the LocalPaw host (the `bleak` library) is planned, not built.
 
 ## Troubleshooting
 

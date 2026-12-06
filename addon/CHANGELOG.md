@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.7.0
+
+- **Bluetooth proxy: read and control a fountain without a PetKit device.** Set `ble_proxy_host` (and the key,
+  if its API is encrypted) to an ESP32 running ESPHome with `bluetooth_proxy: active: true`, then
+  **Add device, PetKit, Add through a Bluetooth proxy**. The wizard listens through the proxy and lists the
+  PetKit accessories it hears (with signal strength), asks for the pairing secret only if LocalPaw does not
+  already hold it, and **tests the connection for real, showing a reading, before saving anything**.
+  Readings, the Home Assistant entities and the controls work as for a relayed accessory.
+- **An accessory is reached one way or the other.** Its page has a Connection card (Settings tab) to switch it
+  to the proxy and back. Switching to the proxy leaves it out of its PetKit device's list, so that device stops
+  scanning for it instead of competing for the one connection a fountain accepts. This also gives an ESP32
+  feeder's accessory working controls, which an HTTP-only device cannot pass on.
+- Cards for a direct accessory say "Direct, through the Bluetooth proxy" and show why when the last try failed
+  (the proxy cannot hear it, the secret was rejected, another app holds the fountain).
+- The "readings only" note for ESP32 devices now points at the proxy instead of saying it is coming.
+- New dependency: `aioesphomeapi` (imported only when a proxy is configured; without one nothing changes).
+- **Untested on real hardware.** PetKit's secret is 6 bytes and the accessory expects 8; LocalPaw tries zero
+  padding at the end, then at the start, and logs which one was accepted. Please report what your fountain does.
+
 ## 3.6.0
 
 - **The Pets page is about your pets.** Add a pet and give it a photo and a profile: name, kind (cat, dog or

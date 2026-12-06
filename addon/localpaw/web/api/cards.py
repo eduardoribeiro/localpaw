@@ -45,15 +45,24 @@ def accessory_card(view: dict[str, Any]) -> dict[str, Any]:
     ents = view["entities"]
     alerts = cards.alerts_for(ents)
     online = bool(view["parent_online"])
-    via = f"Via {view['parent_name']} (Bluetooth)" if view["parent_name"] else "No device relays for it"
-    if view["relay"] == RELAY_READINGS_ONLY:
-        via += " · readings only"
+    direct = view.get("transport") == "direct"
+    if direct:
+        via = "Direct, through the Bluetooth proxy"
+        link = view.get("direct") or {}
+        if link.get("last_ok") is False and link.get("last_error"):
+            alerts = [{"level": "warn", "text": f"Bluetooth proxy: {link['last_error']}",
+                       "key": "direct_link"}, *alerts]
+    else:
+        via = f"Via {view['parent_name']} (Bluetooth)" if view["parent_name"] else "No device relays for it"
+        if view["relay"] == RELAY_READINGS_ONLY:
+            via += " · readings only"
     # An accessory's buttons are writes too (a filter reset), so they go when
     # the parent cannot pass one on.
     buttons = [e for e in ents if e.get("component") == "button"][:2] if view["relay"] == RELAY_FULL else []
     return {
         "id": view["petkit_id"], "kind": "accessory", "type": view["ble_type"], "category": category,
         "name": view["name"], "online": online, "status": cards.status_for(online, alerts),
+        "transport": view.get("transport", "relay"),
         "alerts": alerts, "facts": cards.facts_for(category, ents),
         "actions": [{"key": b["key"], "label": b["name"], "destructive": False, "prompt": None} for b in buttons],
         "via": via, "last_seen": view["last_seen"], "children": [], "parent": view["link_with"],
