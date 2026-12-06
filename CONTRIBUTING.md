@@ -12,7 +12,8 @@ Also welcome:
 
 - **Payload captures**, when a model does something unexplained. Most remaining
   unknowns are "what does model X actually send?".
-- **New models.** A codename in `utils/const.py`, plus any spelling differences in
+- **New models.** The step-by-step guide is [docs/ADDING_A_DEVICE.md](docs/ADDING_A_DEVICE.md).
+  In short: A codename in `utils/const.py`, plus any spelling differences in
   `devices/state_parsers.py`, is usually the whole change.
 - **Entity fixes.** A wrong unit, a wrong device class, a control that does not
   take effect. Common on models nobody has tested, because their definitions come
