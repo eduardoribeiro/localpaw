@@ -149,11 +149,43 @@ function provisionWarning(hasBt, secure) {
     };
   return { card: '', tooltip: '' };
 }
+// Where the provisioning engine reports to. The Settings page's form writes to the page (the
+// default); the Add device wizard installs its own to drive a step list and a progress bar. The
+// engine below never touches the page directly any more, only this, so the two cannot drift.
+//   status(text)  one human line ("connecting…"), the last of which says how it ended
+//   log(line)     the detailed log
+//   stage(name)   choose | connect | identify | credentials | join | finish
+//   reset()       a run is starting
+//   done(heard)   the device was configured; `heard` is whether it answered
+//   fail(err)     the run ended on an exception
+const PAGE_REPORTER = {
+  status(text) {
+    const st = document.getElementById('p-status');
+    if (st) st.textContent = text;
+  },
+  log(line) {
+    const el = document.getElementById('p-log');
+    if (!el) return;
+    el.style.display = 'block';
+    el.textContent += line + '\n';
+    el.scrollTop = el.scrollHeight;
+  },
+  stage() {},
+  reset() {
+    const el = document.getElementById('p-log');
+    if (el) el.textContent = '';
+  },
+  done() {
+    watchForDevice();
+  },
+  fail() {},
+};
+let REP = PAGE_REPORTER;
 function plog(line) {
-  const el = document.getElementById('p-log');
-  el.style.display = 'block';
-  el.textContent += line + '\n';
-  el.scrollTop = el.scrollHeight;
+  REP.log(line);
+}
+function pstage(name) {
+  REP.stage(name);
 }
 onAction('provision', () => doProvision());
 function blufiFrame(seq, data, frag, totalLen) {
@@ -289,6 +321,7 @@ async function provisionBlufi(service, cfg) {
     return () => live && Date.now() < end;
   };
 
+  pstage('identify');
   plog('asking the device who it is (key 110)…');
   await send({ key: 110 });
   await sleep(2000);
@@ -307,6 +340,7 @@ async function provisionBlufi(service, cfg) {
     return false;
   }
 
+  pstage('credentials');
   plog('sending Wi-Fi credentials and server address (key 151)…');
   await send({ key: 151, payload: cfg.payload });
   const acking = until(T_ACK);
@@ -326,6 +360,7 @@ async function provisionBlufi(service, cfg) {
     return false;
   }
 
+  pstage('join');
   plog('credentials accepted — waiting for the device to join the network…');
   await send({ key: 112 });
   let shown = null;
@@ -355,6 +390,7 @@ async function provisionBlufi(service, cfg) {
         sentLanguage = true;
         await send({ key: 114, payload: { language: cfg.language } });
       }
+      pstage('finish');
       plog('device joined — sending completion (key 101)…');
       await send({ key: 101 });
       return true;
@@ -543,6 +579,7 @@ async function provisionPetkit(service, cfg) {
     await write(pkFrame(seq++, obj));
   };
 
+  pstage('identify');
   plog('asking the device who it is (key 110)…');
   await send({ key: 110 });
   for (let i = 0; i < 20 && !replies[110]; i++) await sleep(250);
@@ -565,6 +602,7 @@ async function provisionPetkit(service, cfg) {
   await sleep(1045);
 
   // 151: Wi-Fi + where to phone home. Ack is { state: 1 }.
+  pstage('credentials');
   plog('sending Wi-Fi credentials and server address (key 151)…');
   await send({ key: 151, payload: cfg.payload });
   for (let i = 0; i < 20 && !(replies[151] && replies[151].state === 1); i++) await sleep(250);
@@ -573,6 +611,7 @@ async function provisionPetkit(service, cfg) {
     return false;
   }
 
+  pstage('join');
   plog('credentials accepted — waiting for the device to join the network…');
   let shown = null;
   for (let i = 0; i < 25; i++) {
@@ -597,6 +636,7 @@ async function provisionPetkit(service, cfg) {
       await send({ key: 112 });
       await sleep(1030);
       if (pkJoined(replies[112])) {
+        pstage('finish');
         plog('device joined — sending completion (key 101)…');
         await send({ key: 101 });
         return true;
@@ -620,18 +660,40 @@ async function provisionPetkit(service, cfg) {
   return true;
 }
 
+// The Settings page's form: read the fields, run, report to the page.
 async function doProvision() {
   const ssid = document.getElementById('p-ssid').value.trim();
   const pwd = document.getElementById('p-pass').value;
-  const server = document.getElementById('p-server').value.trim();
-  const st = document.getElementById('p-status');
   if (!ssid || !pwd) {
     toast('WiFi SSID and password are required.');
     return;
   }
-  document.getElementById('p-log').textContent = '';
+  const tzEl = document.getElementById('p-tz');
+  REP = PAGE_REPORTER;
+  await runProvision({
+    ssid,
+    pwd,
+    server: document.getElementById('p-server').value.trim(),
+    timezone: tzEl ? tzEl.value : '',
+  });
+}
+
+// The engine. `inputs` is `{ssid, pwd, server, timezone}` (timezone in hours east of UTC, or '' for the
+// browser's own); progress goes to the current reporter. Returns true once a device was configured.
+async function runProvision(inputs, reporter) {
+  if (reporter) REP = reporter;
+  const { ssid, pwd, server } = inputs;
+  // `st.textContent = …` below is the engine's status line; it goes to the reporter.
+  const st = {
+    set textContent(text) {
+      REP.status(text);
+    },
+  };
+  REP.reset();
+  let configured = false;
   let gatt = null;
   try {
+    pstage('choose');
     st.textContent = ' requesting device…';
     const device = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'Petkit' }],
@@ -649,6 +711,7 @@ async function doProvision() {
       );
       return;
     }
+    pstage('connect');
     st.textContent = ' connecting…';
     gatt = await device.gatt.connect();
     // The device has no timezone of its own: `TZ` is unset and `date` reports
@@ -665,9 +728,10 @@ async function doProvision() {
     // clock on a device that is already paired (Devices -> Timezone), which
     // is how a box provisioned before this field was sent gets its watermarks
     // corrected without being provisioned again.
-    const tzEl = document.getElementById('p-tz');
     const timezone =
-      tzEl && tzEl.value !== '' ? Number(tzEl.value) : -new Date().getTimezoneOffset() / 60;
+      inputs.timezone !== '' && inputs.timezone != null
+        ? Number(inputs.timezone)
+        : -new Date().getTimezoneOffset() / 60;
     // `locale` is a TIME ZONE NAME, not a language. PetKit's own app fills it
     // with `TimeZone.getDefault().getID()` — "Europe/Amsterdam", "America/
     // New_York" — right beside the numeric offset, and the captured signup body
@@ -763,7 +827,8 @@ async function doProvision() {
           'not, this log is what to report.',
       );
     }
-    watchForDevice();
+    configured = true;
+    REP.done(!!heard);
   } catch (err) {
     const map = {
       NotFoundError: "No device selected — make sure it's in pairing mode.",
@@ -772,11 +837,13 @@ async function doProvision() {
     };
     st.textContent = ' error: ' + (map[err.name] || err.name + ': ' + err.message);
     plog('ERROR ' + err.name + ': ' + err.message);
+    REP.fail(err);
   } finally {
     try {
       if (gatt) gatt.disconnect();
     } catch (e) {}
   }
+  return configured;
 }
 async function watchForDevice() {
   const before = (await api('devices')).length;
@@ -797,6 +864,8 @@ async function watchForDevice() {
 
 export {
   loadProvision,
+  runProvision,
+  tzOptions,
   provisionWarning,
   provisionUrlWarning,
   blufiExplain,

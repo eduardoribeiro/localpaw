@@ -28,6 +28,7 @@ def device_card(d: Any, ble_registry: Any) -> dict[str, Any]:
     return {
         "id": d.petkit_id, "kind": "device", "type": d.device_type, "category": category,
         "name": device_display_name(d.device_type), "online": bool(d.online),
+        "mqtt": bool(d.mqtt_connected),
         "status": cards.status_for(bool(d.online), alerts), "alerts": alerts,
         "facts": cards.facts_for(category, ents),
         "actions": cards.actions_for(category, ents, ALL_ACTIONS, DESTRUCTIVE_ACTIONS, ACTION_PROMPTS),

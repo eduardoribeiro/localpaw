@@ -39,6 +39,7 @@ import './theme.js';
 import './help.js';
 import './nav.js';
 import './cards.js';
+import './wizard.js';
 import './commands.js';
 import './schedules.js';
 import './log.js';
