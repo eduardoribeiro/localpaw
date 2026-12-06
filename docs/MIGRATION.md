@@ -170,7 +170,34 @@ options and backups by slug. Changing it in place makes the old add-on vanish fr
 (installed copies get no update path) and the new one install with an empty `/data`. Nothing running in
 the old add-on can reach the new one's data, and a Supervisor backup restores only under its own slug.
 
-**Proposed path (to be confirmed before building):**
+**Decision (owner, 2026-12-06): one release, no transition period.** Only the owner runs this
+today and has no automations on the topics, so the gradual two-add-on path below is not needed. The
+single breaking release renames, in one go:
+- the add-on slug to `localpaw` and the image to `ghcr.io/eduardoribeiro/localpaw`;
+- the MQTT topic root from `petkit-local/` to `localpaw/` (no dual publishing);
+- the Python package from `petkit_local` to `localpaw`, the CLI, environment names and the compose
+  service. The accepted cost is that upstream diffs no longer apply by path and stay manual ports.
+
+Entity unique ids and discovery ids (`petkit_{id}_{key}`) are kept: they name the manufacturer's
+devices rather than this project, they carry the history Home Assistant holds, and renaming them gains
+nothing. Changing them later is a separate decision.
+
+**The owner's data moves by a documented manual copy, not by code** (the gradual export and import
+design is kept below in case other people have installed it by then). Procedure to be tested before the
+release, on Home Assistant OS:
+1. Take a full Home Assistant backup, and note the old add-on's options.
+2. With the SSH add-on, copy the old add-on's data directory (on HAOS it is under
+   `/mnt/data/supervisor/addons/data/`, in the folder ending `_petkitlocal`; confirm with `ls`) to
+   `/share/localpaw-migration/` with `cp -a`. Uninstalling the old add-on deletes that data, so this
+   comes first. The copy holds credentials; delete it afterwards.
+3. Uninstall the old add-on, install the new one from the same repository, start it once, stop it.
+4. Copy `devices.json`, `ble_devices.json`, `petkit.db` and the pet and media folders into the new
+   add-on's data directory, start it, and check every device reconnects and every entity returns.
+5. Rollback: reinstall the old version from the backup.
+
+## Alternative kept for later: a gradual transition (not chosen now)
+
+**Path (use this if people other than the owner have installed by then):**
 1. **One transition period with two add-ons in the repository.** The existing `addon/` stays, as the
    deprecated "LocalPaw (legacy id)", and a new directory carries the new slug and the new image
    `ghcr.io/eduardoribeiro/localpaw`. Both are built and published by CI; the old one keeps its image
@@ -192,7 +219,7 @@ the old add-on can reach the new one's data, and a Supervisor backup restores on
 6. **Rollback.** The old add-on and its data stay untouched until the user uninstalls it; the import only
    reads. Starting the old add-on again and stopping the new one restores the previous state.
 
-**Open decisions:** the topic root (step 5); whether to rename the Python package in the same release or
-later; how long the legacy add-on is kept; the new slug itself (`localpaw` is the obvious choice).
+**Decided above:** topic root, Python package and the new slug. **Still open:** when the release happens (after the
+interface redesign, as agreed) and whether anyone else has installed by then.
 **Acceptance:** an install with real devices, history, pets and BLE accessories migrates with every
 device reconnecting, every HA entity and its history intact, and a tested rollback.
