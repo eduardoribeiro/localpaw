@@ -186,18 +186,42 @@ Entity unique ids and discovery ids (`petkit_{id}_{key}`) are kept: they name th
 devices rather than this project, they carry the history Home Assistant holds, and renaming them gains
 nothing. Changing them later is a separate decision.
 
-**The owner's data moves by a documented manual copy, not by code** (the gradual export and import
-design is kept below in case other people have installed it by then). Procedure to be tested before the
-release, on Home Assistant OS:
-1. Take a full Home Assistant backup, and note the old add-on's options.
-2. With the SSH add-on, copy the old add-on's data directory (on HAOS it is under
-   `/mnt/data/supervisor/addons/data/`, in the folder ending `_petkitlocal`; confirm with `ls`) to
-   `/share/localpaw-migration/` with `cp -a`. Uninstalling the old add-on deletes that data, so this
-   comes first. The copy holds credentials; delete it afterwards.
-3. Uninstall the old add-on, install the new one from the same repository, start it once, stop it.
-4. Copy `devices.json`, `ble_devices.json`, `petkit.db` and the pet and media folders into the new
-   add-on's data directory, start it, and check every device reconnects and every entity returns.
-5. Rollback: reinstall the old version from the backup.
+**Moving your data (release 3.0.0).** The new add-on starts with an empty `/data`, so you hand it the old
+data through the shared folder, and it imports that at its first start (`localpaw/main/migrate.py`). You need
+only the Home Assistant UI and a way to put files in `/share` (the Samba share add-on, or `scp` to the SSH
+add-on). No host access and no Protection mode change.
+
+What travels: `devices.json`, `ble_devices.json`, `petkit.db` (history), the pet mugshots (`faces/`),
+`settings_overrides.json` (the settings you changed in the panel, including proxy and capture switches) and
+`proxy_upstream.json`. What does not: the add-on **options** (re-enter them: copy them first from the old
+add-on's Configuration, in YAML view), certificates and thumbnails (regenerated), captures and device logs.
+The media folder (`/media/petkit`) is shared by both add-ons and stays where it is.
+
+1. **Back up.** Settings, System, Backups: take a full backup. Keep it until everything works.
+2. **Note the old add-on's options** (Configuration, three-dot menu, Edit in YAML) and **stop the add-on**.
+   Stopping lets it close its database cleanly, so the copy is consistent.
+3. **Get its data out.** Create a *partial* backup containing only the old add-on, and download the `.tar`.
+   On your computer: `tar xf <backup>.tar`, then extract the add-on's archive inside (named like
+   `<something>_petkitlocal.tar.gz`; check with `ls`) and open its `data/` folder. You should see
+   `devices.json` and `petkit.db` there. If you do not, stop here and ask.
+4. **Put it in the shared folder.** Create `/share/localpaw-migration/` on Home Assistant and put the files
+   from that `data/` folder in it (or the `data` folder itself; both layouts are accepted).
+5. **Check before you delete anything:** `/share/localpaw-migration/devices.json` exists, and you still have
+   the backup file. Then uninstall the old add-on (this deletes its data inside Home Assistant).
+6. **Install LocalPaw** from the same repository (refresh the add-on store; if it does not appear, remove and
+   re-add the repository URL), enter the options from step 2, and start it. The log says
+   `Imported the old installation's data from /share/localpaw-migration`, and lists what.
+7. **Check:** every device reconnects (the Devices page shows them online), the history is there, pets and
+   Bluetooth accessories are present, and the Home Assistant entities are back. Home Assistant re-reads the
+   discovery configs by itself because the topics changed; entity ids and history are unchanged.
+8. **Delete `/share/localpaw-migration/`**: it holds device credentials. Anything the import replaced is in
+   `/data/pre-import/` inside the add-on.
+9. **Optional clean-up:** the old retained messages under `petkit-local/...` stay on your MQTT broker and do
+   no harm; clear them with your broker's tools if they bother you.
+
+**Rollback.** Nothing in the old data is modified by any step. If the new add-on misbehaves, uninstall it and
+restore the partial backup from step 3 (Settings, System, Backups, restore only the old add-on, from the
+version before 3.0.0). The old image stays published.
 
 ## Alternative kept for later: a gradual transition (not chosen now)
 
