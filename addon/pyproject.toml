@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "localpaw"
-version = "3.4.0"
+version = "3.5.1"
 description = "Local cloud replacement for PetKit litter boxes, feeders, fountains and purifiers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -49,7 +49,7 @@ include = ["localpaw*"]
 # image copies the tree verbatim, which is why this stayed hidden. Same reason
 # for `static/js/*`: the panel is a graph of ES modules under that directory,
 # and without it a pip-installed copy serves an index whose only script 404s.
-"localpaw.web" = ["templates/*.html", "static/*", "static/bin/*", "static/js/*"]
+"localpaw.web" = ["templates/*.html", "static/*", "static/bin/*", "static/js/*", "static/devices/*", "static/brands/*"]
 
 [tool.pytest.ini_options]
 python_files = "test_*.py"

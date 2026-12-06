@@ -134,3 +134,5 @@ onAction('device-history-next', () => {
   offset = nextOffset;
   loadPage();
 });
+
+export { initialize as initDeviceHistory };

@@ -4,6 +4,7 @@ import { help } from './help.js';
 import { SHOW_ALL, entityTable, controlRow } from './entities.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection } from './cards.js';
+import { mountTimeline, unmountTimeline } from './timeline.js';
 
 let DEVICES = [];
 let ACCESSORIES = [];
@@ -243,10 +244,10 @@ function splitTabs(html) {
   return parts;
 }
 
+// The Timeline tab is the Activity page's own timeline, mounted here (timeline.js) and filtered to this
+// device; the slot is where it goes.
 function timelineTab(id) {
-  return `<div class="card"><h3>Activity</h3>
-    <p class="sub">Everything this device reported, by day, with its photos and clips where it has any.</p>
-    <button class="act" data-action="show-device-activity" data-id="${esc(id)}">Open in Activity</button></div>`;
+  return `<div class="tl-slot" data-tl-device="${esc(id)}"></div>`;
 }
 
 function withTabs(id, html, hasTimeline) {
@@ -371,6 +372,7 @@ onToggle('dev-panel', el => {
     // Drop the markup of a collapsed panel: it is not visible, it would keep
     // refreshing pointlessly, and with several devices it is a lot of DOM.
     const body = el.querySelector('.devbody');
+    unmountTimeline(); // it may be sitting in this body
     if (body) body.innerHTML = '';
   }
 });
@@ -397,7 +399,13 @@ function paintPanelBody(id) {
   // Never redraw under the user's cursor: with N panels auto-refreshing every
   // ~10s, a repaint would silently wipe a half-typed raw command or schedule.
   if (body.contains(document.activeElement)) return;
+  // The Timeline tab refreshes itself (timeline.js listens to the same events), so a repaint here
+  // would only tear it down and make its photos and clips blink.
+  if (DRAWER_TAB === 'timeline' && body.querySelector('#timelineView')) return;
+  unmountTimeline(); // before the markup it sits in is replaced
   body.innerHTML = renderPanelBody(d);
+  const slot = body.querySelector('.tl-slot');
+  if (slot) mountTimeline(slot, slot.dataset.tlDevice);
 }
 
 // The device echoes back which mugshots it actually holds, as the

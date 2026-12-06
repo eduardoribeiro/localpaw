@@ -25,7 +25,12 @@
     <div class="viewswitch" data-group="activity" role="group" aria-label="Activity view">
       <button data-view="timeline" class="on" aria-pressed="true">Timeline</button>
       <button data-view="log" aria-pressed="false">Logs</button>
+      <button data-view="history" aria-pressed="false">History</button>
     </div>
+    <span class="grow"></span>
+    <select id="actDevice" class="actdev" data-change="act-device" aria-label="Show one device only">
+      <option value="">All devices</option>
+    </select>
   </div>
   <section id="tab-devices" role="tabpanel">
     <h2 class="pagetitle">Your <em>pets'</em> home</h2>
@@ -39,7 +44,11 @@
     </aside>
   </section>
   <section id="tab-timeline" role="tabpanel" class="hidden">
-    <details class="card" id="deviceHistory" data-toggle="device-history-open">
+    <div id="timelineView">…</div>
+  </section>
+  <section id="tab-history" role="tabpanel" class="hidden">
+    <p class="mut pagesub">What each device reported over time, by day or month. Use Timeline to read one day as it happened.</p>
+    <details class="card" id="deviceHistory" data-toggle="device-history-open" open>
       <summary>Device history</summary>
       <p class="sub">Retained reports and readings. Coverage may be incomplete; event dates show when reports arrived.</p>
       <div class="row">
@@ -58,7 +67,7 @@
         <button class="act" data-action="device-history-next" id="deviceHistoryNext" disabled>Next</button>
       </div>
     </details>
-    <details class="card" id="feedingHistory" data-toggle="feeding-history-open">
+    <details class="card" id="feedingHistory" data-toggle="feeding-history-open" open>
       <summary>Feeding history</summary>
       <p class="sub">D4S portions from reported completions. History coverage may be incomplete.</p>
       <div class="row">
@@ -70,7 +79,6 @@
       </div>
       <div id="feedingHistoryResult" aria-live="polite"></div>
     </details>
-    <div id="timelineView">…</div>
   </section>
   <section id="tab-pets" role="tabpanel" class="hidden"><div id="petsView">…</div></section>
   <section id="tab-log" role="tabpanel" class="hidden">

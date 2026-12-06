@@ -203,8 +203,11 @@ async def test_the_timeline_container_is_left_with_nothing_but_our_own_nodes():
     html = (Path(__file__).resolve().parents[1] / "localpaw" / "web"
             / "templates" / "index.html").read_text()
     assert 'id="timelineView"' in html
-    # Whatever the placeholder is, the renderer must clear what is not its own.
-    assert "node !== controls && node !== list" in js
+    # Whatever the placeholder is, the renderer must clear what is not its own: the page (a main
+    # column and the hour scale) is built once, wiping the placeholder, and every refresh then
+    # patches inside it.
+    assert "if (!main) {\n    v.textContent = '';" in js
+    assert 'class="tl-main"' in js and 'id="tlScrub"' in js
 
 
 async def test_a_filter_chip_with_no_events_is_not_shown():

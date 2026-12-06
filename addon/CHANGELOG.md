@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.5.1
+
+- **Brand logos and product photos.** The Add device wizard's brand tiles now show the PetKit, Petlibro and
+  Tuya logos, and device cards show a photo for the T4 (Pura Max), T5, T6, D4 (Fresh Element Solo), D4S
+  (Fresh Element Gemini) and the CTW3 (EverSweet Max 2). A model without a photo keeps its line icon. Photos
+  sit on a white plate so they look right in dark mode. Brand names, logos and photos belong to their owners;
+  LocalPaw is independent and not endorsed by them. See `docs/design/IMAGES.md`.
+
+## 3.5.0
+
+- **Activity is one place, laid out like Home Assistant's Activity page.** The Timeline now has a big date
+  with *Today · Sunday* above it and a summary line, previous / **Today** / next buttons and a calendar
+  button, a search box, the category chips with their counts, a spine down the day with a dot per session,
+  and an **hour scale on the right** (newest at the top, a bar as long as that hour was busy; click an hour
+  to jump to it, the current hour is highlighted). The session cards, photos and Debug info are unchanged.
+- **A device dropdown on the right of the Activity bar** narrows both the Timeline and the Logs to one device.
+  Log rows that arrive afterwards follow the filter too, and so does the log download.
+- **A device's Timeline tab is that same timeline, filtered to the device,** instead of a button that sent you
+  to Activity. Date buttons, search, chips and the hour scale all work in the drawer, it keeps updating live,
+  and closing the tab or the drawer hands the Timeline back to the Activity page with its own device filter
+  as you left it.
+- **History is its own page** (Activity, History): the Device history and Feeding history cards moved there
+  from the Timeline, open by default. Reading a past day is now just the Timeline's date buttons.
+
 ## 3.4.0
 
 - **Adding a Bluetooth accessory now happens in the Add device wizard, not on the device page.** Choosing

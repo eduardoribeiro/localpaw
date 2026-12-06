@@ -61,3 +61,5 @@ onToggle('feeding-history-open', el => {
   if (el.open) initialize();
 });
 onAction('feeding-history-load', loadHistory);
+
+export { initialize as initFeedingHistory };
