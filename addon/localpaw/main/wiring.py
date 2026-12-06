@@ -8,6 +8,7 @@ publishes through the bridge) are visible next to each other.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -18,6 +19,8 @@ from aiohttp import web
 from localpaw.ai.pets import PetRegistry
 from localpaw.config import Config
 from localpaw.devices.ble import BLERegistry
+from localpaw.devices.ble.direct import DirectBLE
+from localpaw.devices.ble.esphome import ESPHomeBackend
 from localpaw.devices.registry import DeviceRegistry
 from localpaw.events.store import EventStore
 from localpaw.main.migrate import import_legacy_data
@@ -40,6 +43,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from localpaw.devices.base import Device
 
 
+log = logging.getLogger(__name__)
+
 @dataclass(frozen=True)
 class Services:
     """Everything `main()` built, named rather than positional.
@@ -53,6 +58,7 @@ class Services:
     app: web.Application
     registry: DeviceRegistry
     ble_registry: BLERegistry
+    direct_ble: DirectBLE
     hub: EventHub
     event_store: EventStore
     retention_config: RetentionConfig
@@ -158,6 +164,15 @@ async def _on_device_seen(ha_publisher: HAPublisher | None, device: Device) -> N
         await ha_publisher.publish_availability(device)
 
 
+async def _on_direct_update(ha_publisher: HAPublisher | None, dev: Any) -> None:
+    """A direct reading landed: tell Home Assistant, exactly as a relayed reading does."""
+    if ha_publisher is None:
+        return
+    await ha_publisher.publish_ble_discovery(dev)
+    await ha_publisher.publish_ble_state(dev)
+    await ha_publisher.publish_ble_control_availability(dev)
+
+
 def build_services(config: Config, args: argparse.Namespace) -> Services:
     """Build the device-facing app and everything that outlives a request."""
     # Before anything reads the registries: a first start after the rename imports the old data.
@@ -227,8 +242,21 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     if ha_publisher and mqtt_bridge:
         ha_publisher.set_command_sink(mqtt_bridge)
 
+    # Accessories reached directly, through a Bluetooth proxy, instead of through a PetKit device.
+    # Always built (so the panel can say "no proxy is configured"); it only does anything with a host.
+    # The backend imports aioesphomeapi lazily, when it first connects, never here.
+    backend = None
+    if config.ble_proxy_host:
+        backend = ESPHomeBackend(config.ble_proxy_host, config.ble_proxy_port,
+                                 config.ble_proxy_key, config.ble_proxy_password)
+        log.info("Bluetooth proxy configured: %s:%d", config.ble_proxy_host, config.ble_proxy_port)
+    direct_ble = DirectBLE(backend, ble_registry, on_update=partial(_on_direct_update, ha_publisher))
+    if ha_publisher:
+        ha_publisher.set_direct_ble(direct_ble)
+
     app = create_app(registry, app_config)
     app["ble_registry"] = ble_registry
+    app["direct_ble"] = direct_ble
     app["event_hub"] = hub
     app["event_store"] = event_store
     app["pet_registry"] = pet_registry
@@ -253,6 +281,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
         app=app,
         registry=registry,
         ble_registry=ble_registry,
+        direct_ble=direct_ble,
         hub=hub,
         event_store=event_store,
         retention_config=retention_config,

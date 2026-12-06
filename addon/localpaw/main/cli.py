@@ -122,4 +122,9 @@ def build_config(args: argparse.Namespace) -> Config:
     # The token never travels on a command line; the environment fills it when no option set it.
     if not config.panel_token:
         config.panel_token = os.environ.get("LOCALPAW_PANEL_TOKEN", "")
+    # A standalone run takes the Bluetooth proxy from the environment too; the key stays off the command line.
+    if not config.ble_proxy_host:
+        config.ble_proxy_host = os.environ.get("LOCALPAW_BLE_PROXY_HOST", "").strip()
+    if not config.ble_proxy_key:
+        config.ble_proxy_key = os.environ.get("LOCALPAW_BLE_PROXY_KEY", "").strip()
     return config

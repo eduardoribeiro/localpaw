@@ -1670,3 +1670,24 @@ async def test_an_empty_answer_keeps_its_exact_shape_even_right_after_a_removal(
     ble.register(ble_type="w5", petkit_id=700, mac="aabbccddeeff", link_with=10)
     ble.remove(700)
     assert await _tick(ble) == {"nextTick": 3600}
+
+
+async def test_a_direct_accessory_is_left_out_of_the_list_its_parent_fetches():
+    """The point of the transport: the parent stops scanning for what a Bluetooth proxy now reads."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
+    ble = BLERegistry()
+    ble.register(ble_type="w5", petkit_id=700, mac="AABBCCDDEEFF", secret="s3cret", link_with=10)
+    ble.register(ble_type="ctw3", petkit_id=701, mac="A4C138E62B9E", secret="aabbccddeeff",
+                 link_with=10, transport="direct")
+    app = create_app(reg, dict(DEVICE_CONFIG))
+    app["ble_registry"] = ble
+    c = await _client(app)
+    try:
+        body = await (await c.get("/6/t5/dev_ble_device", headers=HDR)).json()
+        assert [e["id"] for e in body["result"]["list"]] == [700]
+        ble.register(petkit_id=700, transport="direct")
+        only = await (await c.get("/6/t5/dev_ble_device", headers=HDR)).json()
+        assert "list" not in only["result"], "all direct: the answer is the empty one, left as it always was"
+    finally:
+        await c.close()

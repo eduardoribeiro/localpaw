@@ -116,6 +116,7 @@ class HAPublisher:
         self._client = None
         self._connected = False
         self._commands = CommandRouter(self, registry, ble_registry)
+        self._direct_ble: Any = None
         #: The control-availability word last published per accessory, so the
         #: watchdog republishes only on a change. Cleared nowhere on purpose:
         #: `publish_ble_discovery` forces a publish, and runs on every connect.
@@ -136,6 +137,11 @@ class HAPublisher:
     def set_command_sink(self, sink: MQTTBridge) -> None:
         """Wire the MQTT bridge so HA setting changes reach the device in real time."""
         self._commands.set_command_sink(sink)
+
+    def set_direct_ble(self, direct: Any) -> None:
+        """Wire the direct Bluetooth manager: accessories on that transport are written through it."""
+        self._direct_ble = direct
+        self._commands.set_direct_ble(direct)
 
     async def start(self) -> None:
         """Connect to the HA broker and serve commands, reconnecting forever.
@@ -551,8 +557,13 @@ class HAPublisher:
         """
         if not self._client or not self._connected:
             return
-        parent = self._registry.get(ble_dev.link_with) if ble_dev.link_with else None
-        word = "offline" if write_blocked_reason(parent) else "online"
+        if ble_dev.transport == "direct":
+            # No parent to wait for: its controls are as available as the Bluetooth proxy is configured.
+            direct = self._direct_ble
+            word = "online" if direct is not None and direct.enabled else "offline"
+        else:
+            parent = self._registry.get(ble_dev.link_with) if ble_dev.link_with else None
+            word = "offline" if write_blocked_reason(parent) else "online"
         if not force and self._ble_control_published.get(ble_dev.petkit_id) == word:
             return
         if await self._emit(self._ble_control_topic(ble_dev), word, retain=True):

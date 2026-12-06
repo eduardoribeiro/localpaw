@@ -67,6 +67,16 @@ class BleBackend(Protocol):
 
 UpdateHook = Callable[[BLEDevice], Awaitable[None]]
 
+#: What an accessory calls itself over the air, longest prefix first. Only what has been seen or
+#: documented: a K3 is linked from its litter box, not reached directly, and is not here.
+_NAME_TYPES = (("petkit_ctw3", "ctw3"), ("petkit_ctw2", "ctw2"), ("petkit_w5", "w5"), ("petkit_w4", "w4"))
+
+
+def guess_ble_type(name: str) -> str | None:
+    """`Petkit_CTW3_100` is a `ctw3`: the model, from the name the accessory advertises. None if unknown."""
+    lowered = (name or "").lower()
+    return next((kind for prefix, kind in _NAME_TYPES if lowered.startswith(prefix)), None)
+
 
 class DirectBLE:
     """The manager for every accessory whose transport is `direct`."""

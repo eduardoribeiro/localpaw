@@ -65,5 +65,5 @@ async def api_cards(request: web.Request) -> web.Response:
     reg = request.app["registry"]
     ble = request.app["ble_registry"]
     out = [device_card(d, ble) for d in reg.all()]
-    out += [accessory_card(_ble_view(a, reg)) for a in ble.all()]
+    out += [accessory_card(_ble_view(a, reg, request.app.get("direct_ble"))) for a in ble.all()]
     return web.json_response(out)

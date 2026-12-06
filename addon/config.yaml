@@ -92,6 +92,13 @@ options:
   # through Home Assistant's own sidebar (Ingress). Not settable from the panel, on purpose.
   panel_auth: "off"
   panel_token: ""
+  # A Bluetooth proxy near your fountain or purifier: an ESP32 running ESPHome with
+  # `bluetooth_proxy: active: true`. Leave the host empty to relay through a PetKit device instead.
+  # The key is the `api: encryption: key:` of that ESPHome device.
+  ble_proxy_host: ""
+  ble_proxy_port: 6053
+  ble_proxy_key: ""
+  ble_proxy_password: ""
   # NOTE: proxy mode and payload capture are deliberately NOT options here.
   # Both are debugging switches you flip while watching a device, so they live
   # in the panel's Setup -> Settings and persist to
@@ -111,5 +118,9 @@ schema:
   esp32_aliyun_mqtt_host: bool
   panel_auth: list(off|token)?
   panel_token: password?
+  ble_proxy_host: str?
+  ble_proxy_port: port?
+  ble_proxy_key: password?
+  ble_proxy_password: password?
 startup: application
 boot: auto

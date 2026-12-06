@@ -57,6 +57,23 @@ configuration:
     description: >-
       off (default) changes nothing. token requires the panel token for the web panel and its API;
       the Home Assistant sidebar entry keeps working without it.
+  ble_proxy_host:
+    name: Bluetooth proxy address
+    description: >-
+      The address of an ESPHome Bluetooth proxy near your fountain or purifier (an ESP32 with
+      bluetooth_proxy set to active: true). With it set, an accessory can be reached directly, without a
+      PetKit device relaying for it. Leave empty to keep relaying through a PetKit device.
+  ble_proxy_port:
+    name: Bluetooth proxy port
+    description: The ESPHome API port of that proxy. 6053 unless you changed it.
+  ble_proxy_key:
+    name: Bluetooth proxy encryption key
+    description: >-
+      The key from "api: encryption: key:" in the proxy's ESPHome configuration. Leave empty if the
+      proxy has no encryption.
+  ble_proxy_password:
+    name: Bluetooth proxy password
+    description: Only for an old ESPHome proxy that uses an API password instead of an encryption key.
   panel_token:
     name: Web panel token
     description: >-
