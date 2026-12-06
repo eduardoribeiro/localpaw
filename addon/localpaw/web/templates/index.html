@@ -20,15 +20,12 @@
   <span id="wsState" class="pill">…</span>
 </header>
 <main>
-  <div id="subActivity" class="viewswitch hidden" data-group="activity" role="group" aria-label="Activity view">
-    <button data-view="timeline" class="on" aria-pressed="true">Timeline</button>
-    <button data-view="log" aria-pressed="false">Logs</button>
-  </div>
-  <div id="subSettings" class="viewswitch hidden" data-group="settings" role="group" aria-label="Settings section">
-    <button data-view="setup" class="on" aria-pressed="true">General</button>
-    <button data-view="capture" aria-pressed="false">Capture</button>
-    <button data-view="patchers" aria-pressed="false">Patchers</button>
-    <button data-view="provision" aria-pressed="false">Bluetooth set-up</button>
+  <div id="subActivity" class="actbar hidden">
+    <h2 class="pagetitle">Activity</h2>
+    <div class="viewswitch" data-group="activity" role="group" aria-label="Activity view">
+      <button data-view="timeline" class="on" aria-pressed="true">Timeline</button>
+      <button data-view="log" aria-pressed="false">Logs</button>
+    </div>
   </div>
   <section id="tab-devices" role="tabpanel">
     <h2 class="pagetitle">Your <em>pets'</em> home</h2>
@@ -108,6 +105,26 @@
       <div id="devLogView" class="log pane"></div>
     </div>
   </section>
+
+
+
+
+  <div id="settingsShell" class="setshell hidden">
+    <h2 class="pagetitle">Settings</h2>
+    <p class="mut pagesub">About this LocalPaw itself. Each device's own settings are on its card.</p>
+    <div class="setgrid">
+    <div id="subSettings" class="viewswitch setnav" data-group="settings" role="group" aria-label="Settings sections">
+      <button data-view="connection" class="on" aria-pressed="true">Connection</button>
+      <button data-view="storage" aria-pressed="false">Storage</button>
+      <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
+      <button data-view="proxy" aria-pressed="false">Cloud proxy</button>
+      <button data-view="patchers" aria-pressed="false">Patchers</button>
+      <button data-view="provision" aria-pressed="false">Bluetooth set-up</button>
+    </div>
+    <div class="setbody">
+  <section id="tab-setup" role="tabpanel" class="hidden"><div id="setupView">…</div></section>
+  <section id="tab-capture" role="tabpanel" class="hidden"><div id="capView" class="card">…</div></section>
+  <section id="tab-patchers" role="tabpanel" class="hidden"><div id="patchView">…</div></section>
   <section id="tab-provision" role="tabpanel" class="hidden">
     <div id="provWarn" class="card notice" style="display:none"></div>
     <div id="provForm" class="card">
@@ -125,9 +142,9 @@
       <pre id="p-log" style="display:none"></pre>
     </div>
   </section>
-  <section id="tab-capture" role="tabpanel" class="hidden"><div id="capView" class="card">…</div></section>
-  <section id="tab-patchers" role="tabpanel" class="hidden"><div id="patchView">…</div></section>
-  <section id="tab-setup" role="tabpanel" class="hidden"><div id="setupView">…</div></section>
+    </div>
+    </div>
+  </div>
 </main>
 <dialog id="addDlg" class="adddlg wiz" aria-labelledby="wizTitle">
   <div class="wiz-head"><h2 id="wizTitle">Add a device</h2>

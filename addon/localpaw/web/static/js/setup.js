@@ -1,6 +1,7 @@
 import { api, esc, toast } from './core.js';
 import { onAction, onChange } from './delegate.js';
 import { help } from './help.js';
+import { loadCapture } from './capture.js';
 
 // ---------------- Setup ----------------
 // Categories with BOTH a size and an age cap, in display order. This is the
@@ -57,7 +58,11 @@ async function saveRetention() {
 // at all when nothing is being forwarded.
 const CUSTOM_UPSTREAM = '__custom__';
 
-async function loadSetup() {
+// Settings sections served from this module. The left-hand menu (nav.js) picks one; every save
+// re-renders whichever one is showing.
+let SECTION = 'connection';
+async function loadSetup(section) {
+  if (section) SECTION = section;
   const i = await api('info');
   // No `api('devices')` here: this tab used to repeat the Devices tab's own
   // table verbatim from the same array. `api('info')` already carries the
@@ -81,13 +86,12 @@ async function loadSetup() {
   const current = s.proxy_upstream || fallback;
   const sel = presets.some(u => u.key === current) ? current : CUSTOM_UPSTREAM;
 
-  v.innerHTML = `
-  <div class="card"><h3>Settings${help(
-    'Proxy mode and capture live here and nowhere else — they are not configuration options. Both apply immediately and survive a restart.',
+  const proxyCard = `
+  <div class="card"><h3>Cloud proxy${help(
+    'Proxy mode lives here and nowhere else — it is not a configuration option. It applies immediately and survives a restart. Traffic capture is under Diagnostics.',
   )}${w ? '' : ' <span class="badge warn">read-only — running outside Home Assistant</span>'}</h3>
     <div class="ctrls">
       <label class="ctrl"><span>Proxy mode<br><span class="mut" style="font-size:11px">forward every device request to the real PetKit cloud and answer with its reply</span></span>${sw('proxy_mode', s.proxy_mode)}</label>
-      <label class="ctrl"><span>Traffic capture<br><span class="mut" style="font-size:11px">record HTTP + MQTT to JSONL (see Capture tab)</span></span>${sw('capture', s.capture)}</label>
     </div>
     ${
       on
@@ -125,12 +129,13 @@ async function loadSetup() {
     </div>
     ${on ? upstreamStatus(i.upstream || {}) : ''}
     ${on ? `<div id="blockedView" style="margin-top:14px"></div>` : ''}
-  </div>
+  </div>`;
+  const connCard = `
   <div class="card"><h3>Connection <span class="badge">restart to change</span></h3>
     <p class="sub">Bound at startup — set these in the <b>Configuration</b> tab, then restart.</p>
     <table><tbody>
       <tr><td>Version</td><td><code>${esc(i.version || '?')}</code></td><td class="mut">The code actually running. If an update did not take effect this still shows the old number, which is the quickest way to tell a stale build from a real bug.</td></tr>
-      <tr><td>API URL (apiServers)</td><td><code>${esc(i.api_url)}</code></td><td class="mut">The URL a device calls. Most models take it over Bluetooth from the Provision tab; the oldest, which have no Bluetooth setup, need a DNS redirect.</td></tr>
+      <tr><td>API URL (apiServers)</td><td><code>${esc(i.api_url)}</code></td><td class="mut">The URL a device calls. Most models take it over Bluetooth from the Add device wizard; the oldest, which have no Bluetooth setup, need a DNS redirect.</td></tr>
       <tr><td>MQTT host</td><td><span class="badge ok">automatic</span></td><td class="mut">No global setting — every device is handed our own broker (derived from the API URL host). A patched <code>ctrl</code> connects over MQTT; an unpatched one simply heartbeats over HTTP (it does not crash). Commands fall back to the HTTP heartbeat when there\'s no live MQTT session.</td></tr>
       <tr><td>MQTT broker port</td><td><code>${esc(i.mqtt_port)}</code>${i.mqtt_tls ? ` · TLS <code>${esc(i.mqtt_tls_port)}</code>` : ''}</td><td class="mut">TLS cert ${i.cert_exists ? '<span class="badge ok">present</span>' : '<span class="badge bad">missing</span>'}${help('The self-signed certificate the broker presents. "missing" means the file named by cert_path is not there, and a device that expects TLS will not connect.')}</td></tr>
       <tr><td>MQTT auth</td><td>${i.strict_auth ? '<span class="badge warn">strict HMAC</span>' : '<span class="badge">accept-all</span>'}</td><td class="mut">Accept-all is fine for a trusted LAN; strict enforces the Aliyun HMAC-SHA256 sign.</td></tr>
@@ -142,7 +147,8 @@ async function loadSetup() {
             : '<span class="badge bad">down</span>'
       }</td><td class="mut">Whether entities are reaching Home Assistant right now.${help('This is the connection to HOME ASSISTANT\'s broker, not the one your devices talk to — a device can be perfectly healthy while this is down, and vice versa. "disabled" means publishing was switched off (no ha_mqtt_host, or --no-ha), which is a valid way to run.')}</td></tr>
     </tbody></table>
-  </div>
+  </div>`;
+  const storageCard = `
   <div class="card"><h3>Media Retention${help(
     'Over the size cap, the oldest files go first; past the age cap they go regardless of size. The sweep runs about every 10 minutes. Leave a field blank for no cap — 0 also means no cap, not "delete everything".',
   )}</h3>
@@ -161,7 +167,9 @@ async function loadSetup() {
     </tbody></table>
     <div style="margin-top:10px"><button class="act" data-action="save-retention">Save retention settings</button></div>
   </div>`;
-  if (on) loadBlocked(i.redactions || {});
+  v.innerHTML =
+    { connection: connCard, storage: storageCard, proxy: proxyCard }[SECTION] || connCard;
+  if (on && SECTION === 'proxy') loadBlocked(i.redactions || {});
 }
 onChange('save-setting', el => saveSetting(el.dataset.key, el.checked));
 // "custom…" only reveals the text box; nothing is saved until a real value is
@@ -194,6 +202,7 @@ async function saveSetting(key, value) {
   });
   toast(r.ok ? 'Saved · ' + key : 'Error: ' + (r.error || 'failed'));
   loadSetup(); // re-render (guards ungrey, the upstream picker appears, …)
+  if (key === 'capture') loadCapture();
 }
 
 // Once a taken-over device settles down it polls only the heartbeat, PetKit

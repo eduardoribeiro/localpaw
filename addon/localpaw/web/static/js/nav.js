@@ -9,52 +9,59 @@ import { loadTimeline, tlSetDevice } from './timeline.js';
 import { closeDrawer } from './cards.js';
 import { loadPets } from './pets.js';
 
-// The top bar has four places; the older tabs live behind two of them as a view
-// switch, so nothing was removed, only regrouped:
+// The top bar has four places; two of them hold several views behind their own menu, so nothing was
+// removed, only regrouped:
 //   Devices   the card grid and the device drawer
 //   Pets      the pet list
 //   Activity  Timeline | Logs
-//   Settings  Setup | Capture | Patchers | Bluetooth set-up
-// Each section element keeps the `tab-<name>` id it always had.
+//   Settings  Connection, Storage, Diagnostics, Cloud proxy, Patchers, Bluetooth set-up
+// A view is a name, the `tab-<name>` section element that shows it, and a loader. Several views can
+// share one section (the three Setup views are the same element with a different section rendered).
+const VIEWS = {
+  devices: { tab: 'devices', load: () => loadDevices() },
+  pets: { tab: 'pets', load: () => loadPets() },
+  timeline: { tab: 'timeline', load: () => loadTimeline() },
+  log: { tab: 'log', load: () => loadDeviceLogs() },
+  connection: { tab: 'setup', load: () => loadSetup('connection') },
+  storage: { tab: 'setup', load: () => loadSetup('storage') },
+  diagnostics: { tab: 'capture', load: () => loadCapture() },
+  proxy: { tab: 'setup', load: () => loadSetup('proxy') },
+  patchers: { tab: 'patchers', load: () => loadPatchers() },
+  provision: { tab: 'provision', load: () => loadProvision() },
+};
 const GROUPS = {
-  devices: { views: ['devices'], first: 'devices' },
-  pets: { views: ['pets'], first: 'pets' },
-  activity: { views: ['timeline', 'log'], first: 'timeline', switchId: 'subActivity' },
+  devices: { views: ['devices'] },
+  pets: { views: ['pets'] },
+  activity: { views: ['timeline', 'log'], switchId: 'subActivity' },
   settings: {
-    views: ['setup', 'capture', 'patchers', 'provision'],
-    first: 'setup',
+    views: ['connection', 'storage', 'diagnostics', 'proxy', 'patchers', 'provision'],
     switchId: 'subSettings',
+    shellId: 'settingsShell',
   },
 };
-const ALL_VIEWS = Object.values(GROUPS).flatMap(g => g.views);
-const LOADERS = {
-  devices: loadDevices,
-  log: loadDeviceLogs,
-  capture: loadCapture,
-  patchers: loadPatchers,
-  setup: loadSetup,
-  provision: loadProvision,
-  timeline: loadTimeline,
-  pets: loadPets,
-};
+const ALL_TABS = [...new Set(Object.values(VIEWS).map(v => v.tab))];
 // The last view opened in each group, so coming back to Settings lands where you were.
 const LAST = {};
 
 function show(group, view) {
   const g = GROUPS[group];
   if (!g) return;
-  const v = g.views.includes(view) ? view : LAST[group] || g.first;
+  const v = g.views.includes(view) ? view : LAST[group] || g.views[0];
   LAST[group] = v;
   document.querySelectorAll('#mainNav button').forEach(x => {
     const on = x.dataset.tab === group;
     x.classList.toggle('on', on);
     x.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  ALL_VIEWS.forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== v));
+  ALL_TABS.forEach(t =>
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== VIEWS[v].tab),
+  );
   Object.entries(GROUPS).forEach(([name, grp]) => {
+    if (grp.shellId)
+      document.getElementById(grp.shellId).classList.toggle('hidden', name !== group);
     if (!grp.switchId) return;
     const sw = document.getElementById(grp.switchId);
-    sw.classList.toggle('hidden', name !== group);
+    sw.classList.toggle('hidden', name !== group && !grp.shellId);
     sw.querySelectorAll('button').forEach(b => {
       const on = b.dataset.view === LAST[name];
       b.classList.toggle('on', on);
@@ -63,7 +70,7 @@ function show(group, view) {
   });
   // Devices needs an entry now: refreshes are skipped while the tab is
   // hidden, so coming back to it has to repaint rather than wait for a tick.
-  if (LOADERS[v]) LOADERS[v]();
+  VIEWS[v].load();
 }
 
 document
@@ -76,13 +83,15 @@ document
   );
 
 // Old tab names still work for every link that says "go to the Provision tab".
+const OLD_NAMES = { setup: 'connection', capture: 'diagnostics' };
 function gotoTab(t) {
+  const view = OLD_NAMES[t] || t;
   for (const [group, g] of Object.entries(GROUPS)) {
-    if (g.views.includes(t)) return show(group, t);
+    if (g.views.includes(view)) return show(group, view);
   }
 }
 onAction('goto-tab', el => {
-  // The Add device dialog's Bluetooth option is a goto-tab too; close it on the way.
+  // The Add device wizard's Bluetooth option is a goto-tab too; close it on the way.
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   gotoTab(el.dataset.tab);
 });

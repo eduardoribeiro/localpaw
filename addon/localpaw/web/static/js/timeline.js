@@ -228,6 +228,15 @@ async function loadTimeline() {
   if (TL_PET) q.set('pet', TL_PET);
   const data = await api('timeline?' + q.toString());
   const v = document.getElementById('timelineView');
+  // No event store (a bare run, or it failed to open): say so instead of throwing on the missing counts.
+  if (!data || data.error) {
+    v.textContent = '';
+    v.insertAdjacentHTML(
+      'afterbegin',
+      `<div class="empty"><div class="big">⚠</div><b>The timeline is not available</b><p class="mut">${esc((data && data.error) || 'no answer')}</p></div>`,
+    );
+    return;
+  }
 
   let controls = v.querySelector('[data-tlkey="controls"]');
   // Only the option list and the chip set justify rebuilding this card; the

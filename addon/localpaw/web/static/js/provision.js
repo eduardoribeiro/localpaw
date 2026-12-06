@@ -706,8 +706,8 @@ async function runProvision(inputs, reporter) {
       plog(
         name +
           ' is a Bluetooth-only accessory — there is no WiFi on it to configure. ' +
-          'Pair it instead from the Devices tab, on the panel of the litter box ' +
-          'or feeder that will relay for it.',
+          'Add it instead from the Devices page: open the litter box ' +
+          'or feeder that will relay for it and add it under Bluetooth accessories.',
       );
       return;
     }
@@ -853,11 +853,12 @@ async function watchForDevice() {
     const ds = await api('devices');
     if (ds.length > before) {
       clearInterval(iv);
-      document.getElementById('p-status').textContent = ' ✓ device connected! see the Devices tab.';
+      document.getElementById('p-status').textContent =
+        ' ✓ device connected! see the Devices page.';
       plog('device connected: ' + ds[ds.length - 1].name + ' #' + ds[ds.length - 1].id);
     } else if (tries > 60) {
       clearInterval(iv);
-      plog('(still waiting — check the Log tab for its first HTTP call)');
+      plog('(still waiting — check Activity, Logs for its first HTTP call)');
     }
   }, 5000);
 }
