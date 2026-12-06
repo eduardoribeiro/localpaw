@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.5.1
+
+- **Brand logos and product photos.** The Add device wizard's brand tiles now show the PetKit, Petlibro and
+  Tuya logos, and device cards show a photo for the T4 (Pura Max), T5, T6, D4 (Fresh Element Solo), D4S
+  (Fresh Element Gemini) and the CTW3 (EverSweet Max 2). A model without a photo keeps its line icon. Photos
+  sit on a white plate so they look right in dark mode. Brand names, logos and photos belong to their owners;
+  LocalPaw is independent and not endorsed by them. See `docs/design/IMAGES.md`.
+
 ## 3.5.0
 
 - **Activity is one place, laid out like Home Assistant's Activity page.** The Timeline now has a big date

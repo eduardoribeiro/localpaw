@@ -85,6 +85,21 @@ function renderCards(list) {
     addCardHtml();
 }
 
+// A product photo that loaded turns its art area into a white plate and hides the fallback icon: the
+// photos are shot on white (some on off-white), so they are multiplied into the plate. `load` does not
+// bubble, so it is caught on the way down.
+document.addEventListener(
+  'load',
+  ev => {
+    const t = ev.target;
+    if (t && t.classList && t.classList.contains('dimg')) {
+      const art = t.closest('.dart');
+      if (art) art.classList.add('has-img');
+    }
+  },
+  true,
+);
+
 // ---- the drawer ------------------------------------------------------------
 function applySelection() {
   const drawer = document.getElementById('devDrawer');
