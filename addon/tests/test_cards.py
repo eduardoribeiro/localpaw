@@ -121,7 +121,9 @@ def test_every_drawer_tab_is_fed_by_markers_and_has_its_handlers():
     for tab in ("overview", "settings", "advanced"):
         assert f"<!--tab:{tab}-->" in devices, f"no card is tagged for the {tab} tab"
     assert "onAction('drawer-tab'" in devices
-    assert "onAction('show-device-activity'" in nav
+    # the Timeline tab embeds the real timeline (timeline.js) in a slot; there is no hand-off button
+    assert 'class="tl-slot"' in devices and "mountTimeline(slot" in devices
+    assert "show-device-activity" not in devices and "show-device-activity" not in nav
     # every danger-zone control stays reachable: the Advanced tab holds the diag/danger/raw cards
     assert devices.index("<!--tab:advanced-->", devices.index('data-sec="rawstate"')) > 0
 

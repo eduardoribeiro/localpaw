@@ -9,6 +9,10 @@
   to jump to it, the current hour is highlighted). The session cards, photos and Debug info are unchanged.
 - **A device dropdown on the right of the Activity bar** narrows both the Timeline and the Logs to one device.
   Log rows that arrive afterwards follow the filter too, and so does the log download.
+- **A device's Timeline tab is that same timeline, filtered to the device,** instead of a button that sent you
+  to Activity. Date buttons, search, chips and the hour scale all work in the drawer, it keeps updating live,
+  and closing the tab or the drawer hands the Timeline back to the Activity page with its own device filter
+  as you left it.
 - **History is its own page** (Activity, History): the Device history and Feeding history cards moved there
   from the Timeline, open by default. Reading a past day is now just the Timeline's date buttons.
 

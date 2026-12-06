@@ -2614,6 +2614,19 @@ button.help[aria-expanded='true'] {
 .sc-row.now .sc-bar i {
   background: var(--accent2);
 }
+/* The same timeline inside a device's drawer. */
+#timelineView.tl-embedded {
+  max-width: none;
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr) 70px;
+  gap: 14px;
+}
+.tl-embedded .tl-date {
+  font-size: 26px;
+}
+.tl-embedded .tl-scrub {
+  top: 52px;
+}
 @media (max-width: 760px) {
   #timelineView {
     grid-template-columns: 1fr;

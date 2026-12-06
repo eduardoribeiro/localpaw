@@ -278,6 +278,31 @@ onAction('tl-jump', el => {
 });
 
 // ---- the device dropdown lives in the Activity bar, and serves the Timeline and the Logs ---------
+// The Timeline can also live inside a device's drawer (its Timeline tab): the same page, filtered to
+// that device. There is only one of it, so mounting moves it there and unmounting moves it home and
+// puts the Activity page's own device filter back.
+let EMBED = null;
+function mountTimeline(slot, deviceId) {
+  const v = document.getElementById('timelineView');
+  if (!v || !slot) return;
+  if (!EMBED) EMBED = { prevDevice: TL_DEVICE };
+  TL_DEVICE = String(deviceId);
+  v.classList.add('tl-embedded');
+  slot.appendChild(v);
+  loadTimeline();
+}
+function unmountTimeline() {
+  if (!EMBED) return;
+  const v = document.getElementById('timelineView');
+  const home = document.getElementById('tab-timeline');
+  TL_DEVICE = EMBED.prevDevice;
+  EMBED = null;
+  if (v && home) {
+    v.classList.remove('tl-embedded');
+    home.appendChild(v);
+  }
+}
+
 function syncDeviceSelect(ds) {
   const sel = document.getElementById('actDevice');
   if (!sel) return;
@@ -288,7 +313,8 @@ function syncDeviceSelect(ds) {
     sel.innerHTML = opts;
     sel.dataset.shape = opts;
   }
-  if (sel.value !== TL_DEVICE) sel.value = TL_DEVICE;
+  // The Activity bar's own filter is not touched while the drawer borrows the Timeline.
+  if (!EMBED && sel.value !== TL_DEVICE) sel.value = TL_DEVICE;
 }
 onChange('act-device', el => {
   setLogDevice(el.value);
@@ -656,9 +682,9 @@ function sessionCard(s) {
 let _timelineT = null;
 function scheduleTimeline() {
   const tab = document.getElementById('tab-timeline');
-  if (!tab || tab.classList.contains('hidden')) return; // not looking at it — nothing to refresh
+  if (!EMBED && (!tab || tab.classList.contains('hidden'))) return; // not looking at it — nothing to refresh
   clearTimeout(_timelineT);
   _timelineT = setTimeout(loadTimeline, 400);
 }
 
-export { loadTimeline, scheduleTimeline, tlSetDevice };
+export { loadTimeline, scheduleTimeline, tlSetDevice, mountTimeline, unmountTimeline };

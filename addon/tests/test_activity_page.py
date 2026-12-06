@@ -45,3 +45,15 @@ def test_the_timeline_page_is_the_home_assistant_layout():
     assert 'data-hour="${hourOf(s)}"' in js
     # search narrows the cards on screen without a new request
     assert "function applySearch()" in js and "onInput('tl-search'" in js
+
+
+def test_a_devices_timeline_tab_is_the_activity_timeline_filtered_to_it():
+    devices, timeline = _js("devices.js"), _js("timeline.js")
+    # mounted into the drawer, and handed back (with the Activity filter restored) on every way out
+    assert "function mountTimeline(slot, deviceId)" in timeline
+    assert "function unmountTimeline()" in timeline and "TL_DEVICE = EMBED.prevDevice" in timeline
+    assert devices.count("unmountTimeline()") >= 2  # before a repaint replaces its slot, and on closing
+    # the panel's periodic repaint must not tear a mounted timeline down
+    assert "DRAWER_TAB === 'timeline' && body.querySelector('#timelineView')" in devices
+    # live refreshes keep reaching it while it is in the drawer
+    assert "!EMBED && (!tab || tab.classList.contains('hidden'))" in timeline
