@@ -13,6 +13,19 @@ Structure under review:
 - **Activity**: Timeline and Logs as one view with a switch.
 - **Settings**: everything about LocalPaw itself (what Setup, Capture and Patchers hold today).
 
-Open questions to settle in review: where AI/Pets lives (a Devices-level tab or under Activity), where
-capture and patchers live (Settings > Diagnostics, and the device's Advanced tab), and device
-illustrations (the prototype uses line icons; real product images need rights).
+Decisions from the owner's review (2026-12-06):
+- **Cards lead with what is urgent, then a quick action**: an alert line (hopper low, waste bin full,
+  reading stale) and the actions that answer it (Scoop; Feed 1 / Feed 2 on a two-hopper feeder). The
+  facts below are secondary; density is fine for now and can be tuned later.
+- **Pets is a main page**, not an "AI" tab: profiles created and stored locally, with weight and
+  visit history (weight where the model reports it). Pet creation and weight tracking are a later
+  improvement; recognition (face/body matching) shows only when a camera device exists. The old AI
+  / Pets tab did nothing for the owner's ESP32 devices, which have no camera.
+- **Device images:** the owner supplies one image per product. The panel looks for
+  `web/static/devices/<codename>.png` (or `.webp`, `.jpg`) and falls back to the line icon of the device's
+  category when a file is missing, so a model without an image still renders. Rights for the supplied
+  images are the owner's responsibility; the repository only holds the files the owner adds. A
+  user-uploaded photo per device is a later option.
+
+Still open: where capture and patchers live (proposed: Settings > Diagnostics, and the device's Advanced tab)
+and the style of the original device illustrations.

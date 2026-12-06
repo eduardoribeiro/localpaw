@@ -58,6 +58,9 @@ h1{font-size:30px;letter-spacing:-.04em;margin:0 0 4px;font-weight:650}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .fact{background:var(--surface-2);border-radius:8px;padding:8px 10px}
 .fact small{display:block;color:var(--muted);font-size:11px}.fact b{font-size:15px}
+.alert{display:flex;gap:8px;align-items:center;padding:9px 12px;border-radius:8px;font-weight:650;font-size:13px;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.alert.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.alert.none{display:none}
 .actions{display:flex;gap:8px;margin-top:auto}.actions .btn{flex:1;padding:8px}
 .via{color:var(--muted);font-size:12px}
 .add{border:2px dashed var(--line);background:none;box-shadow:none;align-items:center;justify-content:center;min-height:300px;color:var(--muted);gap:8px;display:flex;flex-direction:column;border-radius:12px}
@@ -104,6 +107,7 @@ aside.drawer.open{transform:none}
   <div class="brand"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent-ink)" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><circle cx="12" cy="11" r="1.1"/><path d="M9 17c.8-1.6 5.2-1.6 6 0"/></svg><span>Local<b>Paw</b></span></div>
   <nav id="mainnav" aria-label="Main">
     <button data-page="devices" aria-current="page">Devices</button>
+    <button data-page="pets">Pets</button>
     <button data-page="activity">Activity</button>
     <button data-page="settings">Settings</button>
   </nav>
@@ -116,8 +120,23 @@ aside.drawer.open{transform:none}
 <!-- DEVICES -->
 <section id="page-devices">
   <h1>Your <em>pets'</em> home</h1>
-  <p class="sub">4 devices · 3 online · all data stays on your network</p>
+  <p class="sub">4 devices · 2 need attention · all data stays on your network</p>
   <div class="grid" id="cards"></div>
+</section>
+
+<!-- PETS -->
+<section id="page-pets" hidden>
+  <h1>Pets</h1>
+  <p class="sub">Profiles and history kept on your network. Created here, not copied from any cloud.</p>
+  <div class="grid">
+    <article class="card"><div class="body"><div class="name">Mimi</div><div class="model">Cat · profile created here</div>
+      <div class="facts"><div class="fact"><small>Weight (30 days)</small><b>4.2 kg</b></div><div class="fact"><small>Visits today</small><b>5</b></div></div>
+      <svg viewBox="0 0 200 40" style="width:100%;height:40px" fill="none" stroke="var(--accent-ink)" stroke-width="2"><path d="M0 28 L25 24 L50 26 L75 20 L100 22 L125 16 L150 18 L175 12 L200 14"/></svg>
+      <div class="via">Weight from the litter box when the model reports it</div>
+      <div class="actions"><button class="btn primary">Profile</button><button class="btn">History</button></div></div></article>
+    <button class="add" style="min-height:260px"><span class="plus">+</span><b>Add a pet</b><span class="model">Name, photo, species, notes</span></button>
+  </div>
+  <div class="warnbox" style="margin-top:18px"><b>Recognition</b> (matching a pet's face or body on a camera device) only appears when you have a device with a camera, such as a T5, T6, D4H or D4SH. It is off the page otherwise.</div>
 </section>
 
 <!-- ACTIVITY -->
@@ -188,10 +207,10 @@ const ICON={
  feeder:'<svg viewBox="0 0 64 64"><path d="M18 8h28l4 18H14z"/><rect x="14" y="26" width="36" height="28" rx="6"/><path d="M24 44h16"/></svg>',
  fountain:'<svg viewBox="0 0 64 64"><path d="M32 8c8 12 14 18 14 26a14 14 0 0 1-28 0c0-8 6-14 14-26z"/><path d="M24 36a8 8 0 0 0 8 8"/></svg>'};
 const DEVICES=[
- {n:'Litter box',m:'PetKit T4 · with K3',i:'litter',s:'ok',st:'Online',via:'Local',f:[['Last visit','08:41'],['Litter','82%']],a:['Clean now','Dump']},
- {n:'Kitchen feeder',m:'PetKit D4S',i:'feeder',s:'ok',st:'Online',via:'Local',f:[['Today','4 portions'],['Hopper','OK']],a:['Feed','Schedule']},
- {n:'Hallway feeder',m:'PetKit Fresh Element Solo (D4)',i:'feeder',s:'warn',st:'Delayed',via:'Local · commands wait ~10 s',f:[['Next meal','12:00'],['Hopper','OK']],a:['Feed','Schedule']},
- {n:'Water fountain',m:'PetKit CTW3',i:'fountain',s:'warn',st:'Reading 2 h old',via:'Via Hallway feeder (Bluetooth)',f:[['Filter','97%'],['Battery','100%']],a:['Mode','Reset filter']}];
+ {n:'Litter box',m:'PetKit T4 · with K3',i:'litter',s:'warn',st:'Needs attention',via:'Local',al:['bad','Waste bin full'],f:[['Last visit','08:41'],['Litter','82%']],a:['Scoop','Clean now']},
+ {n:'Kitchen feeder',m:'PetKit D4S · two hoppers',i:'feeder',s:'warn',st:'Needs attention',via:'Local',al:['warn','Hopper 2 is low'],f:[['Today','4 portions'],['Next meal','12:00']],a:['Feed 1','Feed 2']},
+ {n:'Hallway feeder',m:'PetKit Fresh Element Solo (D4)',i:'feeder',s:'warn',st:'Delayed',via:'Local · commands wait ~10 s',al:null,f:[['Next meal','12:00'],['Hopper','OK']],a:['Feed','Schedule']},
+ {n:'Water fountain',m:'PetKit CTW3',i:'fountain',s:'warn',st:'Reading 2 h old',via:'Via Hallway feeder (Bluetooth)',al:null,f:[['Filter','97%'],['Battery','100%']],a:['Mode','Reset filter']}];
 const cards=document.getElementById('cards');
 DEVICES.forEach((d,ix)=>{
  const c=document.createElement('article');c.className='card';
@@ -199,6 +218,7 @@ DEVICES.forEach((d,ix)=>{
  <button class="gear" aria-label="Settings for ${d.n}" data-dev="${ix}"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
  <div class="body"><div><div class="name">${d.n}</div><div class="model">${d.m}</div></div>
  <div class="facts">${d.f.map(f=>`<div class="fact"><small>${f[0]}</small><b>${f[1]}</b></div>`).join('')}</div>
+ <div class="alert${d.al?(d.al[0]==='bad'?' bad':''):' none'}" role="status">${d.al?'⚠ '+d.al[1]:''}</div>
  <div class="via">${d.via}</div>
  <div class="actions">${d.a.map((a,j)=>`<button class="btn${j?'':' primary'}">${a}</button>`).join('')}</div></div>`;
  cards.append(c);});
@@ -211,7 +231,7 @@ document.addEventListener('click',e=>{
  const c=e.target.closest('[data-close]');if(c)document.getElementById(c.dataset.close).close();
  const g=e.target.closest('[data-dev]');if(g)openDrawer(+g.dataset.dev);
  const p=e.target.closest('#mainnav [data-page]');if(p){document.querySelectorAll('#mainnav button').forEach(b=>b.removeAttribute('aria-current'));p.setAttribute('aria-current','page');
-  ['devices','activity','settings'].forEach(k=>document.getElementById('page-'+k).hidden=k!==p.dataset.page);}
+  ['devices','pets','activity','settings'].forEach(k=>document.getElementById('page-'+k).hidden=k!==p.dataset.page);}
  const v=e.target.closest('[data-view]');if(v){document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===v));
   $('#view-tl').hidden=v.dataset.view!=='tl';$('#view-log').hidden=v.dataset.view!=='log';}
  const t=e.target.closest('.tog');if(t)t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');
