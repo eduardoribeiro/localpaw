@@ -2668,6 +2668,110 @@ button.help[aria-expanded='true'] {
     display: none;
   }
 }
+/* Pets: cards, a profile drawer, links. */
+.pets-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pets-head .pagetitle {
+  margin: 4px 0 2px;
+}
+.act.primary {
+  background: var(--accent2);
+  border-color: var(--accent2);
+  color: #fff;
+}
+.ptile {
+  text-align: left;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ptile:hover {
+  border-color: var(--accent);
+}
+.pt-art {
+  height: 150px;
+}
+.pavatar {
+  display: inline-grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  border: 1px solid var(--line);
+  overflow: hidden;
+  font-size: 40px;
+  flex: none;
+}
+.pavatar.big {
+  width: 104px;
+  height: 104px;
+}
+.pavatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pt-chips,
+.pt-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pt-links {
+  margin: 0 0 10px;
+}
+.pet-photo {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+.pf-grid label,
+.pf-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.pf-notes {
+  margin-top: 10px;
+}
+.pf-grid input,
+.pf-grid select,
+.pf-notes textarea {
+  font-size: 14px;
+}
+.pf-link {
+  margin-top: 4px;
+}
+.recog {
+  margin-top: 18px;
+}
+.recog > summary {
+  cursor: pointer;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.recog-note {
+  margin-top: 18px;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .pf-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .drawer {
     transition: none;

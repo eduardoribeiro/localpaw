@@ -20,13 +20,13 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from localpaw.ai.pets import cloud_pets
+from localpaw.ai.pets import AVATAR_TYPES, ProfileError, clean_profile, cloud_pets
 from localpaw.events.store import MAX_FACES_PER_PET
 from localpaw.http.cloud_fetch import CLOUD_TIMEOUT, CloudRefused, fetch_as_device
 from localpaw.utils.coerce import to_int
 from localpaw.utils.paths import UnsafePathError, safe_join
 from localpaw.web.api._common import (
-    _cloud_upstream, _face_summaries, _json_body, _path_id, _pets_by_id,
+    _cloud_upstream, _decorate_pet, _face_summaries, _json_body, _path_id, _pets_by_id,
 )
 
 log = logging.getLogger(__name__)
@@ -57,11 +57,16 @@ async def api_pets_list_create(request: web.Request) -> web.Response:
     except (TypeError, ValueError):
         device_ids = []
 
-    pet = await pet_registry.create(name, device_ids=device_ids, weight=body.get("weight"))
+    try:
+        profile = clean_profile(body)
+    except ProfileError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    weight = profile.pop("weight", None)
+    pet = await pet_registry.create(name, device_ids=device_ids, weight=weight, **profile)
     ha_publisher = request.app.get("ha_publisher")
     if ha_publisher is not None:
         await ha_publisher.publish_pet_discovery(pet)
-    return web.json_response({"pet": pet})
+    return web.json_response({"pet": _decorate_pet(pet_registry, pet)})
 
 
 async def api_pet_detail(request: web.Request) -> web.Response:
@@ -84,7 +89,7 @@ async def api_pet_detail(request: web.Request) -> web.Response:
         pet = await pet_registry.get(pid)
         if pet is None:
             return web.json_response({"error": "not found"}, status=404)
-        return web.json_response({"pet": pet})
+        return web.json_response({"pet": _decorate_pet(pet_registry, pet)})
 
     body = await _json_body(request)
 
@@ -112,8 +117,10 @@ async def api_pet_detail(request: web.Request) -> web.Response:
                 [int(x) for x in body["device_pet_ids"]])
         except (TypeError, ValueError):
             pass
-    if "weight" in body:
-        fields["weight"] = body["weight"]
+    try:
+        fields.update(clean_profile(body))
+    except ProfileError as e:
+        return web.json_response({"error": str(e)}, status=400)
 
     pet = await pet_registry.update(pid, **fields)
     if pet is None:
@@ -158,7 +165,48 @@ async def api_pet_detail(request: web.Request) -> web.Response:
     ha_publisher = request.app.get("ha_publisher")
     if ha_publisher is not None:
         await ha_publisher.publish_pet_discovery(pet)
-    return web.json_response({"pet": pet, "bound_events": bound})
+    return web.json_response({"pet": _decorate_pet(pet_registry, pet), "bound_events": bound})
+
+
+async def api_pet_avatar(request: web.Request) -> web.Response:
+    """The pet's profile photo: GET serves it, POST (the raw image bytes) replaces it, DELETE removes it.
+
+    JPEG, PNG or WebP up to 3 MB, judged by the bytes and not the name. It is shown in the panel only:
+    it is stored apart from the reference photos, so no device is ever offered it.
+    """
+    pet_registry = request.app.get("pet_registry")
+    if pet_registry is None:
+        return web.json_response({"error": "pet registry not available"}, status=400)
+    pid = _path_id(request)
+    pet = await pet_registry.get(pid)
+    if pet is None:
+        return web.json_response({"error": "not found"}, status=404)
+
+    if request.method == "DELETE":
+        await pet_registry.clear_avatar(pid)
+        return web.json_response({"ok": True})
+
+    if request.method == "GET":
+        path = pet_registry.avatar_file(pet)
+        if path is None:
+            return web.Response(status=404, text="no photo")
+        kind = os.path.splitext(path)[1].lstrip(".").lower()
+        return web.FileResponse(path, headers={
+            "Content-Type": AVATAR_TYPES.get(kind, "application/octet-stream"),
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        })
+
+    data = await request.read()
+    if not data:
+        return web.json_response({"error": "empty body"}, status=400)
+    try:
+        updated = await pet_registry.set_avatar(pid, data)
+    except ProfileError as e:
+        return web.json_response({"error": str(e)}, status=413)
+    if updated is None:
+        return web.json_response({"error": "not a JPEG, PNG or WebP image"}, status=400)
+    return web.json_response({"pet": _decorate_pet(pet_registry, updated)})
 
 
 async def api_pet_faces(request: web.Request) -> web.Response:

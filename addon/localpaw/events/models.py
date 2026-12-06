@@ -347,6 +347,19 @@ class Pet(Base):
     face_id: Mapped[str | None] = mapped_column(Text)
     photo_path: Mapped[str | None] = mapped_column(Text)
     weight: Mapped[float | None] = mapped_column(REAL)
+    # The profile (3.6.0). All nullable and additive (ADR-0005): a pet created before them has none.
+    # `links_json` is the identities this pet has in OTHER manufacturers' systems, a list of
+    # `{manufacturer, ref, label}`; PetKit's own live in `device_pet_ids_json` because events are
+    # attributed through them. `avatar_path` is a file name under `{data_dir}/avatars`, never under
+    # `faces`: that folder is what the device-facing server hands to devices.
+    species: Mapped[str | None] = mapped_column(Text)
+    breed: Mapped[str | None] = mapped_column(Text)
+    sex: Mapped[str | None] = mapped_column(Text)
+    birthday: Mapped[str | None] = mapped_column(Text)
+    neutered: Mapped[int | None] = mapped_column(Integer)
+    notes: Mapped[str | None] = mapped_column(Text)
+    avatar_path: Mapped[str | None] = mapped_column(Text)
+    links_json: Mapped[str | None] = mapped_column(Text, server_default=text("'[]'"))
     created_at: Mapped[float] = mapped_column(REAL, nullable=False)
 
 

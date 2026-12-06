@@ -65,7 +65,11 @@ _ADDED_COLUMNS = {
     "events": {"parent_event": "TEXT", "pet_ref": "INTEGER"},
     "history_episodes": {"manufacturer": "TEXT", "native_id": "TEXT"},
     "media": {"stitch_state": "TEXT"},
-    "pets": {"device_pet_ids_json": "TEXT"},
+    "pets": {
+        "device_pet_ids_json": "TEXT", "species": "TEXT", "breed": "TEXT", "sex": "TEXT",
+        "birthday": "TEXT", "neutered": "INTEGER", "notes": "TEXT", "avatar_path": "TEXT",
+        "links_json": "TEXT",
+    },
 }
 
 

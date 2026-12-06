@@ -30,9 +30,9 @@ BACKUP_DIR = "pre-import"
 #: `sidebar_offered.flag` must NOT travel: it would stop the new add-on from offering its sidebar panel.
 FILES = ("devices.json", "ble_devices.json", "petkit.db", "petkit.db-wal", "petkit.db-shm",
          "settings_overrides.json", "proxy_upstream.json", "bucket_aes_key.txt")
-#: Directories: pet mugshots. Thumbnails, captures, device logs and certificates are rebuilt or
+#: Directories: pet mugshots and pet profile photos. Thumbnails, captures, device logs and certificates are rebuilt or
 #: regenerated, and the media folder (`/media/petkit`) is shared by both add-ons and stays put.
-DIRS = ("faces",)
+DIRS = ("faces", "avatars")
 
 
 def import_legacy_data(data_dir: str, source_dir: str = SOURCE_DIR) -> list[str]:
