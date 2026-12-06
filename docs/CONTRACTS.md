@@ -105,6 +105,7 @@ project is now called LocalPaw.
 | `homeassistant/{component}/petkit_{id}_{key}/config` | HA discovery JSON | yes |
 | `petkit-local/{id}/state` | JSON object with `state`, `settings` and, where present, `schedule` and other groups | yes |
 | `petkit-local/{id}/availability` | `online` or `offline` | yes |
+| `petkit-local/{id}/control_availability` | `online` or `offline`; Bluetooth accessories only, `offline` while the parent cannot pass a write on | yes |
 | `petkit-local/{id}/event/{entity}` | JSON for an HA `event` entity | no |
 | `petkit-local/{id}/cmd/...` | command from an HA button, switch, number, select or text | no |
 | `petkit-local/pet/{pet_id}/...` | pet state and availability | yes |
@@ -112,7 +113,8 @@ project is now called LocalPaw.
 - `{id}` is the device's numeric id; an accessory has its own id (for example 900001).
 - Every discovery config carries `unique_id` = `object_id` = `petkit_{id}_{key}`, a `device` block with
   `identifiers: ["petkit_{id}"]`, `manufacturer` and `model`, and an `availability` block on the topic
-  above. **`{key}` is the entity key and is user state: it never changes without a migration.**
+  above. A Bluetooth accessory's settable entities carry a list instead, that topic plus
+  `control_availability`, under `availability_mode: all`. **`{key}` is the entity key and is user state: it never changes without a migration.**
 - The exact set of entities per model is pinned by `tests/fixtures/ha_discovery_golden.json` (a hash of each
   rendered config), so an unintended change fails the suite.
 

@@ -1226,6 +1226,23 @@ FOUNTAIN_W7H_DISINFECT_RESULTS: dict[int, str] = {
     16: "aborted (water not hot enough)",
 }
 
+#: `state.cwtState` (clean-water tank) and `state.wtState` (waste tank) on a W7H.
+#: INFERRED: one owner's observation of a live W7H, 2026-12-02 (upstream
+#: alex-so-3/petkit-local PR #60, commit d7b0347), with the tanks in each state.
+#: The fields themselves are firmware-confirmed (`wtState` is `set_prop(0x04)`,
+#: logged "waste tank num now"); only these value meanings are observational.
+#: Nothing says what the codes in between mean, so the sensors render any other
+#: value as the raw number (`ha/discovery.py::_enum_sensor_value_template`)
+#: rather than guess.
+FOUNTAIN_W7H_CLEAN_TANK_STATES: dict[int, str] = {
+    0: "not empty",
+    3: "empty",
+}
+FOUNTAIN_W7H_WASTE_TANK_STATES: dict[int, str] = {
+    1: "not full",
+    2: "full",
+}
+
 #: workProcess is two digits: the tens digit is the phase, the units digit a
 #: detail (22 means paused with a safeWarn reason).
 WORK_PROCESS_PHASE: dict[int, str] = {

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, AsyncIterable, Iterable
 
 from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.ble import ble_command_for
+from petkit_local.devices.ble.relay_policy import write_blocked_reason
 from petkit_local.ha.commands import handle_ha_command
 from petkit_local.devices.base import Refused
 from petkit_local.utils.coerce import to_int
@@ -172,6 +173,15 @@ class CommandRouter:
             return
         if self._command_sink is None:
             log.warning("No MQTT bridge; cannot reach accessory %d", ble_id)
+            return
+        # Same rule as the panel's `api_ble_command`, from the same function. An
+        # accessory has no heartbeat queue to wait in, so a parent off MQTT means
+        # the write has nowhere to go; the control is also unavailable in HA
+        # then (`publisher.publish_ble_control_availability`), so this is mostly
+        # a command HA sent before it heard that.
+        blocked = write_blocked_reason(parent)
+        if blocked:
+            log.warning("Refused %s on accessory %d: %s", entity.key, ble_id, blocked)
             return
 
         raw = message.payload

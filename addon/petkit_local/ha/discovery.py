@@ -139,6 +139,7 @@ def build_discovery_payload(
     command_topic: str | None = None,
     identifiers: list[str] | None = None,
     availability_topic: str | None = None,
+    control_availability_topic: str | None = None,
 ) -> dict[str, Any]:
     """Build the JSON config HA's MQTT discovery expects for one entity.
 
@@ -153,6 +154,12 @@ def build_discovery_payload(
             (e.g. pet id 1 vs. device id 1).
         command_topic: Overrides the per-entity default from
             `command_topic_for`; ignored for read-only components.
+        control_availability_topic: A second availability topic for the
+            entities that take commands only, combined with the device's own
+            under `availability_mode: all`. A Bluetooth accessory needs it: its
+            readings can arrive while its parent has no route for a command
+            (`devices/ble/relay_policy.py`), so a sensor stays available while
+            a switch goes grey. Read-only entities never carry it.
 
     Returns:
         A dict always carrying `name`, `unique_id`, `object_id`, `device`
@@ -275,6 +282,17 @@ def build_discovery_payload(
         payload.pop("state_topic", None)
         payload["image_topic"] = f"petkit-local/{device_id}/{entity.unique_id_suffix}"
         payload["content_type"] = "image/jpeg"
+
+    if control_availability_topic and "command_topic" in payload:
+        # HA's list form: every listed topic must say `online` under `all`.
+        # Same payload words as the device topic, so one retained `offline`
+        # greys the control without touching the entity's own definition.
+        payload["availability"] = [
+            payload["availability"],
+            {"topic": control_availability_topic,
+             "payload_available": "online", "payload_not_available": "offline"},
+        ]
+        payload["availability_mode"] = "all"
 
     return payload
 

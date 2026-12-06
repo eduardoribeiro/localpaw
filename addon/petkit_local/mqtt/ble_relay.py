@@ -26,6 +26,7 @@ from petkit_local.devices.ble.k3 import update_linked_k3
 from petkit_local.devices.ble import ble_command_frame
 from petkit_local.devices.ble.framing import _iter_ble_frames
 from petkit_local.devices.ble.relay_apply import apply_relayed_content
+from petkit_local.devices.ble.relay_policy import write_blocked_reason
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.dicts import dig
 
@@ -181,6 +182,15 @@ class BLERelay:
         """
         if not self._bridge.connected:
             return False
+        # The write is a publish to the PARENT's topic, and nobody holds that
+        # topic unless the parent is on MQTT. Sending anyway was not a failure
+        # anyone saw: the link wait and the resends ran out, and the write was
+        # reported delivered (an ESP32 parent on HTTP, every time).
+        blocked = write_blocked_reason(device)
+        if blocked:
+            log.warning("Not writing cmd %d to %s (id=%d): %s", cmd, ble.ble_type,
+                        ble.petkit_id, blocked)
+            return False
         if ble_command_frame(cmd, 0, payload) is None:
             log.warning("No BLE opcode known for cmd %s (%s id=%d)",
                         cmd, ble.ble_type, ble.petkit_id)
@@ -267,7 +277,9 @@ class BLERelay:
         answer. The throttle is then re-armed so the periodic loop does not
         immediately ask again.
         """
-        if not self._bridge.connected:
+        if not self._bridge.connected or not device.mqtt_connected:
+            # An HTTP-only parent relays readings on its own schedule (event 53),
+            # and there is no HTTP way to ask it for one sooner.
             return False
         await self._ble_connect(device, ble, action=1)
         self._ble_poll_ts[ble.petkit_id] = time.time()
@@ -298,7 +310,10 @@ class BLERelay:
                     if not ble.link_with:
                         continue
                     parent = self._registry.get(ble.link_with)
-                    if parent is not None:
+                    # Skipped, not failed: a parent on HTTP relays its
+                    # accessories' readings unprompted, and `connect` is an MQTT
+                    # publish it would never receive.
+                    if parent is not None and parent.mqtt_connected:
                         await self._poll_ble_accessories(parent)
             except asyncio.CancelledError:
                 raise

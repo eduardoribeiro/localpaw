@@ -395,6 +395,10 @@ _DEEP_CLEAN_STAGE_LABELS = [codes.FOUNTAIN_W7H_DISINFECT_STATES[v]
 _DEEP_CLEAN_RESULT_VALUES = sorted(codes.FOUNTAIN_W7H_DISINFECT_RESULTS)
 _DEEP_CLEAN_RESULT_LABELS = [codes.FOUNTAIN_W7H_DISINFECT_RESULTS[v]
                              for v in _DEEP_CLEAN_RESULT_VALUES]
+_CLEAN_TANK_VALUES = sorted(codes.FOUNTAIN_W7H_CLEAN_TANK_STATES)
+_CLEAN_TANK_LABELS = [codes.FOUNTAIN_W7H_CLEAN_TANK_STATES[v] for v in _CLEAN_TANK_VALUES]
+_WASTE_TANK_VALUES = sorted(codes.FOUNTAIN_W7H_WASTE_TANK_STATES)
+_WASTE_TANK_LABELS = [codes.FOUNTAIN_W7H_WASTE_TANK_STATES[v] for v in _WASTE_TANK_VALUES]
 
 FOUNTAIN_W7H_SENSORS = [
     # Timestamps, not counters. `drink_time` is when the pet last drank; the
@@ -406,13 +410,17 @@ FOUNTAIN_W7H_SENSORS = [
     EntityDef(component="sensor", key="last_pet_detect", name="Last Pet Detected",
               value_path="state.lastPetDetect", device_class="timestamp",
               icon="mdi:cat"),
-    # Integer state codes whose individual values are NOT known — published raw
-    # rather than behind `options`, because a label per code would be invented.
+    # Integer state codes with two values each labelled from one owner's
+    # observation (`codes.FOUNTAIN_W7H_*_TANK_STATES`, inferred). Any other code
+    # still renders as its number, so a state nobody has seen stays visible
+    # rather than blank — and no `device_class="enum"`, which would reject it.
     EntityDef(component="sensor", key="clean_tank_state", name="Clean Water Tank State",
-              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic"),
+              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic",
+              options=_CLEAN_TANK_LABELS, option_values=_CLEAN_TANK_VALUES),
     EntityDef(component="sensor", key="waste_tank_state", name="Waste Tank State",
               value_path="state.wtState", icon="mdi:delete-variant",
-              entity_category="diagnostic"),
+              entity_category="diagnostic",
+              options=_WASTE_TANK_LABELS, option_values=_WASTE_TANK_VALUES),
     # Why the device last restarted. A W7H that connects and then does nothing
     # is a real failure mode — one cost a support round-trip before a reboot
     # fixed it — and this is the field that says a restart happened at all.
@@ -453,8 +461,12 @@ FOUNTAIN_W7H_BINARY_SENSORS = [
     # was already covered elsewhere, so `stg*` had to be the tank. The dedicated
     # getter is what FILLS this field. The whole `stg*` / `wt*` pair is the
     # other way round from what we assumed — see `waste_tank_installed` below.
+    #
+    # No `problem` device class: the drinking tray being full is the normal,
+    # wanted state (owner-confirmed on a live W7H, upstream PR #60), and the
+    # class made HA paint a healthy fountain as an alert.
     EntityDef(component="binary_sensor", key="tray_full", name="Tray Full",
-              value_path="state.stgFullState", device_class="problem",
+              value_path="state.stgFullState",
               icon="mdi:cup-water"),
     # Running states.
     EntityDef(component="binary_sensor", key="heating", name="Heating",

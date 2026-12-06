@@ -681,9 +681,12 @@ class _FakeClient:
         self.sent.append((topic, payload))
 
 
-def _bridge_with(parent_type, ble_type="ctw3", interval=0):
+def _bridge_with(parent_type, ble_type="ctw3", interval=0, mqtt=True):
     reg = DeviceRegistry()
-    reg.get_or_create(petkit_id=10, device_type=parent_type, serial_number="SN10")
+    # On MQTT by default: everything relayed through `thing/service/*` needs a
+    # parent holding a session (`devices/ble/relay_policy.py`).
+    reg.get_or_create(petkit_id=10, device_type=parent_type,
+                      serial_number="SN10").mqtt_connected = mqtt
     ble = BLERegistry()
     ble.register(ble_type=ble_type, petkit_id=700, mac="AABBCCDDEEFF",
                  secret="s", interval=interval, link_with=10)
@@ -815,9 +818,10 @@ def test_a_command_we_have_no_frame_for_is_not_invented():
 # (which send no frame at all) worked. The parent's `ble_relay_over(result=0)`
 # is the only proof the link is up, so the frame waits for it.
 
-def _write_bridge():
+def _write_bridge(parent_type="t5", mqtt=True):
     reg = DeviceRegistry()
-    reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
+    reg.get_or_create(petkit_id=10, device_type=parent_type,
+                      serial_number="SN10").mqtt_connected = mqtt
     ble = BLERegistry()
     ble.register(ble_type="w5", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     bridge = MQTTBridge(reg, _FakePublisher(), ble)
@@ -1535,6 +1539,7 @@ async def test_a_silent_accessory_does_not_stall_the_ha_command_loop():
 
     reg = DeviceRegistry()
     parent = reg.get_or_create(petkit_id=10, device_type="d4sh", serial_number="P")
+    parent.mqtt_connected = True
     ble = BLERegistry()
     acc = ble.register(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     acc.state = {"states": {"powerStatus": 1, "suspendStatus": 0, "mode": 1}}

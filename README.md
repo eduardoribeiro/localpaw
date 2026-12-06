@@ -95,6 +95,8 @@ shell commands or a log upload through it.
 **Confirmed working.** Somebody has run one of these against this and said what happened. Every
 other model below is inference until the same is true of it. The per-model detail (link, firmware
 seen, known issues) is in the [device compatibility catalogue](docs/DEVICE_COMPATIBILITY.md).
+Which models can relay a Bluetooth fountain, and whether you get readings or control through them,
+is in its [architecture and Bluetooth relay matrix](docs/DEVICE_COMPATIBILITY.md#architecture-and-bluetooth-relay-matrix).
 
 | Product | Codename | Camera | On-device AI |
 |---|---|---|---|

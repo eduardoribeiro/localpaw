@@ -179,6 +179,16 @@ onToggle('acc-panel', el => {
 // to. Everything reaches it over Bluetooth, through whoever relays for it.
 // Offline still wins, because without that parent on the network the accessory
 // is not merely idle, it is unaddressable.
+// What an ESP32 parent can and cannot do for a Bluetooth accessory. One text, so the
+// parent's own panel, the accessory and the add guide never disagree. The server says
+// the same in its refusals (devices/ble/relay_policy.py).
+const READINGS_ONLY_NOTE =
+  'is an ESP32 device. Without modified firmware it talks to this add-on over HTTP only, ' +
+  'so it passes on a paired fountain’s readings (battery, filter, water) on its own, ' +
+  'but it cannot pass on a command: the fountain’s controls stay unavailable here and in ' +
+  'Home Assistant. Direct Bluetooth control, through a Home Assistant Bluetooth proxy, is ' +
+  'coming soon.';
+
 function accSummary(a) {
   const seen = a.last_seen ? relTime(a.last_seen) : 'never reported';
   return `<span class="dot ${a.parent_online ? 'on' : 'off'}"></span>
@@ -186,6 +196,7 @@ function accSummary(a) {
     <span class="chip">${esc(a.ble_type.toUpperCase())} · #${esc(a.petkit_id)}</span>
     ${a.parent_online ? '<span class="badge ble">BLE</span>' : '<span class="badge off">offline</span>'}
     ${a.parent_name ? `<span class="badge">relayed by ${esc(a.parent_name)}</span>` : '<span class="badge bad">no parent</span>'}
+    ${a.relay === 'readings_only' ? '<span class="badge">readings only</span>' : ''}
     <span class="grow"></span>
     <span class="mut dp-meta">${esc((a.entities || []).length)} entities · ${esc(seen)}</span>`;
 }
@@ -195,6 +206,9 @@ function accBody(a) {
   const sensors = ents.filter(e => e.component === 'sensor' || e.component === 'binary_sensor');
   const controls = ents.filter(e => ['switch', 'number', 'select'].includes(e.component));
   const actions = ents.filter(e => e.component === 'button');
+  // Everything below that writes, or asks the parent for a reading, needs a parent on
+  // MQTT. Offering it otherwise only produces a refusal.
+  const canWrite = a.relay === 'full';
   return `<div class="dh"></div>
   <div class="meta">
     <div><div class="m-k">Bluetooth address</div><div class="m-v"><code>${esc(a.mac)}</code></div></div>
@@ -213,15 +227,28 @@ function accBody(a) {
     and please say which value worked.</p></div>`
       : ''
   }
-  <div class="card"><h3>Actions${help(
-    'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away. The rest are the accessory’s own — a filter reset carries no settings and is the one write that works before it has ever reported.',
-  )}</h3>
+  ${
+    a.relay === 'readings_only'
+      ? `<div class="card notice"><b>Readings only.</b>
+    <p class="sub" style="margin:6px 0 0">${esc(a.parent_name)} ${esc(READINGS_ONLY_NOTE)}</p></div>`
+      : !canWrite && a.control_blocked
+        ? `<div class="card notice"><b>Cannot be controlled right now.</b>
+    <p class="sub" style="margin:6px 0 0">${esc(a.control_blocked)}.</p></div>`
+        : ''
+  }
+  ${
+    canWrite
+      ? `<div class="card"><h3>Actions${help(
+          'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away. The rest are the accessory’s own — a filter reset carries no settings and is the one write that works before it has ever reported.',
+        )}</h3>
     <div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">Read now</button>${actions
       .map(
         e =>
           `<button class="act" data-action="press-entity" data-id="${esc(a.petkit_id)}" data-key="${esc(e.key)}" data-kind="ble" data-name="${esc(e.name)}">${esc(e.name)}</button>`,
       )
-      .join('')}</div></div>
+      .join('')}</div></div>`
+      : ''
+  }
   ${
     sensors.length
       ? `<div class="card"><h3>State</h3>
@@ -230,7 +257,7 @@ function accBody(a) {
       : `<div class="card"><h3>State</h3><p class="mut" style="margin:0">Nothing reported yet. An accessory only speaks when its parent is asked to open a Bluetooth session to it.</p></div>`
   }
   ${
-    controls.length
+    controls.length && canWrite
       ? `<div class="card"><h3>Controls</h3><div class="ctrls">${controls
           .map(e => controlRow(a.petkit_id, e, 'ble'))
           .join('')}</div>
@@ -822,6 +849,12 @@ function renderPanelBody(d) {
     "The device never goes looking for accessories: it asks us for a list of Bluetooth addresses and scans for exactly those, and no firmware can report a new one back. Pairing normally happens in PetKit's app, so with the app gone it has to be entered here.",
   )}</h3>
     <p class="sub">A Pura Air spray or an EverSweet fountain has no network of its own — this device relays for it over Bluetooth.</p>
+    ${
+      d.ble_relay === 'readings_only'
+        ? `<div class="card notice"><b>Readings only through this device.</b>
+    <p class="sub" style="margin:6px 0 0">This ${esc(d.name || d.type.toUpperCase())} ${esc(READINGS_ONLY_NOTE)}</p></div>`
+        : ''
+    }
     ${
       (d.ble || []).length
         ? `<table class="stbl"><tbody>${d.ble
