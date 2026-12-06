@@ -3,16 +3,20 @@ import { onAction } from './delegate.js';
 
 // ---------------- Capture ----------------
 async function loadCapture() {
-  const c = await api('capture');
+  const [c, info] = await Promise.all([api('capture'), api('info')]);
   const v = document.getElementById('capView');
+  const writable = !!info.settings_writable;
+  // The switch itself: the same `save-setting` handler the proxy switches use (setup.js).
+  const toggle = `<div class="ctrls"><label class="ctrl"><span>Traffic capture<br><span class="mut" style="font-size:11px">record HTTP + MQTT to JSONL, applied immediately, no restart</span></span><span class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} ${writable ? '' : 'disabled'} data-change="save-setting" data-key="capture"><span class="sl"></span></span></label></div>${writable ? '' : '<p><span class="badge warn">read-only: running outside Home Assistant</span></p>'}`;
   const what =
     '<p class="sub">Capture records raw device traffic to <code>.jsonl</code> files (one JSON object per line) for protocol analysis — every HTTP request/response and every MQTT frame. Use it to reverse-engineer new payloads or debug a device that won\'t connect.</p>' +
     '<div class="card" style="border-color:var(--warn);margin:0 0 14px"><p style="margin:0"><b>⚠ Every capture is sensitive.</b> These files are a verbatim recording of everything your device said and was told — nothing in them is filtered, because a capture is only useful if it is exact. Expect your <b>Wi-Fi SSID</b>, LAN addresses, the device serial and its signing secret in any of them, and in the <b>proxy</b> ones the full exchanges with PetKit <b>including your account credentials</b>. Read one before you send it anywhere.</p></div>';
   if (!c.enabled) {
     v.innerHTML =
       '<h3>Capture is off</h3>' +
+      toggle +
       what +
-      '<p class="sub">Turn <b>Traffic capture</b> on in <a data-action="goto-tab" data-tab="setup">Setup → Settings</a> to start recording to <code>' +
+      '<p class="sub">Turn <b>Traffic capture</b> on above to start recording to <code>' +
       esc(c.dir || '/data/capture') +
       '</code>. It applies immediately — there is no configuration option and no restart.</p>';
     return;
@@ -20,6 +24,7 @@ async function loadCapture() {
   if (!c.files.length) {
     v.innerHTML =
       '<h3>Capture is on</h3>' +
+      toggle +
       what +
       '<p class="mut">No files yet at <code>' +
       esc(c.dir) +
@@ -28,6 +33,7 @@ async function loadCapture() {
   }
   v.innerHTML =
     '<h3>Capture files</h3>' +
+    toggle +
     what +
     '<table><thead><tr><th>File</th><th>Lines</th><th>Size</th><th></th></tr></thead><tbody>' +
     c.files

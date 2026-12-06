@@ -2195,6 +2195,61 @@ button.help[aria-expanded='true'] {
   color: var(--accent2);
   border-bottom-color: var(--accent2);
 }
+/* Settings: a menu on the left, one section on the right (nav.js). */
+.setgrid {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.setnav {
+  flex-direction: column;
+  border: 0;
+  background: none;
+  gap: 2px;
+  position: sticky;
+  top: 70px;
+  margin: 0;
+}
+.setnav button {
+  text-align: left;
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+.setnav button.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent2);
+}
+.setbody {
+  min-width: 0;
+}
+.actbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.actbar .pagetitle {
+  margin: 0;
+}
+.actbar .viewswitch {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .setgrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .setnav {
+    flex-direction: row;
+    overflow-x: auto;
+    position: static;
+  }
+  .setnav button {
+    white-space: nowrap;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .drawer {
     transition: none;
