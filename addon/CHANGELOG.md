@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.5.0
+
+- **Activity is one place, laid out like Home Assistant's Activity page.** The Timeline now has a big date
+  with *Today · Sunday* above it and a summary line, previous / **Today** / next buttons and a calendar
+  button, a search box, the category chips with their counts, a spine down the day with a dot per session,
+  and an **hour scale on the right** (newest at the top, a bar as long as that hour was busy; click an hour
+  to jump to it, the current hour is highlighted). The session cards, photos and Debug info are unchanged.
+- **A device dropdown on the right of the Activity bar** narrows both the Timeline and the Logs to one device.
+  Log rows that arrive afterwards follow the filter too, and so does the log download.
+- **History is its own page** (Activity, History): the Device history and Feeding history cards moved there
+  from the Timeline, open by default. Reading a past day is now just the Timeline's date buttons.
+
 ## 3.3.0
 
 - **Settings is organised into sections** with a menu on the left: **Connection** (version, addresses, broker and

@@ -1,13 +1,15 @@
 import { BASE, api, esc } from './core.js';
-import { onAction, onChange } from './delegate.js';
+import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
+import { setLogDevice } from './log.js';
 
 // ---------------- Timeline ----------------
 let TL_DATE = null,
   TL_FILTER = 'all',
   TL_DEVICE = '',
   TL_PET = '',
-  TL_MULTIDEV = false;
+  TL_MULTIDEV = false,
+  TL_SEARCH = '';
 // Debug state lives at module scope on purpose. A card whose data changed is
 // rebuilt from markup (see `reconcile`), so anything held on its elements is
 // lost — but a global survives, and sessionCard() re-renders open panels
@@ -150,18 +152,23 @@ function visibleFilters(counts) {
   return TL_FILTERS.filter(([k]) => k === 'all' || k === TL_FILTER || (counts && counts[k]));
 }
 
-function controlsHtml(ds, pets, counts) {
-  return `<div class="card" data-tlkey="controls">
-    <div class="row" style="align-items:center;margin-bottom:10px">
-      <button class="ghost act" data-action="tl-shift" data-n="-1">◂</button>
-      <input type="date" id="tlDate" value="${esc(TL_DATE)}" data-change="tl-date" style="width:auto">
-      <button class="ghost act" id="tlNext" data-action="tl-shift" data-n="1">▸</button>
-      <select id="tlDevice" data-change="tl-device" style="width:auto">
-        <option value="">All devices</option>
-        ${ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)} #${esc(d.id)}</option>`).join('')}
-      </select>
-      <span class="grow"></span>
+function controlsHtml(pets, counts) {
+  return `<div class="tl-controls" data-tlkey="controls">
+    <div class="tl-head">
+      <div>
+        <div class="tl-kicker" id="tlKicker"></div>
+        <h2 class="tl-date" id="tlBig"></h2>
+        <div class="mut tl-sum" id="tlSum"></div>
+      </div>
+      <div class="tl-nav">
+        <button class="round" data-action="tl-shift" data-n="-1" aria-label="Previous day">‹</button>
+        <button class="round wide" id="tlToday" data-action="tl-today">Today</button>
+        <button class="round" id="tlNext" data-action="tl-shift" data-n="1" aria-label="Next day">›</button>
+        <button class="round" data-action="tl-cal" aria-label="Pick a date" title="Pick a date">📅</button>
+        <input type="date" id="tlDate" class="tl-datepick" data-change="tl-date" tabindex="-1" aria-hidden="true">
+      </div>
     </div>
+    <input type="search" id="tlSearch" class="tl-search" data-input="tl-search" placeholder="Search activity" aria-label="Search activity" autocomplete="off" value="${esc(TL_SEARCH)}">
     ${
       pets.length
         ? `<div class="row tl-filterbar" style="align-items:center">
@@ -197,13 +204,34 @@ function controlsHtml(ds, pets, counts) {
 function patchControls(card, data) {
   const date = card.querySelector('#tlDate');
   if (date && date.value !== TL_DATE) date.value = TL_DATE;
+  const isToday = TL_DATE >= todayLocal();
   const next = card.querySelector('#tlNext');
-  if (next) {
-    const stop = TL_DATE >= todayLocal();
-    if (next.disabled !== stop) next.disabled = stop;
-  }
-  const sel = card.querySelector('#tlDevice');
-  if (sel && sel.value !== TL_DEVICE) sel.value = TL_DEVICE;
+  if (next && next.disabled !== isToday) next.disabled = isToday;
+  const today = card.querySelector('#tlToday');
+  if (today && today.disabled !== isToday) today.disabled = isToday;
+  // "Today · Sunday" / "Yesterday · Saturday" over the date, then what is in it.
+  const day = new Date(TL_DATE + 'T12:00:00');
+  const weekday = day.toLocaleDateString(undefined, { weekday: 'long' });
+  const diff = Math.round((new Date(todayLocal() + 'T12:00:00') - day) / 86400000);
+  // "Today · Sunday": the relative word and the weekday both come from the browser's locale, so the
+  // kicker is never half in one language.
+  const rel = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const word = diff === 0 || diff === 1 ? rel.format(-diff, 'day') : '';
+  setText(
+    card.querySelector('#tlKicker'),
+    word ? `${word.charAt(0).toUpperCase()}${word.slice(1)} · ${weekday}` : weekday,
+  );
+  const sameYear = day.getFullYear() === new Date().getFullYear();
+  setText(
+    card.querySelector('#tlBig'),
+    day.toLocaleDateString(
+      undefined,
+      sameYear
+        ? { month: 'long', day: 'numeric' }
+        : { month: 'long', day: 'numeric', year: 'numeric' },
+    ),
+  );
+  setText(card.querySelector('#tlSum'), summaryLine(data));
   const dbg = card.querySelector('input[data-change="tl-debug"]');
   if (dbg && dbg.checked !== TL_DEBUG) dbg.checked = TL_DEBUG;
   card.querySelectorAll('[data-action="tl-pet"]').forEach(b => {
@@ -214,6 +242,87 @@ function patchControls(card, data) {
     setText(b.querySelector('.chip-n'), String(data.counts[b.dataset.k] ?? 0));
   });
 }
+
+// "17 sessions · 12 toileting · 5 feeding": every chip with something in it, but not the total twice.
+function summaryLine(data) {
+  const n = data.sessions.length;
+  const parts = TL_FILTERS.filter(([k]) => k !== 'all' && (data.counts || {})[k]).map(
+    ([k, label]) => `${data.counts[k]} ${label.toLowerCase()}`,
+  );
+  return [`${n} session${n === 1 ? '' : 's'}`, ...parts].join(' · ');
+}
+
+// ---- the hour scale on the right ----------------------------------------------------------------
+// One row per hour, newest at the top like the list, a bar as long as that hour was busy. A row jumps
+// to its first card; the row of the current hour (today only) is ringed.
+function hourOf(s) {
+  return new Date((s.display_ts ?? s.ts) * 1000).getHours();
+}
+function scrubHtml(sessions) {
+  const counts = new Array(24).fill(0);
+  for (const s of sessions) counts[hourOf(s)]++;
+  const max = Math.max(1, ...counts);
+  const nowH = TL_DATE === todayLocal() ? new Date().getHours() : -1;
+  const label = h => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
+  let html = '';
+  for (let h = 23; h >= 0; h--) {
+    const c = counts[h];
+    html += `<button class="sc-row${c ? ' has' : ''}${h === nowH ? ' now' : ''}" data-action="tl-jump" data-h="${h}"${c ? '' : ' tabindex="-1"'} aria-label="${c} at ${label(h)}">
+      <span class="sc-l">${h % 3 === 0 ? label(h) : ''}</span><span class="sc-bar"><i style="width:${c ? Math.max(12, Math.round((c / max) * 100)) : 0}%"></i></span></button>`;
+  }
+  return html;
+}
+onAction('tl-jump', el => {
+  const card = document.querySelector(`#tlList [data-hour="${el.dataset.h}"]`);
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// ---- the device dropdown lives in the Activity bar, and serves the Timeline and the Logs ---------
+function syncDeviceSelect(ds) {
+  const sel = document.getElementById('actDevice');
+  if (!sel) return;
+  const opts =
+    '<option value="">All devices</option>' +
+    ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)} #${esc(d.id)}</option>`).join('');
+  if (sel.dataset.shape !== opts) {
+    sel.innerHTML = opts;
+    sel.dataset.shape = opts;
+  }
+  if (sel.value !== TL_DEVICE) sel.value = TL_DEVICE;
+}
+onChange('act-device', el => {
+  setLogDevice(el.value);
+  tlSetDevice(el.value);
+});
+
+// ---- search: narrows the cards already on screen, no new request -----------------------------
+function applySearch() {
+  const q = TL_SEARCH.trim().toLowerCase();
+  const list = document.getElementById('tlList');
+  if (!list) return;
+  let shown = 0;
+  list.querySelectorAll('.tl-card').forEach(c => {
+    const hit = !q || c.textContent.toLowerCase().includes(q);
+    if (c.hidden === hit) c.hidden = !hit;
+    if (hit) shown++;
+  });
+  const none = document.getElementById('tlNoMatch');
+  if (none) none.hidden = !q || shown > 0;
+}
+onInput('tl-search', el => {
+  TL_SEARCH = el.value;
+  applySearch();
+});
+onAction('tl-today', () => {
+  TL_DATE = todayLocal();
+  loadTimeline();
+});
+onAction('tl-cal', () => {
+  const d = document.getElementById('tlDate');
+  if (!d) return;
+  if (d.showPicker) d.showPicker();
+  else d.focus();
+});
 
 async function loadTimeline() {
   if (!TL_DATE) TL_DATE = todayLocal();
@@ -238,33 +347,38 @@ async function loadTimeline() {
     return;
   }
 
-  let controls = v.querySelector('[data-tlkey="controls"]');
-  // Only the option list and the chip set justify rebuilding this card; the
-  // selections and counts are patched in place below.
-  const shape = controlsHtml(ds, pets, data.counts);
+  syncDeviceSelect(ds);
+  // The page: a main column and the hour scale. Built once; every refresh patches inside it.
+  let main = v.querySelector('.tl-main');
+  if (!main) {
+    v.textContent = '';
+    TL_CARD_HTML.clear();
+    v.insertAdjacentHTML(
+      'afterbegin',
+      '<div class="tl-main"></div><aside class="tl-scrub" id="tlScrub" aria-label="Activity by hour"></aside>',
+    );
+    main = v.querySelector('.tl-main');
+  }
+  let controls = main.querySelector('[data-tlkey="controls"]');
+  // Only the chip set and the pet chips justify rebuilding this; the selections and counts are
+  // patched in place below.
+  const shape = controlsHtml(pets, data.counts);
   if (!controls || TL_CARD_HTML.get('controls') !== shape) {
     const tmp = document.createElement('div');
     tmp.innerHTML = shape;
     const fresh = tmp.firstElementChild;
     if (controls) controls.replaceWith(fresh);
-    else v.prepend(fresh);
+    else main.prepend(fresh);
     controls = fresh;
     TL_CARD_HTML.set('controls', shape);
   }
   patchControls(controls, data);
 
-  let list = v.querySelector('#tlList');
+  let list = main.querySelector('#tlList');
   if (!list) {
     list = document.createElement('div');
     list.id = 'tlList';
-    v.appendChild(list);
-  }
-  // The container ships with a "…" placeholder in index.html, and it is a TEXT
-  // node. Reassigning innerHTML used to wipe it; inserting our own elements
-  // beside it does not, so it sat between the controls and the first card.
-  // Anything here that is not ours is left over from before we owned the view.
-  for (const node of [...v.childNodes]) {
-    if (node !== controls && node !== list) node.remove();
+    main.appendChild(list);
   }
   const items = data.sessions.length
     ? data.sessions.map(s => ({ key: 's' + s.id, html: sessionCard(s) }))
@@ -275,6 +389,23 @@ async function loadTimeline() {
         },
       ];
   reconcile(list, items);
+  // A search that matches nothing says so, rather than leaving an empty page.
+  let none = main.querySelector('#tlNoMatch');
+  if (!none) {
+    none = document.createElement('p');
+    none.id = 'tlNoMatch';
+    none.className = 'mut tl-nomatch';
+    none.hidden = true;
+    none.textContent = 'Nothing on this day matches your search.';
+    main.appendChild(none);
+  }
+  applySearch();
+  const scrub = v.querySelector('#tlScrub');
+  const scrubMarkup = scrubHtml(data.sessions);
+  if (scrub && scrub.dataset.shape !== scrubMarkup) {
+    scrub.innerHTML = scrubMarkup;
+    scrub.dataset.shape = scrubMarkup;
+  }
 
   v.classList.toggle('dbg', TL_DEBUG);
   observeLazyVideos();
@@ -295,12 +426,14 @@ function tlSetFilter(k) {
 }
 function tlSetDevice(v) {
   TL_DEVICE = v;
+  const sel = document.getElementById('actDevice');
+  if (sel && sel.value !== v) sel.value = v;
+  setLogDevice(v);
   loadTimeline();
 }
 onAction('tl-shift', el => tlShiftDay(Number(el.dataset.n)));
 onAction('tl-filter', el => tlSetFilter(el.dataset.k));
 onChange('tl-date', el => tlSetDate(el.value));
-onChange('tl-device', el => tlSetDevice(el.value));
 onAction('tl-pet', el => {
   TL_PET = el.dataset.k;
   loadTimeline();
@@ -512,7 +645,7 @@ function sessionCard(s) {
   const primary = subs.filter(e => !e.detail),
     detail = subs.filter(e => e.detail);
 
-  return `<div class="card tl-card">
+  return `<div class="card tl-card${s.event_kind === 'error' ? ' tl-alert' : ''}" data-hour="${hourOf(s)}">
     ${TL_MULTIDEV ? `<span class="tl-dev">${esc(s.device_name || '')}</span>` : ''}
     ${tlRow(s.display_ts ?? s.ts, head, s.media, true, s.id)}
     ${primary.map(e => tlRow(e.ts, esc(e.label || e.event_type || ''), e.media, false, e.id)).join('')}

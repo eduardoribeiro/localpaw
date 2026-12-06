@@ -103,11 +103,27 @@ function pretty(s) {
 // agree on that, so the test lives here and they share it.
 const isHeartbeat = e => e.kind === 'http' && /heartbeat/.test(e.summary || '');
 
+// Which device the Activity dropdown narrowed the live log to ('' = all). Rows without a device (a
+// proxy note, a service line) are hidden while one device is chosen, like the other filters.
+let LOG_DEV = '';
+const logRowShown = e => !LOG_DEV || String(e.device_id) === LOG_DEV;
+function applyLogDevice() {
+  const v = document.getElementById('logView');
+  if (!v) return;
+  v.querySelectorAll('.l').forEach(n => {
+    n.hidden = !!LOG_DEV && n.dataset.dev !== LOG_DEV;
+  });
+}
+function setLogDevice(id) {
+  LOG_DEV = id ? String(id) : '';
+  applyLogDevice();
+}
+
 function makeLogNode(e) {
   const hb = isHeartbeat(e);
   const dt = e.detail ? logDetailText(e.detail) : '';
   return (
-    `<div class="l ${dt ? 'exp' : ''}" data-hb="${hb ? 1 : 0}"${dt ? ' data-action="toggle-log"' : ''}>` +
+    `<div class="l ${dt ? 'exp' : ''}" data-hb="${hb ? 1 : 0}" data-dev="${e.device_id != null ? esc(e.device_id) : ''}"${logRowShown(e) ? '' : ' hidden'}${dt ? ' data-action="toggle-log"' : ''}>` +
     `<div class="lh"><span class="mut">${fmtTs(e.ts)}</span><span class="k ${esc(e.kind)}">${esc(e.kind)}</span>` +
     `${e.device_id != null ? `<span class="mut">#${esc(e.device_id)}</span>` : ''}<span class="lsum">${esc(e.summary)}</span>` +
     // Inside the row, which also carries data-action="toggle-log". `delegate`
@@ -177,7 +193,7 @@ onAction('clear-log', () => clearLog());
 // silently ignored.
 function downloadLog() {
   const hideHb = document.getElementById('hideHb').checked;
-  const rows = LOG.rows.filter(e => !(hideHb && isHeartbeat(e)));
+  const rows = LOG.rows.filter(e => !(hideHb && isHeartbeat(e)) && logRowShown(e));
   if (!rows.length) return toast('Nothing to download yet');
   const text = rows
     .map(e => {
@@ -303,4 +319,4 @@ onInput('devlog-grep', el => {
   _devlogT = setTimeout(readDeviceLog, 200);
 });
 
-export { DEVLOG_REASONS, pushLog, loadDeviceLogs };
+export { DEVLOG_REASONS, pushLog, loadDeviceLogs, setLogDevice };

@@ -8,12 +8,14 @@ import { loadProvision } from './provision.js';
 import { loadTimeline, tlSetDevice } from './timeline.js';
 import { closeDrawer } from './cards.js';
 import { loadPets } from './pets.js';
+import { initDeviceHistory } from './device-history.js';
+import { initFeedingHistory } from './feeding-history.js';
 
 // The top bar has four places; two of them hold several views behind their own menu, so nothing was
 // removed, only regrouped:
 //   Devices   the card grid and the device drawer
 //   Pets      the pet list
-//   Activity  Timeline | Logs
+//   Activity  Timeline | Logs | History
 //   Settings  Connection, Storage, Diagnostics, Cloud proxy, Patchers, Bluetooth set-up
 // A view is a name, the `tab-<name>` section element that shows it, and a loader. Several views can
 // share one section (the three Setup views are the same element with a different section rendered).
@@ -22,6 +24,13 @@ const VIEWS = {
   pets: { tab: 'pets', load: () => loadPets() },
   timeline: { tab: 'timeline', load: () => loadTimeline() },
   log: { tab: 'log', load: () => loadDeviceLogs() },
+  history: {
+    tab: 'history',
+    load: () => {
+      initDeviceHistory();
+      initFeedingHistory();
+    },
+  },
   connection: { tab: 'setup', load: () => loadSetup('connection') },
   storage: { tab: 'setup', load: () => loadSetup('storage') },
   diagnostics: { tab: 'capture', load: () => loadCapture() },
@@ -32,7 +41,7 @@ const VIEWS = {
 const GROUPS = {
   devices: { views: ['devices'] },
   pets: { views: ['pets'] },
-  activity: { views: ['timeline', 'log'], switchId: 'subActivity' },
+  activity: { views: ['timeline', 'log', 'history'], switchId: 'subActivity' },
   settings: {
     views: ['connection', 'storage', 'diagnostics', 'proxy', 'patchers', 'provision'],
     switchId: 'subSettings',
@@ -68,6 +77,8 @@ function show(group, view) {
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   });
+  // The device dropdown narrows the Timeline and the Logs; the History page has its own pickers.
+  document.getElementById('actDevice').classList.toggle('hidden', v === 'history');
   // Devices needs an entry now: refreshes are skipped while the tab is
   // hidden, so coming back to it has to repaint rather than wait for a tick.
   VIEWS[v].load();
