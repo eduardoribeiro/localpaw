@@ -20,6 +20,7 @@ from localpaw.config import Config
 from localpaw.devices.ble import BLERegistry
 from localpaw.devices.registry import DeviceRegistry
 from localpaw.events.store import EventStore
+from localpaw.main.migrate import import_legacy_data
 from localpaw.ha.publisher import HAPublisher
 from localpaw.http.redact import RedactionPolicy
 from localpaw.http.server import create_app
@@ -159,6 +160,8 @@ async def _on_device_seen(ha_publisher: HAPublisher | None, device: Device) -> N
 
 def build_services(config: Config, args: argparse.Namespace) -> Services:
     """Build the device-facing app and everything that outlives a request."""
+    # Before anything reads the registries: a first start after the rename imports the old data.
+    import_legacy_data(config.data_dir)
     registry = DeviceRegistry(persist_path=f"{config.data_dir}/devices.json")
     ble_registry = BLERegistry(persist_path=f"{config.data_dir}/ble_devices.json")
     hub = EventHub()
