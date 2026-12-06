@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.3.0
+
+- **Settings is organised into sections** with a menu on the left: **Connection** (version, addresses, broker and
+  Home Assistant link), **Storage** (media and history retention), **Diagnostics** (the traffic-capture switch
+  and the capture files together), **Cloud proxy** (proxy mode, its guards and the blocked attempts),
+  **Patchers** and **Bluetooth set-up** (the classic form; the Add device wizard is the guided way).
+  Everything that was on the old Setup, Capture, Patchers and Provision pages is still there, in one place.
+- **The traffic-capture switch moved** from the old Setup page to Diagnostics, next to the files it produces.
+- **Activity has a title and the Timeline / Logs switch beside it.** If the event store is not running, the
+  Timeline says so instead of failing silently.
+- Wording across the panel no longer refers to tabs that were renamed (Setup, Provision, Log).
+
 ## 3.2.0
 
 - **Add device is now a guided wizard.** Press **Add device** and choose the brand (PetKit today; Petlibro and

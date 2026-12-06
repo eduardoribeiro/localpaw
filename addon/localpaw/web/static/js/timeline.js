@@ -230,7 +230,11 @@ async function loadTimeline() {
   const v = document.getElementById('timelineView');
   // No event store (a bare run, or it failed to open): say so instead of throwing on the missing counts.
   if (!data || data.error) {
-    v.innerHTML = `<div class="empty"><div class="big">⚠</div><b>The timeline is not available</b><p class="mut">${esc((data && data.error) || 'no answer')}</p></div>`;
+    v.textContent = '';
+    v.insertAdjacentHTML(
+      'afterbegin',
+      `<div class="empty"><div class="big">⚠</div><b>The timeline is not available</b><p class="mut">${esc((data && data.error) || 'no answer')}</p></div>`,
+    );
     return;
   }
 

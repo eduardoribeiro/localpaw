@@ -2248,6 +2248,8 @@ button.help[aria-expanded='true'] {
   }
   .setnav button {
     white-space: nowrap;
+  }
+}
 /* The Add device wizard (wizard.js). */
 .wiz {
   width: min(620px, 94vw);
