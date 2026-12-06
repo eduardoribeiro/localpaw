@@ -58,7 +58,7 @@ dispense quantities as unverified on this model. Disabling `mqtt_tls` caused a
 signup loop after one restart, so leave it enabled.
 
 Payload capture and proxy mode are **not** options here. Both are things you turn on
-while watching a device, so they live in the panel's **Setup → Settings**, take
+while watching a device, so they live in the panel's **Settings** (**Cloud proxy** and **Diagnostics**), take
 effect immediately, and persist to `/data/settings_overrides.json`.
 
 ## Ports
@@ -107,7 +107,7 @@ Web Bluetooth provisioning needs a secure context. This app deliberately does
 not manufacture one for you with a second, self-signed HTTPS port — that would
 publish the whole API to the LAN again. Provisioning needs Home Assistant served
 over HTTPS with a certificate your browser trusts. A localhost proxy on the
-computer with Bluetooth also counts as a secure context. The Provision tab
+computer with Bluetooth also counts as a secure context. The Add device wizard (and Settings, Bluetooth set-up)
 explains this when Home Assistant is served over plain HTTP.
 
 Port 9000 likewise accepts uploads without authentication — it stands in for
@@ -248,7 +248,7 @@ The full per-model matrix is in the [device compatibility catalogue](https://git
   to attach to an issue.
 - The **Setup** tab has connection diagnostics and the exact values a device
   needs.
-- Turning on **Traffic capture** (Setup → Settings) records raw payloads to
+- Turning on **Traffic capture** (Settings, Diagnostics) records raw payloads to
   `/data/capture/*.jsonl`. That is the single most useful thing to attach when
   something is wrong for a device model this project has not verified — see the
   supported-device table in the repository README for which those are.
@@ -283,7 +283,7 @@ panel: an exposed standalone panel must be protected by the operator.
 
 The service keeps up to five 2 MiB diagnostic files under
 `/data/diagnostics/service.jsonl` (or the configured standalone data directory).
-The Log tab's **Persistent service diagnostics** section shows recent entries.
+The **Activity, Logs** page's **Persistent service diagnostics** section shows recent entries.
 To avoid saving device credentials and other runtime data, the files contain log
 levels, source locations, static message templates and exception class names;
 interpolated values, exception messages and tracebacks are not stored. They are
