@@ -225,6 +225,13 @@ let TAB_FOR = null;
   }
 }
 
+// Open a device's drawer on a given tab (the wizard hands off here). Takes effect on the next paint.
+function showDeviceTab(id, tab) {
+  if (!TABS.some(([k]) => k === tab)) return;
+  DRAWER_TAB = tab;
+  TAB_FOR = Number(id);
+}
+
 function splitTabs(html) {
   const parts = {};
   let tab = 'overview';
@@ -1206,6 +1213,7 @@ async function refreshDevice(id) {
 }
 
 export {
+  showDeviceTab,
   DEV_DETAIL,
   devPanel,
   ENTITY_SECTION,

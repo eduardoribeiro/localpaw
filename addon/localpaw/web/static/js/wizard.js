@@ -1,0 +1,495 @@
+import { api, esc, relTime } from './core.js';
+import { onAction, onInput } from './delegate.js';
+import { runProvision, provisionWarning, provisionUrlWarning, tzOptions } from './provision.js';
+import { showDeviceTab } from './devices.js';
+import { openDevice } from './cards.js';
+
+// The Add device wizard: one dialog, a short list of steps per way of connecting a device.
+//
+// A way of connecting is an entry in METHODS with its own `steps`. A Bluetooth proxy or another
+// brand's Wi-Fi set-up is a new entry, not a new dialog; the first step (choose how) is shared and
+// the stepper, the buttons and the focus handling are generic. Each step has
+//   label   its name in the stepper
+//   render  (w) -> HTML for the body (every dynamic value goes through esc())
+//   nav     (w) -> the buttons: {label, action, primary, disabled}
+//   enter   (w) -> optional, runs when the step is shown
+// and acts through `data-action="wiz-..."` handlers registered at the bottom. Nothing here sends a
+// device a command: Bluetooth provisioning is the existing engine in provision.js, driven through
+// a reporter, and the relay method only opens the parent device's own panel.
+
+//: The wizard's one piece of state. Cleared when the dialog closes, so a Wi-Fi password is never kept.
+let W = fresh();
+function fresh() {
+  return { brand: null, method: null, i: 0, d: {}, watcher: null };
+}
+
+const dlg = () => document.getElementById('addDlg');
+const body = () => document.getElementById('wizBody');
+
+// ---- the Bluetooth set-up method -------------------------------------------------------------
+// What the progress bar shows, in order. `stage()` calls from the engine move it along; the last
+// two are ours: the engine is done once the device has been told, and the device is only really
+// added when it first calls LocalPaw.
+const STAGES = [
+  ['choose', 'Choose the device in your browser’s Bluetooth prompt', 8],
+  ['connect', 'Connect over Bluetooth', 22],
+  ['identify', 'Ask the device who it is', 38],
+  ['credentials', 'Send the Wi-Fi details and this server’s address', 55],
+  ['join', 'Wait for it to join your Wi-Fi', 72],
+  ['finish', 'Finish setting up', 86],
+  ['appear', 'Wait for it to call LocalPaw', 94],
+];
+const stageIndex = name => STAGES.findIndex(s => s[0] === name);
+
+const prepareStep = {
+  label: 'Get ready',
+  async enter(w) {
+    w.d.info = w.d.info || (await api('info').catch(() => ({})));
+    paint();
+  },
+  render(w) {
+    const hasBt = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+    const warn = provisionWarning(hasBt, window.isSecureContext);
+    w.d.blocked = !!warn.card;
+    return `<p class="mut">Get the device into pairing mode. It will join your Wi-Fi and then call this app.</p>
+    <ol class="wiz-list">
+      <li><b>Power it on</b> and let it finish starting.</li>
+      <li><b>Put it in pairing mode:</b> hold its Wi-Fi / reset button until it starts advertising over Bluetooth. How that looks depends on the model, so check its manual if you are unsure.</li>
+      <li><b>Stay close</b> to it with Bluetooth switched on, in Chrome or Edge.</li>
+    </ol>
+    ${warn.card ? `<div class="card notice">${warn.card}</div>` : ''}
+    <p class="mut wiz-note">A fountain or purifier has no Wi-Fi of its own. Add it with <b>Add through another device (relay)</b> instead.</p>`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'Next', action: 'wiz-next', primary: true, disabled: w.d.blocked },
+  ],
+};
+
+const networkStep = {
+  label: 'Network',
+  async enter(w) {
+    w.d.info = w.d.info || (await api('info').catch(() => ({})));
+    if (w.d.server === undefined) w.d.server = w.d.info.api_url || '';
+    if (w.d.tz === undefined) w.d.tz = String(-new Date().getTimezoneOffset() / 60);
+    paint();
+  },
+  render(w) {
+    const warns = provisionUrlWarning(w.d.server || '')
+      .map(h => `<div class="card notice">${h}</div>`)
+      .join('');
+    return `<p class="mut">The network the device will join, and the address it will call. The password goes from this page straight to the device over Bluetooth. It is not sent to LocalPaw or anyone else.</p>
+    <label class="mut field-label">Wi-Fi name (SSID)</label>
+    <input data-input="wiz-field" data-field="ssid" value="${esc(w.d.ssid || '')}" autocomplete="off">
+    <label class="mut field-label">Wi-Fi password</label>
+    <input data-input="wiz-field" data-field="pass" type="password" value="${esc(w.d.pass || '')}" autocomplete="off">
+    <label class="mut field-label">Server address the device will call</label>
+    <input data-input="wiz-field" data-field="server" value="${esc(w.d.server || '')}">
+    <div id="wizUrlWarn">${warns}</div>
+    <details class="adv"><summary>Time zone</summary>
+      <p class="mut">The device has no clock settings of its own, so it takes this offset. The detected one is selected.</p>
+      <select data-input="wiz-field" data-field="tz">${tzOptions(Number(w.d.tz))}</select></details>`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    {
+      label: 'Next',
+      action: 'wiz-next',
+      primary: true,
+      disabled: !(w.d.ssid && w.d.pass && w.d.server),
+    },
+  ],
+};
+
+function progressHtml(w) {
+  const cur = stageIndex(w.d.stage || 'choose');
+  const pct = w.d.phase === 'found' ? 100 : STAGES[Math.max(cur, 0)][2];
+  const items = STAGES.map(([, label], k) => {
+    const state = w.d.phase === 'found' || k < cur ? 'done' : k === cur ? 'now' : '';
+    const mark = state === 'done' ? '✓' : state === 'now' ? '●' : '○';
+    return `<li class="${state}"><span aria-hidden="true">${mark}</span> ${esc(label)}</li>`;
+  }).join('');
+  return `<div class="wiz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+    <ul class="wiz-stages">${items}</ul>`;
+}
+
+const runStep = {
+  label: 'Provision',
+  render(w) {
+    const d = w.d;
+    const log = (d.log || []).join('\n');
+    const logHtml = log
+      ? `<details class="adv"><summary>Details</summary><pre class="wiz-log">${esc(log)}</pre></details>`
+      : '';
+    if (d.phase === 'running' || d.phase === 'waiting') {
+      return `${progressHtml(w)}<p class="wiz-status" role="status">${esc(d.status || '')}</p>
+        ${d.phase === 'running' && (d.stage || 'choose') === 'choose' ? '<p class="mut">Your browser will ask which device to use. Pick the one named <b>Petkit…</b></p>' : ''}${logHtml}`;
+    }
+    if (d.phase === 'failed') {
+      return `<div class="card notice"><b>That did not work.</b><p style="margin:6px 0 0">${esc(d.status || 'The device did not respond.')}</p></div>
+        <p class="mut">Check that it is still in pairing mode and close enough, then try again.</p>${logHtml}`;
+    }
+    if (d.phase === 'stalled') {
+      return `<div class="card notice"><b>The device was configured, but has not called LocalPaw yet.</b>
+        <p style="margin:6px 0 0">It can take a few minutes to restart and join Wi-Fi. If it never appears, the Wi-Fi details may be wrong, or the server address cannot be reached from the device's network. A device that was already online and sending heartbeats cannot be told apart from the others, so check the Devices page.</p></div>${logHtml}`;
+    }
+    return `<p>Ready. When you press <b>Start</b>, your browser opens its Bluetooth prompt: choose the device, and keep it close until this finishes. It takes about a minute.</p>
+      <ul class="wiz-sum"><li>Wi-Fi: <b>${esc(w.d.ssid)}</b></li><li>Server: <b>${esc(w.d.server)}</b></li></ul>`;
+  },
+  nav(w) {
+    const p = w.d.phase;
+    if (p === 'running' || p === 'waiting')
+      return [{ label: 'Working…', action: '', disabled: true }];
+    if (p === 'failed')
+      return [
+        { label: 'Back', action: 'wiz-back' },
+        { label: 'Try again', action: 'wiz-start', primary: true },
+      ];
+    if (p === 'stalled')
+      return [
+        { label: 'Close', action: 'wiz-cancel' },
+        { label: 'Keep waiting', action: 'wiz-watch', primary: true },
+      ];
+    return [
+      { label: 'Back', action: 'wiz-back' },
+      { label: 'Start', action: 'wiz-start', primary: true },
+    ];
+  },
+};
+
+const doneStep = {
+  label: 'Done',
+  render(w) {
+    const f = w.d.found;
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+      <h3>${f ? esc(f.name) + ' is connected' : 'Device connected'}</h3>
+      <p class="mut">${f && f.isNew ? `It registered as #${esc(f.id)}.` : 'It reconnected.'} Its card is on the Devices page.</p></div>`;
+  },
+  nav: w => [
+    { label: 'Add another', action: 'wiz-again' },
+    { label: 'Open device', action: 'wiz-open', primary: true, disabled: !w.d.found },
+  ],
+};
+
+// A new run starts here: the engine reports into the wizard through this.
+function reporter() {
+  return {
+    status(t) {
+      W.d.status = String(t).trim();
+      if (isOn(runStep)) paint();
+    },
+    log(line) {
+      (W.d.log = W.d.log || []).push(line);
+    },
+    stage(name) {
+      W.d.stage = name;
+      if (isOn(runStep)) paint();
+    },
+    reset() {
+      W.d.log = [];
+      W.d.status = '';
+      W.d.stage = 'choose';
+    },
+    done(heard) {
+      W.d.heard = heard;
+    },
+    fail() {},
+  };
+}
+
+async function startProvision() {
+  const d = W.d;
+  d.phase = 'running';
+  d.found = null;
+  paint();
+  const ok = await runProvision(
+    { ssid: d.ssid, pwd: d.pass, server: d.server, timezone: d.tz },
+    reporter(),
+  );
+  if (!dlg() || !dlg().open) return; // closed while it ran
+  if (!ok) {
+    d.phase = 'failed';
+    paint();
+    return;
+  }
+  await startWatching();
+}
+
+// The engine is finished once the device has been told. It is only *added* when it first calls
+// LocalPaw, either as a new device or, for one we already know, with a newer heartbeat than before.
+async function startWatching() {
+  const d = W.d;
+  d.phase = 'waiting';
+  d.stage = 'appear';
+  d.status = 'Configured. Waiting for the device to restart and call LocalPaw…';
+  paint();
+  const before = await api('devices');
+  const startedAt = Date.now() / 1000;
+  const lastSeen = x => x.last_heartbeat || x.last_seen || 0;
+  const known = new Map((Array.isArray(before) ? before : []).map(x => [x.id, x]));
+  // A device we already knew only counts as "back" if it was offline or quiet when we started
+  // waiting. Every other device heartbeats every few seconds, so "any newer heartbeat" would report
+  // success for a device that has nothing to do with this set-up.
+  const wasQuiet = x => !x.online || startedAt - lastSeen(x) > 120;
+  let tries = 0;
+  stopWatch();
+  W.watcher = setInterval(async () => {
+    tries++;
+    const ds = await api('devices').catch(() => []);
+    const list = Array.isArray(ds) ? ds : [];
+    const fresh = list.find(x => !known.has(x.id));
+    const back = list.find(x => {
+      const was = known.get(x.id);
+      return was && wasQuiet(was) && lastSeen(x) > startedAt;
+    });
+    const hit = fresh || back;
+    if (hit) {
+      stopWatch();
+      d.found = { id: hit.id, name: hit.name, isNew: !!fresh };
+      d.phase = 'found';
+      goTo(W.i + 1);
+    } else if (tries > 36) {
+      // about three minutes
+      stopWatch();
+      d.phase = 'stalled';
+      paint();
+    }
+  }, 5000);
+}
+function stopWatch() {
+  if (W.watcher) clearInterval(W.watcher);
+  W.watcher = null;
+}
+
+// ---- the relay method ------------------------------------------------------------------------
+const relayPickStep = {
+  label: 'Relay device',
+  async enter(w) {
+    // Only a feeder or litter box can relay: a fountain or purifier is what gets relayed.
+    const cs = await api('cards').catch(() => []);
+    w.d.parents = (Array.isArray(cs) ? cs : []).filter(
+      c => c.kind === 'device' && (c.category === 'feeder' || c.category === 'litter'),
+    );
+    paint();
+  },
+  render(w) {
+    const list = w.d.parents;
+    if (!list) return '<p class="mut">Loading…</p>';
+    if (!list.length)
+      return '<p class="mut">No device is connected yet to relay for it. Set one up over Bluetooth first.</p>';
+    return `<p class="mut">A fountain or purifier talks Bluetooth only. Pick the feeder or litter box, within Bluetooth range of it, that will pass its messages on.</p>
+      ${list
+        .map(
+          x => `<button class="opt${String(w.d.parent) === String(x.id) ? ' on' : ''}" data-action="wiz-pick" data-id="${esc(x.id)}">
+            <b>${esc(x.name)}</b> <span class="mut">${esc(x.type.toUpperCase())} · #${esc(x.id)} · ${x.online ? 'online' : 'offline'}${x.last_seen ? ' · heard ' + esc(relTime(x.last_seen)) : ''}</span>
+            ${x.mqtt ? '' : '<span class="mut">Talks HTTP only: it passes on readings, but cannot carry commands.</span>'}</button>`,
+        )
+        .join('')}`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'Next', action: 'wiz-next', primary: true, disabled: !w.d.parent },
+  ],
+};
+
+const relayAddStep = {
+  label: 'Add it',
+  render(w) {
+    const x = (w.d.parents || []).find(p => String(p.id) === String(w.d.parent));
+    return `<p>Open <b>${esc(x ? x.name : 'the device')}</b> and add the accessory in <b>Settings, Bluetooth accessories</b>. You will need its Bluetooth address, and either its pairing secret or an import from your PetKit account.</p>
+      <p class="mut">Put the fountain or purifier within range of that device first.</p>`;
+  },
+  nav: () => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'Open its settings', action: 'wiz-relay-open', primary: true },
+  ],
+};
+
+// ---- the brands and their methods ----------------------------------------------------------
+// A brand is a tile on the first step; `disabled` is the reason shown on one that is not built yet.
+// The logo is `static/brands/<id>.png`, supplied by the owner like the device images; when the file
+// is missing the tile shows the name alone. Brand names and logos belong to their owners and are
+// used only to say what LocalPaw can talk to.
+const BRANDS = [
+  { id: 'petkit', name: 'PetKit' },
+  { id: 'petlibro', name: 'Petlibro', disabled: 'Coming soon' },
+  { id: 'tuya', name: 'Tuya', disabled: 'Coming soon' },
+];
+
+// A way of connecting a device of a brand. `disabled` is the reason shown on one that does not
+// exist yet. A Bluetooth proxy becomes `steps: [...]` here; the rest of the wizard does not change.
+const METHODS = [
+  {
+    id: 'ble-wifi',
+    brand: 'petkit',
+    icon: '📶',
+    title: 'Set up over Bluetooth',
+    desc: 'Send Wi-Fi details to a new feeder, litter box or fountain from this browser.',
+    tag: 'Chrome / Edge',
+    steps: [prepareStep, networkStep, runStep, doneStep],
+  },
+  {
+    id: 'relay',
+    brand: 'petkit',
+    icon: '🔁',
+    title: 'Add through another device (relay)',
+    desc: 'A fountain or purifier that talks Bluetooth, through a feeder or litter box you already have.',
+    steps: [relayPickStep, relayAddStep],
+  },
+  {
+    id: 'proxy',
+    brand: 'petkit',
+    icon: '📡',
+    title: 'Add through a Bluetooth proxy',
+    desc: 'An ESPHome Bluetooth proxy near the device. No PetKit device needed.',
+    disabled: 'Coming',
+    steps: [],
+  },
+  {
+    id: 'redirect',
+    brand: 'petkit',
+    icon: '🌐',
+    title: 'Point a device that is already on Wi-Fi at LocalPaw',
+    desc: 'For models with no Bluetooth set-up, using a DNS or router redirect.',
+    disabled: 'Guide coming',
+    steps: [],
+  },
+];
+
+const brandStep = {
+  label: 'Brand',
+  render: () =>
+    `<p class="mut">Which brand is the device?</p><div class="brandgrid">${BRANDS.map(
+      b => `<button class="brand-tile" data-action="wiz-brand" data-id="${esc(b.id)}"${b.disabled ? ' disabled' : ''}>
+        <span class="brand-logo-box"><img class="hide-on-error" src="static/brands/${esc(b.id)}.png" alt=""><b>${esc(b.name)}</b></span>
+        ${b.disabled ? `<span class="tag">${esc(b.disabled)}</span>` : ''}</button>`,
+    ).join('')}</div>
+    <p class="mut wiz-note">Brand names and logos belong to their owners. LocalPaw is independent and is not endorsed by them.</p>`,
+  nav: () => [{ label: 'Close', action: 'wiz-cancel' }],
+};
+
+const methodStep = {
+  label: 'How',
+  render: () =>
+    `<p class="mut">How will this ${esc(W.brand ? W.brand.name : '')} device reach LocalPaw?</p>${METHODS.filter(
+      m => W.brand && m.brand === W.brand.id,
+    )
+      .map(
+        m => `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${m.disabled ? ' disabled' : ''}>
+        <span class="optrow"><span class="optic" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><span class="mut">${esc(m.desc)}</span></span>
+        ${m.disabled || m.tag ? `<span class="tag">${esc(m.disabled || m.tag)}</span>` : ''}</span></button>`,
+      )
+      .join('')}`,
+  nav: () => [{ label: 'Back', action: 'wiz-back' }],
+};
+
+// ---- the shell -------------------------------------------------------------------------------
+// brand -> method -> that method's own steps; a step only exists once its choice is made
+const stepsOf = () => [
+  brandStep,
+  ...(W.brand ? [methodStep] : []),
+  ...(W.method ? W.method.steps : []),
+];
+const isOn = step => stepsOf()[W.i] === step;
+
+function paint() {
+  const d = dlg();
+  if (!d || !d.open) return;
+  const steps = stepsOf();
+  const step = steps[W.i];
+  document.getElementById('wizSteps').innerHTML = steps
+    .map(
+      (s, k) =>
+        `<li class="${k < W.i ? 'done' : k === W.i ? 'now' : ''}"${k === W.i ? ' aria-current="step"' : ''}><span>${k + 1}</span> ${esc(s.label)}</li>`,
+    )
+    .join('');
+  body().innerHTML = step.render(W);
+  document.getElementById('wizNav').innerHTML = step
+    .nav(W)
+    .map(
+      b =>
+        `<button class="act${b.primary ? ' primary' : ' ghost'}"${b.action ? ` data-action="${esc(b.action)}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`,
+    )
+    .join('');
+}
+
+async function goTo(i) {
+  W.i = i;
+  paint();
+  const step = stepsOf()[i];
+  if (step && step.enter) await step.enter(W);
+  const b = body();
+  if (b) b.focus();
+}
+
+function open() {
+  W = fresh();
+  const d = dlg();
+  if (d && !d.open) d.showModal();
+  goTo(0);
+}
+function close() {
+  stopWatch();
+  W = fresh(); // the Wi-Fi password goes with it
+  const d = dlg();
+  if (d && d.open) d.close();
+}
+
+onAction('open-add', open);
+onAction('wiz-cancel', close);
+onAction('wiz-brand', el => {
+  W.brand = BRANDS.find(b => b.id === el.dataset.id) || null;
+  if (W.brand && !W.brand.disabled) goTo(1);
+});
+onAction('wiz-method', el => {
+  W.method = METHODS.find(m => m.id === el.dataset.id) || null;
+  if (W.method && !W.method.disabled) goTo(2);
+});
+onAction('wiz-next', () => goTo(W.i + 1));
+onAction('wiz-back', () => {
+  stopWatch();
+  // stepping back past a choice un-makes it, so the steps after it leave the stepper
+  if (W.i === 1) W.brand = null;
+  if (W.i === 2) W.method = null;
+  W.d.phase = null;
+  goTo(Math.max(0, W.i - 1));
+});
+onAction('wiz-start', () => startProvision());
+onAction('wiz-watch', () => startWatching());
+onAction('wiz-pick', el => {
+  W.d.parent = el.dataset.id;
+  paint();
+});
+onAction('wiz-relay-open', () => {
+  const id = Number(W.d.parent);
+  close();
+  showDeviceTab(id, 'settings');
+  openDevice('d' + id);
+});
+onAction('wiz-again', () => {
+  const { brand, method } = W;
+  W = fresh();
+  W.brand = brand;
+  W.method = method;
+  goTo(2);
+});
+onAction('wiz-open', () => {
+  const f = W.d.found;
+  close();
+  if (f) openDevice('d' + f.id);
+});
+// Typing updates the state without repainting: a repaint would drop the caret.
+onInput('wiz-field', el => {
+  W.d[el.dataset.field] = el.value;
+  const next = document.querySelector('#wizNav [data-action="wiz-next"]');
+  if (next && isOn(networkStep)) next.disabled = !(W.d.ssid && W.d.pass && W.d.server);
+  if (el.dataset.field === 'server' && isOn(networkStep)) {
+    const warn = document.getElementById('wizUrlWarn');
+    if (warn)
+      warn.innerHTML = provisionUrlWarning(el.value)
+        .map(h => `<div class="card notice">${h}</div>`)
+        .join('');
+  }
+});
+// Esc and the backdrop close the <dialog> without going through `close()`: clean up there too.
+if (dlg()) dlg().addEventListener('close', () => close());
