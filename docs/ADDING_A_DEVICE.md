@@ -79,5 +79,5 @@ known issues. `tests/test_device_compatibility.py` fails if the catalogue and th
 
 Describe the device, firmware and what was and was not tested. Releasable changes carry their
 changelog entry and version bump in the same PR (see [CONTRIBUTING.md](../CONTRIBUTING.md) and
-[CHANGELOG.md](../CHANGELOG.md)). Say plainly what is unverified; a change marked
+[addon/CHANGELOG.md](../addon/CHANGELOG.md)). Say plainly what is unverified; a change marked
 `supported-untested` is welcome.
