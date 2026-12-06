@@ -164,3 +164,33 @@ def test_provisioning_engine_reports_through_a_reporter_not_the_page():
     for stage in ("identify", "credentials", "join", "finish", "choose", "connect"):
         assert f"pstage('{stage}')" in js, stage
     assert "document.getElementById('p-log')" in js  # only inside the page's own reporter
+
+
+def test_the_accessory_form_lives_in_the_wizard_not_on_the_device_page():
+    from pathlib import Path
+    js_dir = Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+    devices = (js_dir / "devices.js").read_text()
+    wizard = (js_dir / "wizard.js").read_text()
+    # gone from the device page: the three ways in and their handlers
+    for gone in ("ble-pair", "ble-cloud-import", "'ble-relay'", "Add by hand", "importFromCloudBlock",
+                 "relayElsewhereBlock"):
+        assert gone not in devices, f"{gone} should have moved to the wizard"
+    # what stays: the linked list, unpair, and one button into the wizard
+    assert "ble-unpair" in devices and 'data-action="wiz-relay-from"' in devices
+    # in the wizard: import, move and by hand, each reaching the same endpoints as before
+    for want in ("wiz-import", "wiz-move", "wiz-pair", "wiz-relay-from", "'ble/import'",
+                 "'/relay'", "postJson('ble',", "link_with: Number(d.parent)"):
+        assert want in wizard, f"wizard is missing {want}"
+    assert "relayAddStep" not in wizard  # the "go and do it on the device page" step is gone
+
+
+def test_bluetooth_setup_is_switched_off_on_the_choice_when_the_browser_cannot_do_it():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+          / "wizard.js").read_text()
+    # the reason is shown on the 'How' step, and a forced click is refused too
+    assert "unavailable()" in js and "'Needs HTTPS'" in js and "'Chrome / Edge only'" in js
+    assert "!(W.method.unavailable && W.method.unavailable())" in js
+    assert 'class="card notice wiz-why"' in js
+    # the 'Get ready' step keeps its own warning for anyone who lands there anyway
+    assert "provisionWarning(hasBt, window.isSecureContext)" in js
