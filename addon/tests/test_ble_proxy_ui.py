@@ -41,7 +41,7 @@ def test_the_accessory_page_has_a_connection_card_to_switch_transport():
 def test_the_new_dependency_is_declared_everywhere_it_must_be():
     assert "aioesphomeapi" in (ROOT / "requirements.txt").read_text()
     assert "aioesphomeapi" in (ROOT / "pyproject.toml").read_text()
-    assert 'name = "aioesphomeapi"' in (ROOT / "uv.lock").read_text()
+    # uv.lock is git-ignored (a local convenience), so it is deliberately not checked here
 
 
 def test_the_library_is_only_imported_when_a_proxy_is_configured():
