@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15.0
 
 - **A Bluetooth fountain relayed by an ESP32 device is now clearly read-only.** An ESP32 litter box or
   feeder (T3, T4, D3, D4, D4S, Feeder, Feeder Mini) cannot reach this app's MQTT broker with stock
