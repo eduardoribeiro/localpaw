@@ -124,3 +124,41 @@ def test_every_drawer_tab_is_fed_by_markers_and_has_its_handlers():
     assert "onAction('show-device-activity'" in nav
     # every danger-zone control stays reachable: the Advanced tab holds the diag/danger/raw cards
     assert devices.index("<!--tab:advanced-->", devices.index('data-sec="rawstate"')) > 0
+
+
+def _wizard_js() -> str:
+    from pathlib import Path
+    return (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+            / "wizard.js").read_text()
+
+
+def test_wizard_offers_brands_first_and_only_petkit_is_available():
+    js = _wizard_js()
+    assert "{ id: 'petkit', name: 'PetKit' }" in js
+    assert "id: 'petlibro', name: 'Petlibro', disabled:" in js
+    assert "id: 'tuya', name: 'Tuya', disabled:" in js
+    # the first step is the brand, the second the method, then the method's own steps
+    assert "brandStep,\n  ...(W.brand ? [methodStep] : [])" in js
+
+
+def test_wizard_does_not_call_any_other_device_connected():
+    # Every other device heartbeats every few seconds, so "any newer heartbeat" reported success
+    # for the wrong device. A known device only counts if it was offline or quiet at the start.
+    js = _wizard_js()
+    assert "wasQuiet" in js and "was && wasQuiet(was)" in js
+
+
+def test_wizard_never_keeps_the_wifi_password_after_it_closes():
+    js = _wizard_js()
+    assert "W = fresh(); // the Wi-Fi password goes with it" in js
+    assert "console." not in js
+
+
+def test_provisioning_engine_reports_through_a_reporter_not_the_page():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+          / "provision.js").read_text()
+    assert "function plog(line) {\n  REP.log(line);" in js
+    for stage in ("identify", "credentials", "join", "finish", "choose", "connect"):
+        assert f"pstage('{stage}')" in js, stage
+    assert "document.getElementById('p-log')" in js  # only inside the page's own reporter

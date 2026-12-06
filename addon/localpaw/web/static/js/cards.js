@@ -117,42 +117,10 @@ document.addEventListener('keydown', ev => {
 });
 const selectedKey = () => SELECTED;
 
-// ---- Add a device ----------------------------------------------------------
-function dlg() {
-  return document.getElementById('addDlg');
-}
-onAction('open-add', () => {
-  document.getElementById('addRelayList').classList.add('hidden');
-  const d = dlg();
-  if (d && !d.open) d.showModal();
-});
-onAction('close-add', () => dlg() && dlg().close());
-onAction('add-relay', () => {
-  const parents = CARDS.filter(c => c.kind === 'device' && c.category !== 'fountain');
-  const box = document.getElementById('addRelayList');
-  box.classList.remove('hidden');
-  box.innerHTML = parents.length
-    ? '<p class="mut">Choose the device that will relay. In its panel, open <b>Bluetooth accessories</b> to add the fountain or purifier.</p>' +
-      // Said before anyone pairs, not after: an ESP32 parent on HTTP relays readings only.
-      (parents.some(c => c.ble_relay === 'readings_only')
-        ? '<p class="mut">A device marked <b>readings only</b> is an ESP32 model that talks to this add-on over HTTP: it passes on the fountain’s readings, but the fountain cannot be controlled through it. Direct Bluetooth control, through a Home Assistant Bluetooth proxy, is coming soon.</p>'
-        : '') +
-      parents
-        .map(
-          c =>
-            `<button class="opt" data-action="add-relay-pick" data-key="${esc(keyOf(c))}"><b>${esc(c.name)}</b> <span class="mut">${esc(c.type.toUpperCase())} · #${esc(c.id)}${c.ble_relay === 'readings_only' ? ' · readings only' : ''}</span></button>`,
-        )
-        .join('')
-    : '<p class="mut">No device is connected yet to relay for it. Set one up first.</p>';
-});
-onAction('add-relay-pick', el => {
-  dlg().close();
-  openDevice(el.dataset.key);
-});
 // A link like `#d3` (or `#a7` for an accessory) opens that device's drawer; `#d3/advanced` opens a tab.
 {
   const m = /^#([da]\d+)(?:\/\w+)?$/.exec(location.hash);
   if (m) SELECTED = m[1];
 }
 
-export { renderCards, applySelection, selectedKey, closeDrawer };
+export { renderCards, applySelection, selectedKey, closeDrawer, openDevice };

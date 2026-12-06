@@ -129,15 +129,12 @@
   <section id="tab-patchers" role="tabpanel" class="hidden"><div id="patchView">…</div></section>
   <section id="tab-setup" role="tabpanel" class="hidden"><div id="setupView">…</div></section>
 </main>
-<dialog id="addDlg" class="adddlg" aria-labelledby="addT">
-  <h2 id="addT">Add a device</h2>
-  <p class="mut">Pick how this device will reach LocalPaw.</p>
-  <button class="opt" data-action="goto-tab" data-tab="provision"><b>Set up a PetKit device over Bluetooth</b><span class="mut">Send Wi-Fi details to a new feeder, litter box or fountain from this browser (Chrome or Edge).</span></button>
-  <button class="opt" data-action="add-relay"><b>Add through another device (relay)</b><span class="mut">A fountain or purifier that talks Bluetooth, through a feeder or litter box you already have.</span></button>
-  <div id="addRelayList" class="hidden"></div>
-  <button class="opt" disabled><b>Add through a Bluetooth proxy</b><span class="mut">An ESPHome Bluetooth proxy near the device. Coming.</span></button>
-  <button class="opt" disabled><b>Add a Wi-Fi device</b><span class="mut">Other brands that join your Wi-Fi. Planned.</span></button>
-  <div class="form-actions"><button class="act ghost" data-action="close-add">Close</button></div>
+<dialog id="addDlg" class="adddlg wiz" aria-labelledby="wizTitle">
+  <div class="wiz-head"><h2 id="wizTitle">Add a device</h2>
+    <button class="act ghost" data-action="wiz-cancel" aria-label="Close">✕</button></div>
+  <ol id="wizSteps" class="wiz-steps" aria-label="Steps"></ol>
+  <div id="wizBody" class="wiz-body" tabindex="-1"></div>
+  <div id="wizNav" class="wiz-nav"></div>
 </dialog>
 <div id="toast" class="toast"></div>
 <div id="mediaModal" class="modal hidden" data-action="modal-backdrop">

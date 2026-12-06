@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.2.0
+
+- **Add device is now a guided wizard.** Press **Add device** and choose the brand (PetKit today; Petlibro and
+  Tuya are shown as coming soon), then how the device will connect, then follow the steps.
+  - **Set up over Bluetooth:** get the device into pairing mode, enter the Wi-Fi name, password and server
+    address, and watch a progress bar with named stages (choose the device, connect, identify, send the
+    details, join Wi-Fi, finish, wait for it to call LocalPaw). A done screen opens the new device. If it does
+    not show up, the wizard says so and offers to keep waiting; the log stays under Details.
+  - **Add through another device (relay):** pick the feeder or litter box that will relay for a fountain or
+    purifier (it says which ones talk HTTP only), and the wizard opens that device's Settings, where the
+    accessory is added.
+  - Bluetooth proxy and "point an already-connected device at LocalPaw" are listed as coming. The wizard is a
+    list of brands, methods and steps, so adding one does not change the rest.
+- The Wi-Fi password is kept only in the open wizard and is never logged. The Settings, Bluetooth set-up page
+  still works and shares the same engine. Brand tiles use `static/brands/<brand>.png` when present, else the name.
+
 ## 3.1.0
 
 - **The device drawer is now four tabs** instead of one long page: **Overview** (identity, actions, readings),
