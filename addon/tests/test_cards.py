@@ -111,3 +111,16 @@ def test_index_keeps_every_old_section_and_has_the_four_places():
     for view in ("devices", "timeline", "pets", "provision", "log", "capture", "patchers", "setup"):
         assert f'id="tab-{view}"' in html, f"section tab-{view} must stay reachable"
     assert 'id="devCards"' in html and 'id="devDrawer"' in html and 'id="addDlg"' in html
+
+
+def test_every_drawer_tab_is_fed_by_markers_and_has_its_handlers():
+    from pathlib import Path
+    js_dir = Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+    devices = (js_dir / "devices.js").read_text()
+    nav = (js_dir / "nav.js").read_text()
+    for tab in ("overview", "settings", "advanced"):
+        assert f"<!--tab:{tab}-->" in devices, f"no card is tagged for the {tab} tab"
+    assert "onAction('drawer-tab'" in devices
+    assert "onAction('show-device-activity'" in nav
+    # every danger-zone control stays reachable: the Advanced tab holds the diag/danger/raw cards
+    assert devices.index("<!--tab:advanced-->", devices.index('data-sec="rawstate"')) > 0

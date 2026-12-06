@@ -301,7 +301,7 @@ async def test_the_accessory_panel_renders_every_component_an_accessory_has():
     c = await _mk_client(app)
     try:
         js = _panel_js()
-        body = js[js.index("function accBody("):]
+        body = js[js.index("function accSections("):]
         body = body[: body.index("\nfunction ")]
         for t in BLE_TYPES:
             for e in get_ble_entities(t):
@@ -1657,7 +1657,7 @@ async def test_the_accessory_panel_is_its_own_panel_and_is_trimmed():
         css = await (await c.get("/static/styles.css")).text()
         assert ".badge.ble" in css
         # The parent's machinery must not follow it across.
-        body = js[js.index("function accBody("):]
+        body = js[js.index("function accSections("):]
         body = body[: body.index("\n}\n")]
         for absent in ("http_count", "mqtt_count", "queue", "patcher", "log_upload"):
             assert absent not in body, absent

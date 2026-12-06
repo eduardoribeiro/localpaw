@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.0
+
+- **The device drawer is now four tabs** instead of one long page: **Overview** (identity, actions, readings),
+  **Settings** (controls, timezone, schedules, scheduled feed, Bluetooth accessories, sounds, media capabilities),
+  **Advanced** (product key, debug logs, diagnostics and raw payloads, the raw command box, remove device) and
+  **Timeline**, which opens Activity filtered to that device. A tab with nothing in it is hidden, and a
+  Bluetooth accessory shows Overview and, when it has controls, Settings. Nothing was removed or renamed;
+  every control keeps its place inside its tab. A link like `#d3/settings` opens device 3 on a tab.
+
 ## 3.0.0
 
 **Breaking: the project is now LocalPaw everywhere.** The add-on slug, the container image, the Python
