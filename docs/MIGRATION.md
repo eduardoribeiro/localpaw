@@ -147,3 +147,79 @@ Owner actions, not done by this project (each is a purchase or an account step):
 | crates.io `localpaw` | optional, later | Free on 2026-12-06. Reserve when a Rust crate is about to be published, not before. |
 | Trademark and manufacturer-clash review | **not done, known risk** | No register was searched. Confirm the name does not suggest a pet-device maker speaks for it. |
 | Organisation | not wanted now | A transfer can happen later; GitHub redirects it too. |
+
+## Stage D design: moving the add-on slug and the image (proposed, 2026-12-06)
+
+The owner wants the add-on slug and the container image renamed, and the project's identifiers
+separated from the upstream it forked (`alex-so-3/petkit-local`), as part of the single breaking
+release decided on 2026-12-06. This is the design that release has to meet. Nothing here is built.
+
+**What actually conflicts with upstream, and what does not.**
+- The image names do not collide on the registry: `ghcr.io/eduardoribeiro/petkit-local` and
+  `ghcr.io/alex-so-3/petkit-local` have different owners. The add-on slugs do not collide in Home
+  Assistant either: it prefixes a slug with a hash of the repository URL.
+- What does collide, if someone runs both against one Home Assistant: the same device ports (80,
+  443, 9000, 1883), the MQTT topics `petkit-local/...`, and the discovery ids `petkit_{id}_{key}`.
+  Beyond that, the shared name is a confusion problem for users and issue reports.
+- A rename of the **Python package** (`petkit_local` to `localpaw`) has a cost: upstream diffs
+  name `petkit_local/...` paths, so a port stops being a cherry-pick and stays a manual read-and-port.
+  That is already how upstream work is done here, but it should be a conscious choice.
+
+**Why the slug cannot just change in `addon/config.yaml`.** Home Assistant keys an add-on's data,
+options and backups by slug. Changing it in place makes the old add-on vanish from the repository
+(installed copies get no update path) and the new one install with an empty `/data`. Nothing running in
+the old add-on can reach the new one's data, and a Supervisor backup restores only under its own slug.
+
+**Decision (owner, 2026-12-06): one release, no transition period.** Only the owner runs this
+today and has no automations on the topics, so the gradual two-add-on path below is not needed. The
+single breaking release renames, in one go:
+- the add-on slug to `localpaw` and the image to `ghcr.io/eduardoribeiro/localpaw`;
+- the MQTT topic root from `petkit-local/` to `localpaw/` (no dual publishing);
+- the Python package from `petkit_local` to `localpaw`, the CLI, environment names and the compose
+  service. The accepted cost is that upstream diffs no longer apply by path and stay manual ports.
+
+Entity unique ids and discovery ids (`petkit_{id}_{key}`) are kept: they name the manufacturer's
+devices rather than this project, they carry the history Home Assistant holds, and renaming them gains
+nothing. Changing them later is a separate decision.
+
+**The owner's data moves by a documented manual copy, not by code** (the gradual export and import
+design is kept below in case other people have installed it by then). Procedure to be tested before the
+release, on Home Assistant OS:
+1. Take a full Home Assistant backup, and note the old add-on's options.
+2. With the SSH add-on, copy the old add-on's data directory (on HAOS it is under
+   `/mnt/data/supervisor/addons/data/`, in the folder ending `_petkitlocal`; confirm with `ls`) to
+   `/share/localpaw-migration/` with `cp -a`. Uninstalling the old add-on deletes that data, so this
+   comes first. The copy holds credentials; delete it afterwards.
+3. Uninstall the old add-on, install the new one from the same repository, start it once, stop it.
+4. Copy `devices.json`, `ble_devices.json`, `petkit.db` and the pet and media folders into the new
+   add-on's data directory, start it, and check every device reconnects and every entity returns.
+5. Rollback: reinstall the old version from the backup.
+
+## Alternative kept for later: a gradual transition (not chosen now)
+
+**Path (use this if people other than the owner have installed by then):**
+1. **One transition period with two add-ons in the repository.** The existing `addon/` stays, as the
+   deprecated "LocalPaw (legacy id)", and a new directory carries the new slug and the new image
+   `ghcr.io/eduardoribeiro/localpaw`. Both are built and published by CI; the old one keeps its image
+   name and receives only migration and critical fixes.
+2. **A final release of the old add-on** that maps the Supervisor's shared folder (`map: share:rw`) and,
+   from the panel, writes an export of everything it owns to `/share/localpaw-migration/`: `devices.json`,
+   `ble_devices.json`, the SQLite database, pet records and photos, settings. It contains credentials, so
+   the folder is created `0700`, and the panel says so and offers to delete it afterwards.
+3. **The new add-on imports on first start** when its own `/data` is empty and the migration folder
+   exists, after a backup of what it is about to overwrite and a version check of the export. It never
+   overwrites existing data. Importing is idempotent and reports what it did.
+4. **The user's steps, from the old add-on's panel:** install the new add-on, stop the old one (they
+   share the device ports), start the new one, check devices reconnect, uninstall the old one. The
+   devices need no change: they keep calling the same Home Assistant address and ports.
+5. **Topics and ids.** Entity unique ids and discovery ids (`petkit_{id}_{key}`) never change, so Home
+   Assistant keeps every entity and its history. The MQTT topic root is the one decision still open:
+   keep `petkit-local/...` (no automation breaks, but the old name stays in every user's setup) or
+   publish under a new root alongside the old for a stated period, as Stage D already says.
+6. **Rollback.** The old add-on and its data stay untouched until the user uninstalls it; the import only
+   reads. Starting the old add-on again and stopping the new one restores the previous state.
+
+**Decided above:** topic root, Python package and the new slug. **Still open:** when the release happens (after the
+interface redesign, as agreed) and whether anyone else has installed by then.
+**Acceptance:** an install with real devices, history, pets and BLE accessories migrates with every
+device reconnecting, every HA entity and its history intact, and a tested rollback.
