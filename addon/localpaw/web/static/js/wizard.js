@@ -464,6 +464,18 @@ const METHODS = [
     title: 'Set up over Bluetooth',
     desc: 'Send Wi-Fi details to a new feeder, litter box or fountain from this browser.',
     tag: 'Chrome / Edge',
+    // Web Bluetooth needs a secure page AND Chrome or Edge. When this browser cannot do it, the
+    // method is switched off here, on the choice, with the reason, instead of failing two steps in.
+    unavailable() {
+      const secure = window.isSecureContext;
+      const warn = provisionWarning(
+        !!(navigator.bluetooth && navigator.bluetooth.requestDevice),
+        secure,
+      );
+      return warn.card
+        ? { tag: secure ? 'Chrome / Edge only' : 'Needs HTTPS', html: warn.card }
+        : null;
+    },
     steps: [prepareStep, networkStep, runStep, doneStep],
   },
   {
@@ -512,11 +524,14 @@ const methodStep = {
     `<p class="mut">How will this ${esc(W.brand ? W.brand.name : '')} device reach LocalPaw?</p>${METHODS.filter(
       m => W.brand && m.brand === W.brand.id,
     )
-      .map(
-        m => `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${m.disabled ? ' disabled' : ''}>
+      .map(m => {
+        const why = m.unavailable ? m.unavailable() : null;
+        const off = m.disabled || why;
+        const tag = m.disabled || (why && why.tag) || m.tag;
+        return `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${off ? ' disabled' : ''}>
         <span class="optrow"><span class="optic" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><span class="mut">${esc(m.desc)}</span></span>
-        ${m.disabled || m.tag ? `<span class="tag">${esc(m.disabled || m.tag)}</span>` : ''}</span></button>`,
-      )
+        ${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span></button>${why ? `<div class="card notice wiz-why">${why.html}</div>` : ''}`;
+      })
       .join('')}`,
   nav: () => [{ label: 'Back', action: 'wiz-back' }],
 };
@@ -581,7 +596,8 @@ onAction('wiz-brand', el => {
 });
 onAction('wiz-method', el => {
   W.method = METHODS.find(m => m.id === el.dataset.id) || null;
-  if (W.method && !W.method.disabled) goTo(2);
+  if (W.method && !W.method.disabled && !(W.method.unavailable && W.method.unavailable())) goTo(2);
+  else W.method = null;
 });
 onAction('wiz-next', () => goTo(W.i + 1));
 onAction('wiz-back', () => {

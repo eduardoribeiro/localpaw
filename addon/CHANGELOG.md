@@ -11,6 +11,10 @@
   and one button, **Add an accessory through this device**, which opens the wizard straight at the accessory
   step with that device already chosen. The forms and their buttons were removed from the device page; the
   endpoints they used are unchanged.
+- **Set up over Bluetooth is switched off, with the reason, when this browser cannot do it.** On a page that is
+  not served over HTTPS the option shows **Needs HTTPS** with the explanation right under it, and in a browser
+  without Web Bluetooth **Chrome / Edge only**, instead of letting you go two steps in before saying so. The
+  Get ready step keeps the same warning for anyone who ends up there anyway.
 
 ## 3.3.0
 
