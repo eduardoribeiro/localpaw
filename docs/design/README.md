@@ -22,7 +22,7 @@ Decisions from the owner's review (2026-12-06):
   improvement; recognition (face/body matching) shows only when a camera device exists. The old AI
   / Pets tab did nothing for the owner's ESP32 devices, which have no camera.
 - **Device images:** the owner supplies one image per product. The panel looks for
-  `web/static/devices/<codename>.png` (or `.webp`, `.jpg`) and falls back to the line icon of the device's
+  `web/static/devices/<codename>.png` and falls back to the line icon of the device's
   category when a file is missing, so a model without an image still renders. Rights for the supplied
   images are the owner's responsibility; the repository only holds the files the owner adds. A
   user-uploaded photo per device is a later option.

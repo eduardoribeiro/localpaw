@@ -58,6 +58,7 @@ from petkit_local.web.api.devices import (
     api_device_log_settings, api_timezone, api_product_key,
     api_devices, api_send_command,
 )
+from petkit_local.web.api.cards import api_cards
 from petkit_local.web.api.commands import api_command, api_commands
 from petkit_local.web.api.v2 import (
     api_v2_command, api_v2_device, api_v2_device_capabilities, api_v2_devices,
@@ -212,6 +213,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
         app.router.add_post("/api/login", make_login_handler(auth))
 
     # --- devices: list, detail, commands ---
+    app.router.add_get("/api/cards", api_cards)
     app.router.add_get("/api/devices", api_devices)
     app.router.add_get("/api/devices/{id}", api_device_detail)
     app.router.add_delete("/api/devices/{id}", api_device_delete)
