@@ -374,7 +374,7 @@ class Config:
     # `petlibro_port` for them, and a device's traffic has to be redirected to it (the add-on's docs say how).
     # `petlibro_timezone` is the zone the devices' clocks follow; empty takes the process's TZ, then UTC.
     petlibro_enabled: bool = False
-    petlibro_port: int = 1884
+    petlibro_port: int = 18830
     petlibro_timezone: str = ""
 
     @property

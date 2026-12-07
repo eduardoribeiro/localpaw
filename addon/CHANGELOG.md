@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.2
+
+- **Petlibro's default port is now 18830, not 1884.** The Mosquitto add-on publishes host port 1884, so a
+  router redirect aimed there landed on Mosquitto, not on LocalPaw (seen on the first hardware test: Mosquitto's
+  log showed the device's connection arriving and closing). If you set `petlibro_port` yourself, nothing changes;
+  otherwise map the new port under Network and point the router redirect at it.
+
 ## 3.9.1
 
 - **Petlibro: a connection is logged the moment it reaches the port**, even one that is then refused, so a

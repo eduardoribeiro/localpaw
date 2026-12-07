@@ -721,7 +721,7 @@ const plSerial = v => String(v || '').trim();
 const plSerialOk = v =>
   PL_PREFIXES.includes(plSerial(v).toUpperCase().slice(0, 4)) && plSerial(v).length >= 8;
 const plRule = d =>
-  `-s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:${(PL && PL.port) || 1884}`;
+  `-s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:${(PL && PL.port) || 18830}`;
 
 const plRedirectStep = {
   label: 'Redirect',
@@ -731,7 +731,7 @@ const plRedirectStep = {
   },
   render() {
     const p = PL || {};
-    return `<p>A Petlibro device dials <code>mqtt.us.petlibro.com</code> on port <b>1883</b>. LocalPaw listens on its own port, <b>${esc(p.port || 1884)}</b>, so the device's traffic has to be redirected there. LocalPaw never changes your router or DNS itself.</p>
+    return `<p>A Petlibro device dials <code>mqtt.us.petlibro.com</code> on port <b>1883</b>. LocalPaw listens on its own port, <b>${esc(p.port || 18830)}</b>, so the device's traffic has to be redirected there. LocalPaw never changes your router or DNS itself.</p>
       <ol class="wiz-list">
         <li><b>Remove the DNS override</b> that points <code>mqtt.us.petlibro.com</code> at Home Assistant. If the device and Home Assistant are on the same network, the device would otherwise talk straight to Home Assistant's port 1883 (the Mosquitto add-on) and never cross the router.</li>
         <li><b>Add a redirect on your router</b> for that one device, and keep its internet blocked for everything else:
@@ -810,7 +810,7 @@ const plConnectStep = {
     const left =
       PL && PL.enrolment && PL.enrolment.open ? Math.round(PL.enrolment.seconds_left) : 0;
     return `<p class="wiz-status" role="status">Waiting for ${esc(plSerial(d.pl_serial).toUpperCase())} to connect… ${left ? left + ' s left' : ''}</p>
-      <p class="mut">Power-cycle the device now if you have not. LocalPaw is listening on port ${esc((PL && PL.port) || 1884)} and will accept only this serial.</p>`;
+      <p class="mut">Power-cycle the device now if you have not. LocalPaw is listening on port ${esc((PL && PL.port) || 18830)} and will accept only this serial.</p>`;
   },
   nav: w => [
     { label: 'Cancel', action: 'pl-cancel' },
