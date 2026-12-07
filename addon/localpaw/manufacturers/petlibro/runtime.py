@@ -5,6 +5,7 @@ Nothing here ever returns a credential: `view` is what the panel and the cards g
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -73,10 +74,35 @@ class PetlibroRuntime:
         self.tz, self.tz_label = resolve_timezone(timezone_name) if enabled else (timezone.utc, "")
         #: Ports the rest of LocalPaw listens on, name by number. Petlibro never takes one of them.
         self._reserved = dict(reserved_ports or {})
-        self.service = Service(self.tz, on_update)
+        self._extra_update = on_update
+        self.service = Service(self.tz, self._updated)
+        #: Home Assistant entities, when there is a publisher (set by `attach_ha`).
+        self.ha: Any = None
         self._broker: Any = None
         self._door: Any = None
         self.error = ""
+
+    def attach_ha(self, exporter: Any, publisher: Any = None) -> None:
+        """Publish this runtime's devices to Home Assistant through `exporter` (see `ha.PetlibroHA`)."""
+        self.ha = exporter
+        if publisher is not None:
+            async def replay() -> None:
+                exporter.reset()
+                await exporter.sync(self.devices())
+            publisher.add_replay_hook(replay)
+
+    async def _updated(self, st: DeviceState) -> None:
+        if self._extra_update is not None:
+            await self._extra_update(st)
+        if self.ha is not None:
+            await self.ha.sync(self.devices())
+
+    async def _ha_loop(self) -> None:
+        """Offline is the absence of news, so something has to look: re-sync every 30 s."""
+        while True:
+            await asyncio.sleep(30)
+            if self.ha is not None:
+                await self.ha.sync(self.devices())
 
     async def run(self) -> None:
         """Start the broker, serve until cancelled, then stop it. Spawned by the lifecycle when enabled.
@@ -104,9 +130,11 @@ class PetlibroRuntime:
                 self._broker = None
             return
         log.info("Petlibro enabled: listening on port %d, devices' clocks follow %s", self.port, self.tz_label)
+        ticker = asyncio.create_task(self._ha_loop())
         try:
             await run_service(self.service, "127.0.0.1", inner, self.policy)
         finally:
+            ticker.cancel()
             self._door.close()
             await self._door.wait_closed()
             self._door = None

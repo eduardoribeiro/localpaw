@@ -1,0 +1,128 @@
+"""Petlibro devices in Home Assistant, as plain MQTT discovery: read-only sensors for now.
+
+Everything here is derived from `PetlibroRuntime.devices()`; nothing is stored, and no entity is announced for a
+reading the device has not sent. Controls (pump, light) come later, behind command receipts. The topics live under
+`localpaw/petlibro/<serial>/`, which the PetKit command subscription (`localpaw/+/cmd/+`) never matches.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+#: key in the readings -> (component, name, extra discovery fields). A key the device never sent gets no entity.
+ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "water_grams": ("sensor", "Water", {"device_class": "weight", "unit_of_measurement": "g",
+                                         "state_class": "measurement", "icon": "mdi:water"}),
+    "water_percent": ("sensor", "Water level", {"unit_of_measurement": "%", "state_class": "measurement",
+                                                  "icon": "mdi:water-percent"}),
+    "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
+                                               "state_class": "measurement"}),
+    "pump_on": ("binary_sensor", "Pump", {"device_class": "running"}),
+    "light_on": ("binary_sensor", "Light", {"device_class": "light"}),
+    "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
+    "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
+                                             "icon": "mdi:air-filter"}),
+    "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
+                                   "entity_category": "diagnostic", "state_class": "measurement"}),
+}
+
+NAMES = {"PLWF106": "Dockstream 2", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID"}
+
+
+def state_document(dev: dict[str, Any]) -> dict[str, Any]:
+    """The one state document the entities read."""
+    readings = dev.get("readings") or {}
+    out: dict[str, Any] = {k: readings[k] for k in ("water_grams", "water_percent", "battery_percent",
+                                                      "pump_on", "light_on", "low_water") if k in readings}
+    if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:
+        try:
+            out["filter_due"] = datetime.fromtimestamp(readings["filter_due_ms"] / 1000, timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            pass
+    if isinstance(dev.get("rssi"), int):
+        out["rssi"] = dev["rssi"]
+    return out
+
+
+def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[str, dict[str, Any]]]:
+    """`(topic, payload)` for each entity of `keys`."""
+    serial, model = dev["serial"], dev.get("model", "")
+    root = f"localpaw/petlibro/{serial}"
+    device = {"identifiers": [f"petlibro_{serial}"], "name": f"Petlibro {NAMES.get(model, model or 'device')}",
+              "manufacturer": "Petlibro", "model": model, "serial_number": serial}
+    if dev.get("software"):
+        device["sw_version"] = dev["software"]
+    if dev.get("hardware"):
+        device["hw_version"] = dev["hardware"]
+    out = []
+    for key in keys:
+        component, name, extra = ENTITIES[key]
+        uid = f"petlibro_{serial}_{key}"
+        payload: dict[str, Any] = {
+            "name": name, "unique_id": uid, "object_id": uid, "device": device,
+            "state_topic": f"{root}/state",
+            "availability": {"topic": f"{root}/availability", "payload_available": "online",
+                             "payload_not_available": "offline"},
+            **extra,
+        }
+        if component == "binary_sensor":
+            payload["value_template"] = f"{{{{ 'ON' if value_json.{key} else 'OFF' }}}}"
+            payload["payload_on"], payload["payload_off"] = "ON", "OFF"
+        else:
+            payload["value_template"] = f"{{{{ value_json.{key} }}}}"
+        out.append((f"{prefix}/{component}/{uid}/config", payload))
+    return out
+
+
+class PetlibroHA:
+    """Publishes Petlibro devices through the existing Home Assistant publisher's MQTT connection."""
+
+    def __init__(self, publisher: Any, prefix: str = "homeassistant") -> None:
+        self._pub = publisher
+        self._prefix = prefix
+        self._announced: dict[str, list[str]] = {}
+        self._state: dict[str, str] = {}
+        self._availability: dict[str, str] = {}
+
+    def reset(self) -> None:
+        """Forget what was published (Home Assistant dropped its registry): the next `sync` announces it all."""
+        self._announced.clear()
+        self._state.clear()
+        self._availability.clear()
+
+    async def sync(self, devices: list[dict[str, Any]]) -> None:
+        """Bring Home Assistant up to date with `devices` (the runtime's own view). Never raises."""
+        try:
+            if not getattr(self._pub, "connected", False):
+                return
+            for dev in devices:
+                if not dev.get("enrolled", True):
+                    continue
+                await self._one(dev)
+        except Exception as exc:  # noqa: BLE001 - Home Assistant being unreachable must not end the Petlibro service
+            log.warning("Petlibro entities could not be published: %s", exc)
+
+    async def _one(self, dev: dict[str, Any]) -> None:
+        serial = dev["serial"]
+        root = f"localpaw/petlibro/{serial}"
+        doc = state_document(dev)
+        keys = [k for k in ENTITIES if k in doc]
+        if keys and keys != self._announced.get(serial):
+            for topic, payload in discovery(dev, keys, self._prefix):
+                if not await self._pub.publish_raw(topic, json.dumps(payload), retain=True):
+                    return
+            self._announced[serial] = keys
+            log.info("Published %d Home Assistant entities for Petlibro %s", len(keys), serial)
+        if not keys:
+            return
+        text = json.dumps(doc, sort_keys=True)
+        if self._state.get(serial) != text and await self._pub.publish_raw(f"{root}/state", text, retain=True):
+            self._state[serial] = text
+        word = "online" if dev.get("online") else "offline"
+        if self._availability.get(serial) != word and await self._pub.publish_raw(
+                f"{root}/availability", word, retain=True):
+            self._availability[serial] = word

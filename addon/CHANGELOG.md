@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.10.0
+
+- **Petlibro devices now appear in Home Assistant**, read-only: water (g and %, when the model reports them),
+  battery (cordless), pump, light, low water, the filter date and Wi-Fi signal, as one Home Assistant device per
+  fountain under the Petlibro manufacturer. An entity exists only for a reading the device has actually sent, so
+  nothing shows "unknown" for a field a model lacks. They go unavailable when the device is quiet for five
+  minutes and are announced again after Home Assistant's MQTT restarts. **No controls yet**: the pump and light
+  need command receipts first, and nothing is sent to a Petlibro device.
+- **Bluetooth proxy log**: the connect line now says how strongly the proxy heard the accessory
+  (`heard it at -72 dBm`), to tell a weak link from an accessory that is busy with something else.
+
 ## 3.9.5
 
 - **Petlibro: low water now follows the device's own level.** A real Dockstream 2 Cordless reports `lowWater`

@@ -228,6 +228,8 @@ class ESPHomeBackend:
         self._flags = 0
         self._proxy_name = ""
         self._types: dict[int, int] = {}
+        #: The signal strength (dBm) of the last advertisement heard from an address, for the connect log line.
+        self._rssi: dict[int, int] = {}
         self._lock = asyncio.Lock()
         self.last_error = ""
 
@@ -350,6 +352,7 @@ class ESPHomeBackend:
         def on_advert(a: int, name: str, rssi: int, addr_type: int) -> None:
             self._types[a] = addr_type
             if a == address:
+                self._rssi[a] = rssi
                 found.set()
 
         unsub = self._listen(client, on_advert)
@@ -371,7 +374,9 @@ class ESPHomeBackend:
         # address type, so without one both are tried.
         types = [learned] if learned is not None else list(ADDRESS_TYPES)
         log.info("Connecting to %s through %s (%s)", mac, self._proxy_name,
-                 f"heard it, address type {learned}" if learned is not None
+                 f"heard it at {self._rssi[address]} dBm, address type {learned}"
+                 if learned is not None and address in self._rssi
+                 else f"heard it, address type {learned}" if learned is not None
                  else "did not hear it advertise, trying both address types")
         failures = []
         for addr_type in types:
