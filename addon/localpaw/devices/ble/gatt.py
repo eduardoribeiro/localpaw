@@ -49,6 +49,7 @@ WRITE_UUID = "0000aaa2-0000-1000-8000-00805f9b34fb"
 
 CMD_TIME_SYNC = 84
 CMD_VERIFY = 86
+CMD_GET_DEVICE_INFO = 213
 CMD_GET_FIRMWARE = 200
 CMD_GET_STATE = 210
 CMD_GET_CONFIG = 211
@@ -152,7 +153,12 @@ def secret_candidates(secret: str) -> list[bytes]:
         return []
     if len(raw) == 8:
         return [raw]
-    return [raw.ljust(8, b"\x00"), raw.rjust(8, b"\x00")]
+    forms = [raw.ljust(8, b"\x00"), raw.rjust(8, b"\x00")]
+    # Last resort: the characters of the account's secret taken as text, the first eight of them.
+    ascii_form = text.encode()[:8]
+    if len(ascii_form) == 8 and ascii_form not in forms:
+        forms.append(ascii_form)
+    return forms
 
 
 def time_sync_payload(now: float | None = None, tz_hours: float | None = None) -> bytes:
@@ -216,12 +222,25 @@ class GattSession:
             except asyncio.TimeoutError:
                 return
 
+    async def device_info(self, timeout: float = 3.0) -> int | None:
+        """CMD 213: the accessory's 8-byte device id (big-endian), None if it did not answer.
+
+        Zero means a factory-fresh accessory, which accepts an all-zero secret; anything else means it has
+        been set up (by the PetKit app, or by another integration) and wants the secret written then.
+        The reference does this before the secret check, and so do we.
+        """
+        reply = await self.request(CMD_GET_DEVICE_INFO, timeout=timeout)
+        if reply is None or len(reply.data) < 8:
+            return None
+        return int.from_bytes(reply.data[:8], "big")
+
     async def verify(self, secret: bytes) -> None:
         """CMD 86. Raises `AuthRejected` unless the accessory answers with a leading `01`."""
         reply = await self.request(CMD_VERIFY, secret)
         if reply is None:
             raise LinkTimeout("the accessory did not answer the secret check")
         if reply.data[:1] != b"\x01":
+            log.info("The accessory answered the secret check with %s", reply.data.hex() or "nothing")
             raise AuthRejected("the accessory rejected the pairing secret")
 
     async def time_sync(self) -> None:

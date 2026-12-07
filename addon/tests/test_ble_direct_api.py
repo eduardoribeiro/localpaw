@@ -19,6 +19,8 @@ SECRET = "aabbccddeeff"
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
     monkeypatch.setattr("localpaw.devices.ble.direct.CTW3_LISTEN_SECONDS", 0.05)
+    monkeypatch.setattr("localpaw.devices.ble.direct.STEP_DELAY", 0)
+    monkeypatch.setattr("localpaw.devices.ble.direct.INFO_TIMEOUT", 0.02)
 
 
 async def make(enabled=True, accepts=None):

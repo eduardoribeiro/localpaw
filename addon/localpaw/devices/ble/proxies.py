@@ -18,6 +18,9 @@ from localpaw.devices.ble.gatt import GattLink, LinkError
 
 log = logging.getLogger(__name__)
 
+#: How long a proxy that is not the last choice gets to connect before the next is tried.
+FALLBACK_TIMEOUT = 10.0
+
 
 class ProxySet:
     name = "esphome"
@@ -86,10 +89,13 @@ class ProxySet:
 
     async def connect(self, mac: str, timeout: float = 20.0) -> GattLink:
         failures = []
-        for i in self._order(mac):
+        order = self._order(mac)
+        for n, i in enumerate(order):
             backend = self._backends[i]
+            # A proxy that cannot reach it should not hold up the next one for the full wait.
+            wait = timeout if n == len(order) - 1 else min(timeout, FALLBACK_TIMEOUT)
             try:
-                link = await backend.connect(mac, timeout)
+                link = await backend.connect(mac, wait)
             except LinkError as exc:
                 failures.append((self._label(backend), str(exc)))
                 log.debug("Proxy %s could not connect to %s: %s", self._label(backend), mac, exc)
