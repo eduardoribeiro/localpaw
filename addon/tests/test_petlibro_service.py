@@ -172,12 +172,15 @@ async def test_a_simulated_dockstream_enrols_gets_the_cloud_part_and_reports_sta
             pass
 
 
-async def test_a_device_that_was_not_enrolled_cannot_connect(stack):
+async def test_a_device_that_was_not_enrolled_cannot_connect(stack, caplog):
     aiomqtt = pytest.importorskip("aiomqtt")
     _, port, _ = stack
-    with pytest.raises(aiomqtt.MqttError):
-        async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="pw"):
+    with caplog.at_level("INFO"), pytest.raises(aiomqtt.MqttError):
+        async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="s3cretpw"):
             pass
+    assert "a connection from" in caplog.text and SERIAL in caplog.text, "reaching the port is logged"
+    assert "not enrolled" in caplog.text
+    assert "s3cretpw" not in caplog.text, "no credential in the log"
 
 
 async def test_one_device_cannot_read_another_devices_commands_or_publish_as_it(stack):

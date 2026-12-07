@@ -737,7 +737,7 @@ const plRedirectStep = {
         <li><b>Add a redirect on your router</b> for that one device, and keep its internet blocked for everything else:
           <pre class="wiz-code" tabindex="0">${esc(plRule())}</pre>
           <button class="act ghost" data-action="copy-url" data-url="${esc(plRule())}">Copy</button>
-          <span class="mut">Replace the two placeholders. Most routers with iptables or nftables (UniFi, OpenWrt, OPNsense, pfSense) can do this; look for source-based port forwarding or DNAT.</span></li>
+          <span class="mut">Replace the two placeholders. Most routers can do this: look for source-based port forwarding or DNAT. On UniFi use a Custom NAT rule (Destination NAT), not Port Forwarding, plus a Masquerade rule if the device and Home Assistant share a network; DOCS.md has the full steps.</span></li>
         <li>Power-cycle the device once the rule is in, so it reconnects (with a backup battery, take the battery out too).</li>
       </ol>
       <p class="mut wiz-note">Experimental: the protocol is taken from another project's published notes and has not yet been checked against a device of ours. Reading only for now. Timezone the device will follow: ${esc(p.timezone || 'unknown')}.</p>`;

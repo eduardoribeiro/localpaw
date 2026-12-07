@@ -31,6 +31,9 @@ class PetlibroPlugin(BaseAuthPlugin, BaseTopicPlugin):
     async def authenticate(self, *, session) -> bool:
         if self._policy is None:
             return False  # no policy, no devices: fail closed
+        if not self._policy.is_internal(session.client_id or ""):
+            # The first proof the redirect works: a device that reached this port, whatever happens next.
+            log.info("Petlibro broker: a connection from %s as %r", getattr(session, "remote_address", None), session.client_id)
         ok, reason = self._policy.authenticate(session.client_id or "", session.username, session.password)
         if not ok:
             log.warning("Petlibro broker refused %r: %s", session.client_id, reason)
