@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.8.0
+
+- **Several Bluetooth proxies.** A proxy has only a few connection slots and may not reach every accessory, so
+  the new option `ble_extra_proxies` adds more (each with its address and key) next to `ble_proxy_host`. A scan
+  listens through all of them at once, and says which proxy heard each accessory; a connection goes through the
+  proxy that hears it best and falls back to the others when that one is full, out of range or down.
+  Fixture-tested only.
+- Product photo for the Feeder D3.
+
 ## 3.7.0
 
 - **Bluetooth proxy: read and control a fountain without a PetKit device.** Set `ble_proxy_host` (and the key,

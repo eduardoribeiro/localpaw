@@ -502,7 +502,7 @@ const proxyFindStep = {
       .map(
         x => `<button class="opt${normMac(d.mac) === normMac(x.mac) ? ' on' : ''}" data-action="wiz-proxy-pick" data-mac="${esc(x.mac)}">
         <span class="optrow"><span><b>${esc(x.name || x.mac)}</b>
-        <span class="mut">${esc(x.mac)} · signal ${esc(x.rssi)} dBm${x.known_id ? ' · already in LocalPaw, will be switched to the proxy' : ''}</span></span>
+        <span class="mut">${esc(x.mac)} · signal ${esc(x.rssi)} dBm${x.via ? ' · heard by ' + esc(x.via) : ''}${x.known_id ? ' · already in LocalPaw, will be switched to the proxy' : ''}</span></span>
         ${x.ble_type ? `<span class="tag">${esc(x.ble_type.toUpperCase())}</span>` : ''}</span></button>`,
       )
       .join('');

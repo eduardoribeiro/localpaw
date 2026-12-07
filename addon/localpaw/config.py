@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -52,6 +52,20 @@ OVERRIDES_FILENAME = "settings_overrides.json"
 # main.py resolves the level with getattr(logging, ...), which raises on
 # anything else and takes the add-on down before it logs why.
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
+
+
+def _proxy_list(raw: Any) -> list[dict[str, Any]]:
+    """The extra Bluetooth proxies from the options; entries without a host are skipped."""
+    out: list[dict[str, Any]] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        host = str(item.get("host") or "").strip()
+        if host:
+            out.append({"host": host, "port": to_int(item.get("port"), 6053) or 6053,
+                        "key": str(item.get("key") or "").strip(),
+                        "password": str(item.get("password") or "")})
+    return out
 
 
 def _opt_int(opts: dict[str, Any], key: str, default: int) -> int:
@@ -353,6 +367,9 @@ class Config:
     ble_proxy_port: int = 6053
     ble_proxy_key: str = ""
     ble_proxy_password: str = ""
+    # More proxies, each `{host, port, key, password}`: an accessory is reached through whichever hears it
+    # (and has a free slot). Together with the one above; see `ble_proxy_list`.
+    ble_extra_proxies: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def capture_dir(self) -> str:
@@ -550,6 +567,7 @@ class Config:
         c.ble_proxy_port = _opt_int(opts, "ble_proxy_port", c.ble_proxy_port)
         c.ble_proxy_key = str(opts.get("ble_proxy_key") or "").strip()
         c.ble_proxy_password = str(opts.get("ble_proxy_password") or "")
+        c.ble_extra_proxies = _proxy_list(opts.get("ble_extra_proxies"))
 
         # `capture` and every `proxy_*` key are deliberately NOT read from the
         # options file: they are debugging switches you flip while watching a

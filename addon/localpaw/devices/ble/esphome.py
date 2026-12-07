@@ -74,6 +74,7 @@ class Advert:
     name: str
     rssi: int
     address_type: int
+    via: str = ""       # which proxy heard it, when there are several
 
 
 def format_mac(address: int) -> str:

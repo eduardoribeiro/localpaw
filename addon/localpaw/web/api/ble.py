@@ -343,7 +343,7 @@ async def api_ble_proxy_scan(request: web.Request) -> web.Response:
         if not (kind or show_all or a.name.lower().startswith("petkit")):
             continue
         known = ble.get_by_mac(a.address)
-        out.append({"mac": a.address, "name": a.name, "rssi": a.rssi, "ble_type": kind,
+        out.append({"mac": a.address, "name": a.name, "rssi": a.rssi, "via": a.via, "ble_type": kind,
                     "known_id": known.petkit_id if known else None})
     return web.json_response({"devices": out})
 
