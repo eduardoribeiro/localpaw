@@ -103,6 +103,8 @@ class CommandRouter:
         # Optional real-time downstream sink (the MQTT bridge). Used to push
         # settings changes to the device as Aliyun property.set messages.
         self._command_sink: MQTTBridge | None = None
+        # The direct Bluetooth manager, for accessories whose transport is `direct`.
+        self._direct_ble: Any = None
         # A BLE write waits for the relay link and for the accessory's reply
         # (up to ~50 s, `mqtt/ble_relay.py`), so it runs beside the command
         # loop rather than in it: one silent accessory must not stall every
@@ -114,6 +116,10 @@ class CommandRouter:
     def set_command_sink(self, sink: MQTTBridge) -> None:
         """Wire the MQTT bridge so HA setting changes reach the device in real time."""
         self._command_sink = sink
+
+    def set_direct_ble(self, direct: Any) -> None:
+        """Wire the direct Bluetooth manager (`devices/ble/direct.py`)."""
+        self._direct_ble = direct
 
     def clear_entities(self, device_id: int) -> None:
         """Drop a device's command-routing index, e.g. on device deletion."""
@@ -166,6 +172,9 @@ class CommandRouter:
         if ble_dev is None:
             log.warning("Command for unknown accessory %d", ble_id)
             return
+        if ble_dev.transport == "direct":
+            await self._handle_direct_command(ble_dev, entity, message)
+            return
         parent = self._registry.get(ble_dev.link_with)
         if parent is None:
             log.warning("Accessory %d has no registered parent (link_with=%s)",
@@ -203,6 +212,37 @@ class CommandRouter:
             name=f"ble-write-{ble_id}")
         self._ble_tasks.add(task)
         task.add_done_callback(self._ble_tasks.discard)
+
+    async def _handle_direct_command(self, ble_dev: Any, entity: Any, message: Any) -> None:
+        """A command for an accessory reached through a Bluetooth proxy: no parent, no MQTT session."""
+        ble_id = ble_dev.petkit_id
+        if self._direct_ble is None or not self._direct_ble.enabled:
+            log.warning("Refused %s on accessory %d: no Bluetooth proxy is configured",
+                        entity.key, ble_id)
+            return
+        raw = message.payload
+        payload = raw.decode(errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        value = _ble_command_value(entity, payload)
+        if value is None:
+            log.warning("Unusable value %r for %s on accessory %d", payload, entity.key, ble_id)
+            return
+        try:
+            cmd, frame_payload = ble_command_for(ble_dev, entity.key, value)
+        except Refused as exc:
+            log.warning("Refused %s on accessory %d: %s", entity.key, ble_id, exc)
+            return
+        task = asyncio.create_task(self._write_direct(ble_dev, cmd, frame_payload),
+                                   name=f"ble-direct-write-{ble_id}")
+        self._ble_tasks.add(task)
+        task.add_done_callback(self._ble_tasks.discard)
+
+    async def _write_direct(self, ble_dev: Any, cmd: int, frame_payload: bytes) -> None:
+        lock = self._ble_locks.setdefault(ble_dev.petkit_id, asyncio.Lock())
+        async with lock:
+            try:
+                await self._direct_ble.write(ble_dev, cmd, frame_payload)
+            except Exception:
+                log.exception("Direct BLE write to accessory %d failed", ble_dev.petkit_id)
 
     async def cancel_ble_writes(self) -> None:
         """Cancel every BLE write in flight; called at shutdown.

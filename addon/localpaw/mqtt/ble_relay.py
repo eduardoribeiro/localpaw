@@ -402,7 +402,7 @@ class BLERelay:
         # `non_k3_for_parent`, not `get_linked`: a K3 is never in the relay list
         # at all (it travels inside the parent's own device_info), so asking a
         # parent to open a BLE session for one sent a `connect` with `type: 0`.
-        linked = self._ble_registry.non_k3_for_parent(device.petkit_id)
+        linked = self._ble_registry.relay_for_parent(device.petkit_id)
         if not linked:
             return
         now = time.time()

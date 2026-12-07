@@ -141,6 +141,17 @@ def _iter_ble_frames(content: Any) -> Iterator[tuple[Any, bytes]]:
 # reset both intervals as a side effect of changing the brightness.
 
 
+def raw_ble_frame(cmd: int, seq: int, payload: bytes, frame_type: int = BLE_TYPE_REQUEST) -> bytes:
+    """One outbound BLE frame as the bytes that go on the air.
+
+    `FA FC FD | cmd | type | seq | len_lo | len_hi | payload | FB`. The relay carries the same bytes
+    base64-and-urlencoded (`build_ble_frame`); a direct Bluetooth link writes them as they are.
+    """
+    return bytes([*BLE_FRAME_HEADER, cmd & 0xFF, frame_type & 0xFF, seq & 0xFF,
+                  len(payload) & 0xFF, (len(payload) >> 8) & 0xFF,
+                  *payload, BLE_FRAME_TRAILER])
+
+
 def build_ble_frame(cmd: int, seq: int, payload: bytes) -> str:
     """One outbound BLE frame, encoded the way `thing/service/ble` carries it.
 
@@ -152,9 +163,7 @@ def build_ble_frame(cmd: int, seq: int, payload: bytes) -> str:
     is a sequence number and sending a constant would be the kind of detail
     that works until it does not.
     """
-    body = bytes([*BLE_FRAME_HEADER, cmd & 0xFF, BLE_TYPE_REQUEST, seq & 0xFF,
-                  len(payload) & 0xFF, (len(payload) >> 8) & 0xFF,
-                  *payload, BLE_FRAME_TRAILER])
+    body = raw_ble_frame(cmd, seq, payload)
     return urllib.parse.quote(base64.b64encode(body).decode())
 
 

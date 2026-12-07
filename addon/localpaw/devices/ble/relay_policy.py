@@ -40,8 +40,8 @@ RELAY_NO_PARENT = "no_parent"
 
 #: The way forward for an accessory a parent cannot control. Kept in one place so
 #: the panel, the logs and the docs say the same thing until ADR-0012 ships.
-DIRECT_BLE_NOTE = ("Direct Bluetooth control, through a Home Assistant Bluetooth proxy, "
-                   "is coming soon.")
+DIRECT_BLE_NOTE = ("To control it, reach it through a Bluetooth proxy instead: set the proxy "
+                   "address in the add-on's Configuration, then Add device, Bluetooth proxy.")
 
 
 def is_esp32_parent(parent: Any) -> bool:

@@ -51,6 +51,7 @@ from localpaw.utils.paths import UnsafePathError, safe_join
 
 from localpaw.web.api.ble import (
     api_ble_accessories, api_ble_command, api_ble_delete, api_ble_import, api_ble_poll,
+    api_ble_proxy, api_ble_proxy_probe, api_ble_proxy_scan, api_ble_transport,
     api_ble_relay,
 )
 from localpaw.web.api.devices import (
@@ -151,6 +152,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
                      retention_config: RetentionConfig | None = None,
                      pet_registry: PetRegistry | None = None,
                      ha_publisher: HAPublisher | None = None,
+                     direct_ble: Any = None,
                      auth: PanelAuth | None = None) -> web.Application:
     """Build the panel application, wiring every collaborator into `app[...]`.
 
@@ -186,6 +188,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app[RETENTION_CONFIG] = retention_config
     app[PET_REGISTRY] = pet_registry
     app[HA_PUBLISHER] = ha_publisher
+    app["direct_ble"] = direct_ble
     app[BACKGROUND_TASKS] = set()
     # AppRunner.cleanup() fires on_cleanup, so main.py's existing
     # `panel_runner.cleanup()` already drains these — no change needed there.
@@ -256,6 +259,10 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/ble", api_ble_accessories)
     app.router.add_post("/api/ble", api_ble_accessories)
     app.router.add_post("/api/ble/import", api_ble_import)
+    app.router.add_get("/api/ble/proxy", api_ble_proxy)
+    app.router.add_get("/api/ble/proxy/scan", api_ble_proxy_scan)
+    app.router.add_post("/api/ble/proxy/probe", api_ble_proxy_probe)
+    app.router.add_post("/api/ble/{id}/transport", api_ble_transport)
     app.router.add_delete("/api/ble/{id}", api_ble_delete)
     app.router.add_post("/api/ble/{id}/command", api_ble_command)
     app.router.add_post("/api/ble/{id}/relay", api_ble_relay)

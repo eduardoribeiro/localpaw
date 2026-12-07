@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "localpaw"
-version = "3.6.0"
+version = "3.7.0"
 description = "Local cloud replacement for PetKit litter boxes, feeders, fountains and purifiers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = [
     "aiohttp>=3.9,<4",
     "amqtt>=0.11,<1",
     "aiomqtt>=2.0,<3",
+    "aioesphomeapi>=40,<47",
     "cryptography>=42",
     "pyelftools>=0.30",
     # [asyncio] pulls in greenlet, which SQLAlchemy's async engine needs to

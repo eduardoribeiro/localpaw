@@ -67,7 +67,7 @@ async def handle_ble_device(request: web.Request) -> web.Response:
     ble_list = []
 
     if ble_registry:
-        for ble_dev in ble_registry.non_k3_for_parent(device.petkit_id):
+        for ble_dev in ble_registry.relay_for_parent(device.petkit_id):
             ble_list.append(ble_dev.to_ble_list_entry())
 
     # Only when there IS a list (an empty answer is deliberately left byte-for-byte alone, see

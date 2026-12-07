@@ -346,6 +346,13 @@ class Config:
     # be able to turn it off. "off" is the default and changes nothing.
     panel_auth: str = "off"
     panel_token: str = ""
+    # A Bluetooth proxy (an ESPHome device with `bluetooth_proxy: active: true`) that LocalPaw
+    # talks to directly, so a Bluetooth accessory needs no PetKit device to relay for it.
+    # Empty host means none. The key and password are secrets: never logged, never returned.
+    ble_proxy_host: str = ""
+    ble_proxy_port: int = 6053
+    ble_proxy_key: str = ""
+    ble_proxy_password: str = ""
 
     @property
     def capture_dir(self) -> str:
@@ -539,6 +546,10 @@ class Config:
             opts, "esp32_aliyun_mqtt_host", c.esp32_aliyun_mqtt_host)
         c.panel_auth = str(opts.get("panel_auth") or "off")
         c.panel_token = str(opts.get("panel_token") or "")
+        c.ble_proxy_host = str(opts.get("ble_proxy_host") or "").strip()
+        c.ble_proxy_port = _opt_int(opts, "ble_proxy_port", c.ble_proxy_port)
+        c.ble_proxy_key = str(opts.get("ble_proxy_key") or "").strip()
+        c.ble_proxy_password = str(opts.get("ble_proxy_password") or "")
 
         # `capture` and every `proxy_*` key are deliberately NOT read from the
         # options file: they are debugging switches you flip while watching a

@@ -683,7 +683,7 @@ class MQTTBridge:
             # and is not known about those reports.
             lst = []
             if self._ble_registry:
-                for b in self._ble_registry.non_k3_for_parent(device.petkit_id):
+                for b in self._ble_registry.relay_for_parent(device.petkit_id):
                     lst.append(b.to_ble_list_entry())
             result: dict = {"nextTick": 3600}
             if lst:

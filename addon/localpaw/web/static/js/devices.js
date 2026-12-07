@@ -183,8 +183,8 @@ const READINGS_ONLY_NOTE =
   'is an ESP32 device. Without modified firmware it talks to this add-on over HTTP only, ' +
   'so it passes on a paired fountain’s readings (battery, filter, water) on its own, ' +
   'but it cannot pass on a command: the fountain’s controls stay unavailable here and in ' +
-  'Home Assistant. Direct Bluetooth control, through a Home Assistant Bluetooth proxy, is ' +
-  'coming soon.';
+  'Home Assistant. To control it, reach it through a Bluetooth proxy instead: set the proxy ' +
+  'address in the add-on’s Configuration, then Add device, Bluetooth proxy.';
 
 function accSummary(a) {
   const seen = a.last_seen ? relTime(a.last_seen) : 'never reported';
@@ -283,6 +283,43 @@ onAction('drawer-tab', el => {
 const accBody = a => withTabs(a.petkit_id, accSections(a), false);
 const renderPanelBody = d => withTabs(d.id, renderPanelSections(d), true);
 
+// How this accessory is reached: through a PetKit device that relays for it (the default), or directly
+// through a Bluetooth proxy near it. The switch is the only place the choice is made after adding it.
+function connectionCard(a) {
+  const direct = a.transport === 'direct';
+  const link = a.direct || {};
+  const state = direct
+    ? `Read directly through the Bluetooth proxy${link.last_at ? `, last attempt ${esc(relTime(link.last_at))}` : ''}.` +
+      (link.last_ok === false && link.last_error
+        ? ` <span class="mut">It failed: ${esc(link.last_error)}</span>`
+        : '')
+    : `Relayed by ${a.parent_name ? esc(a.parent_name) : 'no device'}.`;
+  let action = '';
+  if (direct)
+    action = a.link_with
+      ? `<button class="act" data-action="ble-set-transport" data-id="${esc(a.petkit_id)}" data-transport="relay">Relay through ${esc(a.parent_name || 'its device')} again</button>`
+      : '<span class="mut">It was added directly, so there is no device to go back to.</span>';
+  else if (a.proxy_configured)
+    action = `<button class="act" data-action="ble-set-transport" data-id="${esc(a.petkit_id)}" data-transport="direct">Use the Bluetooth proxy</button>`;
+  else
+    action =
+      '<span class="mut">To read it directly, set up a Bluetooth proxy (Add device, Bluetooth proxy).</span>';
+  return `<div class="card"><h3>Connection${help(
+    'A fountain accepts one Bluetooth connection at a time, so it is either relayed by a PetKit device or read directly through a proxy, never both. Switching tells the device to stop scanning for it.',
+  )}</h3><p class="sub" style="margin:0 0 10px">${state}</p><div>${action}</div></div>`;
+}
+onAction('ble-set-transport', async el => {
+  el.disabled = true;
+  const r = await api('ble/' + encodeURIComponent(el.dataset.id) + '/transport', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transport: el.dataset.transport }),
+  });
+  el.disabled = false;
+  toast(r.error ? 'Error: ' + r.error : 'Switched');
+  loadDevices();
+});
+
 function accSections(a) {
   const ents = a.entities || [];
   const sensors = ents.filter(e => e.component === 'sensor' || e.component === 'binary_sensor');
@@ -294,7 +331,13 @@ function accSections(a) {
   return `<!--tab:overview--><div class="dh"></div>
   <div class="meta">
     <div><div class="m-k">Bluetooth address</div><div class="m-v"><code>${esc(a.mac)}</code></div></div>
-    <div><div class="m-k">Relayed by</div><div class="m-v">${a.parent_name ? esc(a.parent_name) + ' #' + esc(a.link_with) : '—'}</div></div>
+    <div><div class="m-k">${a.transport === 'direct' ? 'Reached through' : 'Relayed by'}</div><div class="m-v">${
+      a.transport === 'direct'
+        ? 'Bluetooth proxy'
+        : a.parent_name
+          ? esc(a.parent_name) + ' #' + esc(a.link_with)
+          : '—'
+    }</div></div>
     <div><div class="m-k">Serial</div><div class="m-v">${esc(a.serial_number || '—')}</div></div>
     <div><div class="m-k">Last reading</div><div class="m-v">${a.last_seen ? esc(relTime(a.last_seen)) : 'never'}</div></div>
     <div><div class="m-k">Poll interval</div><div class="m-v">${esc(a.interval)}s</div></div>
@@ -339,6 +382,7 @@ function accSections(a) {
       : `<div class="card"><h3>State</h3><p class="mut" style="margin:0">Nothing reported yet. An accessory only speaks when its parent is asked to open a Bluetooth session to it.</p></div>`
   }
   <!--tab:settings-->
+  ${connectionCard(a)}
   ${
     controls.length && canWrite
       ? `<div class="card"><h3>Controls</h3><div class="ctrls">${controls
