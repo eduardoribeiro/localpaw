@@ -296,8 +296,8 @@ never restarts a broker a device is connected to (a restart reboots the devices)
    -s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:1884
    ```
 
-   (iptables or nftables syntax; UniFi, OpenWrt, OPNsense and pfSense can all express it as source-based
-   port forwarding.) This also works for firmware that never looks the name up.
+   (iptables or nftables syntax; OpenWrt, OPNsense and pfSense can all express it as source-based port
+   forwarding; UniFi is described below.) This also works for firmware that never looks the name up.
 4. **Add device, Petlibro, Point it at LocalPaw.** Enter the serial number; LocalPaw opens a two-minute window
    for exactly that serial, and the device's own login is learned the first time it connects. It is stored in
    `petlibro.json` in the add-on's data, never logged and never shown. Power-cycle the device so it reconnects.
@@ -309,6 +309,38 @@ PetKit topic, and the reverse.
 What works now: connecting, answering the device's time request and start event, and showing what it reports on
 the Devices page. What does not: controls, Home Assistant entities, history, a proxy to Petlibro's cloud, and every
 model other than the Dockstream 2. Please report what your device does, with the log.
+
+### The redirect on a UniFi gateway
+
+On UniFi, **Port Forwarding does not do this**: it only handles traffic coming in from the internet. You need
+a **Custom NAT** rule (a Destination NAT, DNAT) for the device's own traffic. The menu moved between versions:
+
+- Network 9.4 and 10.x: **Settings, Policy Table, Create New Policy, NAT**
+- Network 9.3: **Settings, Policy Engine, NAT, Create New**
+- Network 8.x: **Settings, Routing, NAT**
+
+Create a **Destination NAT** rule like this (field names vary a little by version):
+
+| Field | Value |
+|---|---|
+| Type | Destination NAT (DNAT) |
+| Protocol | TCP |
+| Interface / In interface | the network the device is on (the one its traffic arrives from) |
+| Source | the device's IP address (give it a fixed address first) |
+| Destination address | *any*, or the address `mqtt.us.petlibro.com` resolves to |
+| Destination port | `1883` |
+| Translated IP address | your Home Assistant host's IP |
+| Translated port | `1884` (your `petlibro_port`) |
+
+**If the device and Home Assistant are on the same network**, add a second rule of type **Masquerade** for
+traffic from the device to Home Assistant's address on port `1884`. Without it Home Assistant answers the
+device directly instead of through the gateway, the device sees a reply from an address it never contacted,
+and drops it: the connection looks like it never happened.
+
+Check it before touching the device. From another computer, `nc -vz <HOME-ASSISTANT-IP> 1884` must connect
+(that proves the port is mapped under Network). Then power-cycle the device. When its traffic arrives, the log
+says `Petlibro broker: a connection from ...` whatever happens next; if that line never appears, the traffic is
+not reaching LocalPaw yet, and the problem is the redirect or the DNS override, not the device.
 
 ## Troubleshooting
 

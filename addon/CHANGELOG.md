@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.1
+
+- **Petlibro: a connection is logged the moment it reaches the port**, even one that is then refused, so a
+  redirect that does not land is told apart from a device that lands and is turned away.
+- **A UniFi guide for the redirect** in `DOCS.md` and the wizard: Custom NAT (Destination NAT), not Port
+  Forwarding, with the menu path per Network version and the Masquerade rule a same-network device needs.
+
 ## 3.9.0
 
 - **Petlibro devices, experimental and reading only.** Turn on `petlibro_enabled` and LocalPaw runs a second,
