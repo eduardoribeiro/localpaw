@@ -62,7 +62,8 @@ configuration:
     description: >-
       The address of an ESPHome Bluetooth proxy near your fountain or purifier (an ESP32 with
       bluetooth_proxy set to active: true). With it set, an accessory can be reached directly, without a
-      PetKit device relaying for it. Leave empty to keep relaying through a PetKit device.
+      PetKit device relaying for it. An existing proxy already used by Home Assistant works too, as long
+      as it has a free connection slot. Leave empty to keep relaying through a PetKit device.
   ble_proxy_port:
     name: Bluetooth proxy port
     description: The ESPHome API port of that proxy. 6053 unless you changed it.

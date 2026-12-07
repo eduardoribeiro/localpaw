@@ -172,6 +172,20 @@ async def test_polling_reads_only_direct_accessories_that_are_due_and_backs_off_
     assert direct._next_try[900001] > first and direct._next_try[900001] - first < BACKOFF_CAP_SECONDS * 2
 
 
+async def test_an_unexpected_error_in_one_accessory_is_recorded_and_does_not_escape(caplog):
+    direct, backend, dev, _ = setup(ctw3({RIGHT}))
+
+    async def explode(*a, **k):
+        raise RuntimeError("library bug")
+    backend.connect = explode
+    assert await direct.read(dev) is False
+    assert "unexpected error" in direct.last[dev.petkit_id]["error"]
+    direct._next_try[dev.petkit_id] = 0
+    assert await direct.poll_once() == 1, "the pass survives and counts the attempt"
+    assert await direct.probe("ctw3", MAC, "aabbccddeeff") == {
+        "ok": False, "error": "unexpected error: RuntimeError: library bug"}
+
+
 # --- the registry ---------------------------------------------------------------------------------
 
 def test_a_direct_accessory_is_left_out_of_its_parents_relay_list_but_stays_linked():

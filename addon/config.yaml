@@ -94,7 +94,8 @@ options:
   panel_token: ""
   # A Bluetooth proxy near your fountain or purifier: an ESP32 running ESPHome with
   # `bluetooth_proxy: active: true`. Leave the host empty to relay through a PetKit device instead.
-  # The key is the `api: encryption: key:` of that ESPHome device.
+  # The key is the `api: encryption: key:` of that ESPHome device. An existing proxy that Home Assistant
+  # already uses works too, as long as it has a free connection slot.
   ble_proxy_host: ""
   ble_proxy_port: 6053
   ble_proxy_key: ""

@@ -223,6 +223,11 @@ pass commands on stops mattering. LocalPaw talks to the proxy over your network 
 (the one Home Assistant uses). You need:
 
 1. An ESPHome device near the accessory with `bluetooth_proxy: active: true` (ESPHome 2022.12 or later).
+   It does not have to be a dedicated one: **any ESPHome device that already acts as an active Bluetooth
+   proxy for Home Assistant works**, because the ESPHome API accepts several clients at once. It only
+   needs a **free connection slot** while LocalPaw talks to the accessory (an ESP32 usually offers 3, some
+   boards fewer; scanning uses no slot). LocalPaw holds a slot only for the seconds a reading or a write
+   takes and releases it afterwards, including after an error or a proxy restart.
 2. Its address (and, if its API is encrypted, the key) in this add-on's options: `ble_proxy_host`,
    `ble_proxy_key`. Save and restart.
 3. **Add device, PetKit, Add through a Bluetooth proxy.** The wizard listens through the proxy and lists

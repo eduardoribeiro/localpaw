@@ -43,6 +43,27 @@ FEATURE_REMOTE_CACHING = 1 << 2
 DISCOVERY_SECONDS = 6.0
 #: A default BLE link carries 20 bytes per write; a longer MTU raises it (MTU - 3 for the ATT header).
 DEFAULT_MTU = 23
+#: Connecting to the proxy's API must not hold the shared radio lock for ever if the host swallows packets.
+API_CONNECT_TIMEOUT = 30.0
+#: Hanging up must not either: a dead proxy never answers a disconnect.
+RELEASE_TIMEOUT = 10.0
+#: Errors that mean the API connection to the proxy itself is gone (it rebooted, the network dropped),
+#: as opposed to an error about one Bluetooth device. After one of these the next try starts a fresh
+#: connection instead of reusing a dead client.
+_API_DOWN = frozenset({"SocketClosedAPIError", "ConnectionNotEstablishedAPIError", "PingFailedAPIError",
+                       "TimeoutAPIError", "HandshakeAPIError", "ResolveAPIError", "ResolveTimeoutAPIError"})
+
+
+def api_is_down(exc: BaseException) -> bool:
+    return isinstance(exc, (OSError, asyncio.TimeoutError, TimeoutError)) or type(exc).__name__ in _API_DOWN
+
+
+def as_link_error(exc: BaseException, context: str = "") -> LinkError:
+    """The library's or the network's exception, as the `LinkError` the rest of LocalPaw handles."""
+    if isinstance(exc, LinkError):
+        return exc
+    text = explain(exc)
+    return LinkError(f"{context}: {text}" if context else text)
 
 
 @dataclass(frozen=True)
@@ -85,8 +106,9 @@ class _EspLink:
     """A `GattLink` over one proxy connection."""
 
     def __init__(self, client: Any, address: int, write_handle: int, notify_handle: int,
-                 mtu: int) -> None:
+                 mtu: int, on_api_down: Callable[[], None] | None = None) -> None:
         self._client = client
+        self._on_api_down = on_api_down
         self._address = address
         self._write_handle = write_handle
         self._notify_handle = notify_handle
@@ -104,9 +126,17 @@ class _EspLink:
         if self._callback is not None:
             self._callback(bytes(data))
 
+    def _fail(self, exc: BaseException, what: str) -> LinkError:
+        if api_is_down(exc) and self._on_api_down is not None:
+            self._on_api_down()
+        return as_link_error(exc, what)
+
     async def start(self) -> None:
-        stop, _remove = await self._client.bluetooth_gatt_start_notify(
-            self._address, self._notify_handle, self._on_data)
+        try:
+            stop, _remove = await self._client.bluetooth_gatt_start_notify(
+                self._address, self._notify_handle, self._on_data)
+        except Exception as exc:  # noqa: BLE001
+            raise self._fail(exc, "could not listen to the accessory") from exc
         self._stop_notify = stop
 
     async def write(self, data: bytes) -> None:
@@ -114,28 +144,48 @@ class _EspLink:
             raise LinkError("the Bluetooth link to the accessory is down")
         # Write without response, in pieces that fit one ATT packet. The accessory frames its own
         # stream (`FrameAssembler` does the same on the way in), so splitting is invisible to it.
-        for i in range(0, len(data), self._chunk):
-            await self._client.bluetooth_gatt_write(
-                self._address, self._write_handle, data[i:i + self._chunk], False)
+        try:
+            for i in range(0, len(data), self._chunk):
+                await self._client.bluetooth_gatt_write(
+                    self._address, self._write_handle, data[i:i + self._chunk], False)
+        except Exception as exc:  # noqa: BLE001
+            raise self._fail(exc, "the write to the accessory failed") from exc
 
     async def close(self) -> None:
+        """Release the Bluetooth slot. Bounded, idempotent, and it never raises."""
         if self._closed:
             return
         self._closed = True
+        await _release(self._client, self._address, self._stop_notify, self._unsub_state)
+
+
+async def _release(client: Any, address: int, stop_notify: Callable[[], Any] | None,
+                   unsub: Callable[[], None] | None) -> None:
+    """Stop notifications, disconnect from the accessory and forget the callbacks.
+
+    Each step is attempted whatever the others did, the whole thing is bounded by `RELEASE_TIMEOUT` (a
+    dead proxy never answers), and nothing raises: this runs in `finally` blocks and during cancellation,
+    where an exception would leave the slot held.
+    """
+    async def steps() -> None:
+        if stop_notify is not None:
+            try:
+                await stop_notify()
+            except Exception:  # noqa: BLE001
+                log.debug("stopping notifications failed", exc_info=True)
         try:
-            if self._stop_notify is not None:
-                await self._stop_notify()
-        except Exception:  # noqa: BLE001 - hanging up must not raise
-            log.debug("stopping notifications failed", exc_info=True)
-        try:
-            await self._client.bluetooth_device_disconnect(self._address)
+            await client.bluetooth_device_disconnect(address)
         except Exception:  # noqa: BLE001
             log.debug("disconnecting failed", exc_info=True)
-        if self._unsub_state is not None:
+        if unsub is not None:
             try:
-                self._unsub_state()
+                unsub()
             except Exception:  # noqa: BLE001
                 pass
+    try:
+        await asyncio.wait_for(steps(), RELEASE_TIMEOUT)
+    except Exception:  # noqa: BLE001 - includes the timeout
+        log.warning("Releasing the Bluetooth connection did not finish; the proxy will time it out")
 
 
 class ESPHomeBackend:
@@ -177,10 +227,13 @@ class ESPHomeBackend:
                 return self._client
             client = self._factory()
             try:
-                await client.connect(on_stop=self._on_stop, login=True)
-                info = await client.device_info()
-                flags = info.bluetooth_proxy_feature_flags_compat(client.api_version)
+                async def open_api() -> tuple[Any, int]:
+                    await client.connect(on_stop=self._on_stop, login=True)
+                    info = await client.device_info()
+                    return info, info.bluetooth_proxy_feature_flags_compat(client.api_version)
+                info, flags = await asyncio.wait_for(open_api(), API_CONNECT_TIMEOUT)
             except Exception as exc:  # noqa: BLE001
+                await _quiet_disconnect(client)
                 self.last_error = explain(exc)
                 raise LinkError(self.last_error) from exc
             if not flags & FEATURE_ACTIVE_CONNECTIONS:
@@ -197,6 +250,12 @@ class ESPHomeBackend:
             self._client, self._flags, self._proxy_name = client, flags, info.name or self.host
             self.last_error = ""
             return client
+
+    def _drop_client(self) -> None:
+        """Forget the API client so the next operation connects afresh (the proxy rebooted, say)."""
+        client, self._client = self._client, None
+        if client is not None:
+            asyncio.ensure_future(_quiet_disconnect(client))
 
     async def status(self) -> dict[str, Any]:
         """Can LocalPaw reach the proxy right now, and what is it. Never raises."""
@@ -271,22 +330,31 @@ class ESPHomeBackend:
             unsub = await client.bluetooth_device_connect(
                 address, on_state, timeout=timeout, feature_flags=self._flags, has_cache=False,
                 address_type=addr_type)
-        except Exception as exc:  # noqa: BLE001
-            raise LinkError(f"could not connect to {mac} through {self._proxy_name}: {explain(exc)}") from exc
+        except BaseException as exc:
+            # Cancelled or failed mid-connect: the request may already be on the proxy, so ask it to let go.
+            await asyncio.shield(_release(client, address, None, None))
+            if not isinstance(exc, Exception):
+                raise
+            if api_is_down(exc):
+                self._drop_client()
+            raise as_link_error(exc, f"could not connect to {mac} through {self._proxy_name}") from exc
+        link: _EspLink | None = None
         try:
             services = await client.bluetooth_gatt_get_services(address)
             write_h, notify_h = _find_handles(services)
-            link = _EspLink(client, address, write_h, notify_h, holder["mtu"])
+            link = _EspLink(client, address, write_h, notify_h, holder["mtu"], self._drop_client)
             link._unsub_state = unsub
             holder["link"] = link
             await link.start()
             return link
-        except Exception:
-            try:
-                await client.bluetooth_device_disconnect(address)
-            finally:
-                unsub()
-            raise
+        except BaseException as exc:
+            # However it ended (an error, or a cancellation), the slot must not stay held.
+            await asyncio.shield(_release(client, address, link._stop_notify if link else None, unsub))
+            if not isinstance(exc, Exception):
+                raise
+            if api_is_down(exc):
+                self._drop_client()
+            raise as_link_error(exc, "could not set up the Bluetooth link") from exc
 
     async def close(self) -> None:
         client, self._client = self._client, None

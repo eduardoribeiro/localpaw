@@ -194,6 +194,19 @@ class DirectBLE:
         return frames + session.take_pushed()
 
     # ---- reads, writes, polling ------------------------------------------------------------------------------
+    def _failed(self, dev: BLEDevice, what: str, exc: Exception) -> None:
+        """Record a failure as a sentence. An expected `LinkError` is a warning; anything else is logged
+        in full, because it is a bug and the sentence alone would hide it."""
+        if isinstance(exc, LinkError):
+            message = str(exc)
+            log.warning("Direct %s of %s (id=%d) failed: %s", what, dev.ble_type.upper(),
+                        dev.petkit_id, message)
+        else:
+            message = f"unexpected error: {type(exc).__name__}: {exc}"
+            log.exception("Direct %s of %s (id=%d) failed unexpectedly", what, dev.ble_type.upper(),
+                          dev.petkit_id)
+        self._record(dev, False, message)
+
     def _record(self, dev: BLEDevice, ok: bool, error: str = "") -> None:
         self.last[dev.petkit_id] = {"ok": ok, "error": error, "at": time.time()}
         if ok:
@@ -207,10 +220,8 @@ class DirectBLE:
             async with self._open(dev.mac, dev.secret) as session:
                 frames = await self._read_frames(session, dev.ble_type)
             fragment = await self._apply(dev, frames)
-        except LinkError as exc:
-            self._record(dev, False, str(exc))
-            log.warning("Direct reading of %s (id=%d) failed: %s", dev.ble_type.upper(),
-                        dev.petkit_id, exc)
+        except Exception as exc:  # noqa: BLE001 - a LinkError is expected; anything else is a bug, kept too
+            self._failed(dev, "reading", exc)
             return False
         if not fragment:
             self._record(dev, False, "the accessory connected but sent nothing this add-on can read")
@@ -230,10 +241,8 @@ class DirectBLE:
                 # the reading that follows is the one a read would take, a CTW3's own push included
                 frames = ([reply] if reply else []) + await self._read_frames(session, dev.ble_type)
             await self._apply(dev, frames)
-        except LinkError as exc:
-            self._record(dev, False, str(exc))
-            log.warning("Direct write cmd %d to %s (id=%d) failed: %s", cmd, dev.ble_type.upper(),
-                        dev.petkit_id, exc)
+        except Exception as exc:  # noqa: BLE001
+            self._failed(dev, f"write of cmd {cmd}", exc)
             return False
         if reply is None:
             log.warning("%s (id=%d) did not acknowledge cmd %d; the next reading will say whether "
@@ -249,6 +258,9 @@ class DirectBLE:
                 frames = await self._read_frames(session, ble_type)
         except LinkError as exc:
             return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001 - the wizard must get a sentence, not a 500
+            log.exception("Probing %s failed unexpectedly", mac)
+            return {"ok": False, "error": f"unexpected error: {type(exc).__name__}: {exc}"}
         fragment = parse(self._content(mac, frames)) if parse is not None else {}
         if not fragment:
             return {"ok": False, "error": "it connected and accepted the secret, but sent nothing "
@@ -266,7 +278,11 @@ class DirectBLE:
         for dev in list(self._registry.all()):
             if dev.transport != "direct" or not self.due(dev, time.time()):
                 continue
-            ok = await self.read(dev)
+            try:
+                ok = await self.read(dev)
+            except Exception:  # noqa: BLE001 - `read` records its own failures; this is the last backstop
+                log.exception("Direct reading of accessory %d raised", dev.petkit_id)
+                ok = False
             tried += 1
             interval = max(MIN_POLL_SECONDS, int(dev.interval or 240))
             wait = interval if ok else min(

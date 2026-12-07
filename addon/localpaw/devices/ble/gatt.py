@@ -61,6 +61,8 @@ PETKIT_EPOCH_OFFSET = 946_684_800
 MAX_FRAME_DATA = 1024
 #: How long to wait for the reply to one request. The reference allows 5 s.
 REQUEST_TIMEOUT = 5.0
+#: Closing a link must not hang on a dead proxy; the slot is the proxy's to time out after this.
+CLOSE_TIMEOUT = 10.0
 
 Frame = namedtuple("Frame", "cmd type seq data")
 
@@ -176,6 +178,8 @@ class GattSession:
 
     def _on_notify(self, data: bytes) -> None:
         for frame in self._assembler.feed(bytes(data)):
+            log.debug("BLE <- cmd %d type %d seq %d %s", frame.cmd, frame.type, frame.seq,
+                      frame.data.hex() or "(empty)")
             self._frames.put_nowait(frame)
 
     async def request(self, cmd: int, payload: bytes = b"", timeout: float | None = None) -> Frame | None:
@@ -186,6 +190,7 @@ class GattSession:
         """
         seq = self._seq
         self._seq = (seq + 1) & 0xFF
+        log.debug("BLE -> cmd %d seq %d %s", cmd, seq, payload.hex() or "(empty)")
         await self._link.write(raw_ble_frame(cmd, seq, payload))
         loop = asyncio.get_running_loop()
         deadline = loop.time() + (self._timeout if timeout is None else timeout)
@@ -230,4 +235,9 @@ class GattSession:
         return out
 
     async def close(self) -> None:
-        await self._link.close()
+        """Hang up, bounded, never raising: it runs in `finally` blocks, where a hang or an exception
+        would leave the accessory's one connection held."""
+        try:
+            await asyncio.wait_for(self._link.close(), CLOSE_TIMEOUT)
+        except Exception:  # noqa: BLE001 - includes the timeout
+            log.warning("Closing the Bluetooth link did not finish cleanly")

@@ -15,6 +15,11 @@
 - Cards for a direct accessory say "Direct, through the Bluetooth proxy" and show why when the last try failed
   (the proxy cannot hear it, the secret was rejected, another app holds the fountain).
 - The "readings only" note for ESP32 devices now points at the proxy instead of saying it is coming.
+- **Resilient to a flaky proxy.** The Bluetooth slot is released after an error, a cancellation or a proxy that
+  stops answering (each release is time-limited); a proxy that rebooted is reconnected to on the next try; one
+  failing accessory no longer disturbs the others' polling. Set the log level to debug to see every frame sent
+  to and received from the accessory.
+- An existing proxy that Home Assistant already uses works too, as long as it has a free connection slot.
 - New dependency: `aioesphomeapi` (imported only when a proxy is configured; without one nothing changes).
 - **Untested on real hardware.** PetKit's secret is 6 bytes and the accessory expects 8; LocalPaw tries zero
   padding at the end, then at the start, and logs which one was accepted. Please report what your fountain does.

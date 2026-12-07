@@ -204,3 +204,78 @@ def test_the_feature_constants_match_the_installed_library():
     aioesphomeapi = pytest.importorskip("aioesphomeapi")
     assert int(aioesphomeapi.BluetoothProxyFeature.ACTIVE_CONNECTIONS) == FEATURE_ACTIVE_CONNECTIONS
     assert int(aioesphomeapi.BluetoothProxyFeature.REMOTE_CACHING) == FEATURE_REMOTE_CACHING
+
+
+# --- slots are released, whatever happens ---------------------------------------------------------------
+
+async def test_cancelling_mid_connect_asks_the_proxy_to_let_go(monkeypatch):
+    c = FakeClient(adverts=[adv()])
+
+    async def hang(*a, **k):
+        await asyncio.sleep(60)
+    c.bluetooth_device_connect = hang
+    b = backend(c)
+    task = asyncio.ensure_future(b.connect(MAC))
+    await asyncio.sleep(0.2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert ("device_disconnect", ADDR) in c.calls
+
+
+async def test_a_failed_setup_releases_the_connection():
+    c = FakeClient(adverts=[adv()], services=NS(services=[]))
+    with pytest.raises(LinkError):
+        await backend(c).connect(MAC)
+    assert ("device_disconnect", ADDR) in c.calls and ("unsub_state",) in c.calls
+
+
+async def test_a_write_error_is_a_link_error_not_a_raw_exception():
+    c = FakeClient(adverts=[adv()])
+    link = await backend(c).connect(MAC)
+
+    async def boom(*a, **k):
+        raise RuntimeError("proxy said no")
+    c.bluetooth_gatt_write = boom
+    with pytest.raises(LinkError):
+        await link.write(b"x")
+    await link.close()
+
+
+async def test_a_dropped_api_connection_is_reopened_next_time():
+    clients = []
+
+    def factory():
+        c = FakeClient(adverts=[adv()])
+        clients.append(c)
+        return c
+    b = ESPHomeBackend("h", 6053, "k", client_factory=factory)
+    link = await b.connect(MAC)
+
+    async def gone(*a, **k):
+        raise ConnectionResetError("proxy rebooted")
+    clients[0].bluetooth_gatt_write = gone
+    with pytest.raises(LinkError):
+        await link.write(b"x")
+    await asyncio.sleep(0)
+    await b.connect(MAC)
+    assert len(clients) == 2
+
+
+async def test_closing_a_dead_proxy_does_not_hang(monkeypatch):
+    import localpaw.devices.ble.esphome as mod
+    monkeypatch.setattr(mod, "RELEASE_TIMEOUT", 0.1)
+    c = FakeClient(adverts=[adv()])
+    link = await backend(c).connect(MAC)
+
+    async def hang(*a, **k):
+        await asyncio.sleep(60)
+    c.bluetooth_device_disconnect = hang
+    await asyncio.wait_for(link.close(), 2)
+
+
+def test_the_option_text_says_an_existing_proxy_works():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for f in ("DOCS.md", "config.yaml", "translations/en.yaml"):
+        assert "free connection slot" in (root / f).read_text()
