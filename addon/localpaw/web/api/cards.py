@@ -14,6 +14,7 @@ from localpaw.devices.ble.relay_policy import (
     RELAY_FULL, RELAY_READINGS_ONLY, relay_capability,
 )
 from localpaw.manufacturers.petkit import cards
+from localpaw.manufacturers.petlibro import cards as petlibro_cards
 from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
 from localpaw.utils.const import device_display_name
 from localpaw.web.api.ble import _ble_view
@@ -75,4 +76,7 @@ async def api_cards(request: web.Request) -> web.Response:
     ble = request.app["ble_registry"]
     out = [device_card(d, ble) for d in reg.all()]
     out += [accessory_card(_ble_view(a, reg, request.app.get("direct_ble"))) for a in ble.all()]
+    petlibro = request.app.get("petlibro")
+    if petlibro is not None and petlibro.enabled:
+        out += [petlibro_cards.card(d) for d in petlibro.devices()]
     return web.json_response(out)

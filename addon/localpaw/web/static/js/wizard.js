@@ -711,6 +711,162 @@ onAction('wiz-proxy-open', () => {
   if (id) openDevice('a' + id);
 });
 
+// ---- Petlibro (experimental, ADR-0013): redirect the device to LocalPaw, then enrol it -----------
+let PL = null;
+async function refreshPetlibro() {
+  PL = await api('petlibro').catch(() => ({ enabled: false, error: 'could not ask the add-on' }));
+}
+const PL_PREFIXES = ['WF01', 'WF02', 'WF03', 'WF04', 'AF01', 'AF03', 'AF04', 'AF05', 'AF06'];
+const plSerial = v => String(v || '').trim();
+const plSerialOk = v =>
+  PL_PREFIXES.includes(plSerial(v).toUpperCase().slice(0, 4)) && plSerial(v).length >= 8;
+const plRule = d =>
+  `-s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:${(PL && PL.port) || 1884}`;
+
+const plRedirectStep = {
+  label: 'Redirect',
+  async enter() {
+    await refreshPetlibro();
+    paint();
+  },
+  render() {
+    const p = PL || {};
+    return `<p>A Petlibro device dials <code>mqtt.us.petlibro.com</code> on port <b>1883</b>. LocalPaw listens on its own port, <b>${esc(p.port || 1884)}</b>, so the device's traffic has to be redirected there. LocalPaw never changes your router or DNS itself.</p>
+      <ol class="wiz-list">
+        <li><b>Remove the DNS override</b> that points <code>mqtt.us.petlibro.com</code> at Home Assistant. If the device and Home Assistant are on the same network, the device would otherwise talk straight to Home Assistant's port 1883 (the Mosquitto add-on) and never cross the router.</li>
+        <li><b>Add a redirect on your router</b> for that one device, and keep its internet blocked for everything else:
+          <pre class="wiz-code" tabindex="0">${esc(plRule())}</pre>
+          <button class="act ghost" data-action="copy-url" data-url="${esc(plRule())}">Copy</button>
+          <span class="mut">Replace the two placeholders. Most routers with iptables or nftables (UniFi, OpenWrt, OPNsense, pfSense) can do this; look for source-based port forwarding or DNAT.</span></li>
+        <li>Power-cycle the device once the rule is in, so it reconnects (with a backup battery, take the battery out too).</li>
+      </ol>
+      <p class="mut wiz-note">Experimental: the protocol is taken from another project's published notes and has not yet been checked against a device of ours. Reading only for now. Timezone the device will follow: ${esc(p.timezone || 'unknown')}.</p>`;
+  },
+  nav: () => [
+    { label: 'Back', action: 'wiz-back' },
+    { label: 'I have done this', action: 'wiz-next', primary: true },
+  ],
+};
+
+const plSerialStep = {
+  label: 'Serial',
+  render(w) {
+    const v = plSerial(w.d.pl_serial);
+    const model =
+      v && !plSerialOk(v)
+        ? '<span class="mut">That does not look like a Petlibro serial number.</span>'
+        : '';
+    return `<p class="mut">LocalPaw accepts only a device it was told to expect. Type the serial number printed on the device (or shown in the Petlibro app).</p>
+      <label class="mut field-label">Serial number</label>
+      <input data-input="wiz-field" data-field="pl_serial" value="${esc(w.d.pl_serial || '')}" placeholder="WF01…" autocomplete="off" spellcheck="false">
+      ${model}
+      <p class="mut wiz-note">On the next step LocalPaw opens a two-minute window for exactly this serial. The device's own login is learned the first time it connects and is never shown again.</p>`;
+  },
+  nav: w => [
+    { label: 'Back', action: 'wiz-back' },
+    {
+      label: 'Wait for it',
+      action: 'pl-start',
+      primary: true,
+      disabled: !plSerialOk(w.d.pl_serial),
+    },
+  ],
+};
+
+function plDevice() {
+  const serial = plSerial(W.d.pl_serial).toUpperCase();
+  return ((PL && PL.devices) || []).find(x => x.serial.toUpperCase() === serial);
+}
+async function plWatch(w) {
+  const d = w.d;
+  d.pl_watch = true;
+  while (dlg() && dlg().open && W.method && W.method.id === 'petlibro-local' && d.pl_waiting) {
+    await refreshPetlibro();
+    const dev = plDevice();
+    if (dev && dev.enrolled && dev.last_seen) {
+      d.pl_waiting = false;
+      d.pl_found = dev;
+      loadDevices();
+      paint();
+      goTo(W.i + 1);
+      break;
+    }
+    if (PL && PL.enrolment && !PL.enrolment.open) {
+      d.pl_waiting = false;
+      d.pl_error =
+        'No device connected in time. Check the redirect rule, that the DNS override is gone, and that you power-cycled the device, then try again.';
+    }
+    paint();
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  d.pl_watch = false;
+}
+const plConnectStep = {
+  label: 'Connect',
+  render(w) {
+    const d = w.d;
+    if (d.pl_error)
+      return `<div class="card notice"><b>Not yet.</b><p style="margin:6px 0 0">${esc(d.pl_error)}</p></div>`;
+    const left =
+      PL && PL.enrolment && PL.enrolment.open ? Math.round(PL.enrolment.seconds_left) : 0;
+    return `<p class="wiz-status" role="status">Waiting for ${esc(plSerial(d.pl_serial).toUpperCase())} to connect… ${left ? left + ' s left' : ''}</p>
+      <p class="mut">Power-cycle the device now if you have not. LocalPaw is listening on port ${esc((PL && PL.port) || 1884)} and will accept only this serial.</p>`;
+  },
+  nav: w => [
+    { label: 'Cancel', action: 'pl-cancel' },
+    ...(w.d.pl_error ? [{ label: 'Try again', action: 'pl-start', primary: true }] : []),
+  ],
+};
+
+const plDoneStep = {
+  label: 'Done',
+  render(w) {
+    const dev = w.d.pl_found || {};
+    const r = Object.entries(dev.readings || {})
+      .slice(0, 6)
+      .map(([k, v]) => `<li><span class="mut">${esc(k)}</span> <b>${esc(v)}</b></li>`)
+      .join('');
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+      <h3>${esc(dev.model || 'Your Petlibro device')} is talking to LocalPaw</h3>
+      ${r ? `<ul class="wiz-sum">${r}</ul>` : '<p class="mut">It has not reported readings yet; they arrive within a few seconds.</p>'}
+      <p class="mut">Experimental, reading only. It appears on the Devices page.</p></div>`;
+  },
+  nav: () => [
+    { label: 'Close', action: 'wiz-cancel' },
+    { label: 'Open it', action: 'pl-open', primary: true },
+  ],
+};
+
+onAction('pl-start', async () => {
+  const d = W.d;
+  d.pl_error = '';
+  const r = await postJson('petlibro/enrol', {
+    serial: plSerial(d.pl_serial).toUpperCase(),
+    seconds: 120,
+  });
+  if (r.error) {
+    d.pl_error = r.error;
+    goTo(W.i);
+    return;
+  }
+  d.pl_waiting = true;
+  await refreshPetlibro();
+  const at = stepsOf().indexOf(plConnectStep);
+  if (W.i !== at) goTo(at);
+  else paint();
+  if (!d.pl_watch) plWatch(W);
+});
+onAction('pl-cancel', async () => {
+  W.d.pl_waiting = false;
+  await api('petlibro/enrol', { method: 'DELETE' });
+  goTo(W.i - 1);
+});
+onAction('pl-open', () => {
+  const dev = W.d.pl_found;
+  close();
+  if (dev) openDevice('p' + dev.serial);
+});
+
 // ---- the brands and their methods ----------------------------------------------------------
 // A brand is a tile on the first step; `disabled` is the reason shown on one that is not built yet.
 // The logo is `static/brands/<id>.png`, supplied by the owner like the device images; when the file
@@ -718,7 +874,7 @@ onAction('wiz-proxy-open', () => {
 // used only to say what LocalPaw can talk to.
 const BRANDS = [
   { id: 'petkit', name: 'PetKit' },
-  { id: 'petlibro', name: 'Petlibro', disabled: 'Coming soon' },
+  { id: 'petlibro', name: 'Petlibro', tag: 'Experimental' },
   { id: 'tuya', name: 'Tuya', disabled: 'Coming soon' },
 ];
 
@@ -778,6 +934,22 @@ const METHODS = [
     steps: [proxyFindStep, proxySecretStep, proxyTestStep, proxyDoneStep],
   },
   {
+    id: 'petlibro-local',
+    brand: 'petlibro',
+    icon: '🔀',
+    title: 'Point it at LocalPaw',
+    desc: 'Redirect the device to LocalPaw at your router, then add it here. Reading only for now.',
+    tag: 'Experimental',
+    unavailable() {
+      if (PL && PL.enabled) return null;
+      return {
+        tag: 'Turned off',
+        html: 'Petlibro support is off. Set <code>petlibro_enabled</code> in the add-on options, map the Petlibro port under Network, then restart LocalPaw.',
+      };
+    },
+    steps: [plRedirectStep, plSerialStep, plConnectStep, plDoneStep],
+  },
+  {
     id: 'redirect',
     brand: 'petkit',
     icon: '🌐',
@@ -794,7 +966,7 @@ const brandStep = {
     `<p class="mut">Which brand is the device?</p><div class="brandgrid">${BRANDS.map(
       b => `<button class="brand-tile" data-action="wiz-brand" data-id="${esc(b.id)}"${b.disabled ? ' disabled' : ''}>
         <span class="brand-logo-box"><img class="hide-on-error" src="static/brands/${esc(b.id)}.png" alt=""><b>${esc(b.name)}</b></span>
-        ${b.disabled ? `<span class="tag">${esc(b.disabled)}</span>` : ''}</button>`,
+        ${b.disabled || b.tag ? `<span class="tag">${esc(b.disabled || b.tag)}</span>` : ''}</button>`,
     ).join('')}</div>
     <p class="mut wiz-note">Brand names and logos belong to their owners. LocalPaw is independent and is not endorsed by them.</p>`,
   nav: () => [{ label: 'Close', action: 'wiz-cancel' }],
@@ -803,7 +975,7 @@ const brandStep = {
 const methodStep = {
   label: 'How',
   async enter() {
-    await refreshProxy();
+    await Promise.all([refreshProxy(), refreshPetlibro()]);
     paint();
   },
   render: () =>
@@ -967,6 +1139,8 @@ onInput('wiz-field', el => {
   if (['secret', 'mac', 'ble_type'].includes(el.dataset.field)) W.d.test = null;
   const next = document.querySelector('#wizNav [data-action="wiz-next"]');
   if (next && isOn(networkStep)) next.disabled = !(W.d.ssid && W.d.pass && W.d.server);
+  const plGo = document.querySelector('#wizNav [data-action="pl-start"]');
+  if (plGo) plGo.disabled = !plSerialOk(W.d.pl_serial);
   const pair = document.querySelector('#wizNav [data-action="wiz-pair"]');
   if (pair) pair.disabled = !(W.d.ble_type && W.d.mac) || !!W.d.busy;
   if (el.dataset.field === 'server' && isOn(networkStep)) {

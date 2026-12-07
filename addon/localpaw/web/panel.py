@@ -54,6 +54,9 @@ from localpaw.web.api.ble import (
     api_ble_proxy, api_ble_proxy_probe, api_ble_proxy_scan, api_ble_transport,
     api_ble_relay,
 )
+from localpaw.web.api.petlibro import (
+    api_petlibro, api_petlibro_cancel, api_petlibro_enrol, api_petlibro_forget,
+)
 from localpaw.web.api.devices import (
     api_ai_settings, api_capabilities, api_device_delete, api_device_detail,
     api_device_log_settings, api_timezone, api_product_key,
@@ -153,6 +156,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
                      pet_registry: PetRegistry | None = None,
                      ha_publisher: HAPublisher | None = None,
                      direct_ble: Any = None,
+                     petlibro: Any = None,
                      auth: PanelAuth | None = None) -> web.Application:
     """Build the panel application, wiring every collaborator into `app[...]`.
 
@@ -189,6 +193,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app[PET_REGISTRY] = pet_registry
     app[HA_PUBLISHER] = ha_publisher
     app["direct_ble"] = direct_ble
+    app["petlibro"] = petlibro
     app[BACKGROUND_TASKS] = set()
     # AppRunner.cleanup() fires on_cleanup, so main.py's existing
     # `panel_runner.cleanup()` already drains these — no change needed there.
@@ -259,6 +264,10 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/ble", api_ble_accessories)
     app.router.add_post("/api/ble", api_ble_accessories)
     app.router.add_post("/api/ble/import", api_ble_import)
+    app.router.add_get("/api/petlibro", api_petlibro)
+    app.router.add_post("/api/petlibro/enrol", api_petlibro_enrol)
+    app.router.add_delete("/api/petlibro/enrol", api_petlibro_cancel)
+    app.router.add_post("/api/petlibro/forget", api_petlibro_forget)
     app.router.add_get("/api/ble/proxy", api_ble_proxy)
     app.router.add_get("/api/ble/proxy/scan", api_ble_proxy_scan)
     app.router.add_post("/api/ble/proxy/probe", api_ble_proxy_probe)

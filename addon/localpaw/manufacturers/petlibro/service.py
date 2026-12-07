@@ -57,6 +57,7 @@ class Service:
         st = self.devices.get(ref.serial)
         if st is None:
             st = self.devices[ref.serial] = DeviceState(ref.serial, ref.model)
+            log.info("Petlibro device %s (%s) is talking to LocalPaw", ref.serial, ref.model)
         st.online, st.last_seen = True, self._clock()
         return st
 

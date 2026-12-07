@@ -2777,3 +2777,14 @@ button.help[aria-expanded='true'] {
     transition: none;
   }
 }
+
+/* A command or rule to copy: scrolls sideways instead of being cut off. */
+.wiz-code {
+  margin: 6px 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre;
+  border-radius: 8px;
+  background: var(--panel-2, rgba(127, 127, 127, 0.12));
+  font-size: 12px;
+}

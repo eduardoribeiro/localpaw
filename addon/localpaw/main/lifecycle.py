@@ -168,6 +168,7 @@ async def start_background(services: Services, app_instance: web.Application) ->
                              event_store=event_store, retention_config=retention_config,
                              pet_registry=pet_registry, ha_publisher=ha_publisher,
                              direct_ble=services.direct_ble,
+                             petlibro=services.petlibro,
                              auth=_panel_auth(config, bool(services.ha_addon and os.environ.get("SUPERVISOR_TOKEN"))))
     # The panel asks the sidecar for each device's RTSP URL. Set here rather
     # than passed to `create_panel_app`, so every test that builds a panel
@@ -258,6 +259,9 @@ async def start_background(services: Services, app_instance: web.Application) ->
     # The accessories reached through a Bluetooth proxy have no parent to ask, so they are read here.
     if services.direct_ble.enabled:
         _spawn(app_instance, "ble-direct-poll", services.direct_ble.poll_loop())
+    # Petlibro's own broker and service, only when asked for. Cancelling the task stops the broker.
+    if services.petlibro.enabled:
+        _spawn(app_instance, "petlibro", services.petlibro.run())
 
     sweeper = RetentionSweeper(event_store, retention_config,
                                log_root=config.device_log_dir,

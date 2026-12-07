@@ -52,6 +52,9 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `ble_proxy_port` | `6053` | The ESPHome API port of that proxy. |
 | `ble_proxy_key` | *(empty)* | The `api: encryption: key:` of the proxy's ESPHome configuration. Leave empty if it has none. |
 | `ble_extra_proxies` | *(none)* | More proxies, each with `host`, optionally `port`, `key` and `password`. Use them when one proxy has too few free connection slots or cannot hear every accessory. See *Several proxies*. |
+| `petlibro_enabled` | `false` | **Experimental.** Run a second, separate MQTT broker for Petlibro devices. See *Petlibro devices*. |
+| `petlibro_port` | `1884` | The port of that broker inside the add-on. Map the same number under Network. |
+| `petlibro_timezone` | *(empty)* | The IANA time zone (for example `Europe/Lisbon`) Petlibro devices set their clocks to. Empty uses the add-on's own time zone. |
 | `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 
@@ -73,6 +76,7 @@ effect immediately, and persist to `/data/settings_overrides.json`.
 | `80` | `80` | Device HTTP API. ESP32 models want it here: a T4 provisioned with `:8080` reaches Wi-Fi and then fails to connect to the server, and one redirected by DNS dials 80 with nowhere to tell it otherwise. |
 | `443` | `443` | Device MQTT over TLS. |
 | `1883` | *(unmapped)* | Plain MQTT listener, internal to this app. Map it only if a device connects in plaintext. |
+| `1884` | *(unmapped)* | The Petlibro broker, plain MQTT (experimental, needs `petlibro_enabled`). Map a host port, then redirect the device's traffic to it. Never expose it to the internet. |
 | `9000` | `9000` | Media upload bucket the device PUTs photos and videos to. |
 | `8099` | *(unmapped)* | The web panel over plain HTTP, **no authentication**. Ingress proxies this internally. |
 | `8554` | *(unmapped)* | Camera RTSP from the bundled go2rtc. Home Assistant reaches it over the internal network, so map it only to watch the stream from elsewhere on the LAN — and note 8554 clashes with the go2rtc app. |
@@ -268,6 +272,43 @@ What to know:
   refuses both, please report it with the log line.
 - Home Assistant entities, history and controls are the same as for a relayed accessory.
 - Direct Bluetooth through an adapter on the LocalPaw host (the `bleak` library) is planned, not built.
+
+## Petlibro devices (experimental)
+
+Off by default, reading only, and **not yet verified on a real device**: the protocol is taken from the
+published notes of another project (see `THIRD_PARTY.md`), and only the Dockstream 2 fountain is covered. It is
+here so it can be tried and so problems can be reported, not because it is known to work.
+
+A Petlibro device dials `mqtt.us.petlibro.com` on plain MQTT port **1883**, and on Home Assistant OS that port is
+the Mosquitto add-on's. So LocalPaw runs its own broker for Petlibro on a separate port (`petlibro_port`,
+1884) and the device's traffic is redirected there. LocalPaw never changes your router or DNS itself, and it
+never restarts a broker a device is connected to (a restart reboots the devices).
+
+1. Set `petlibro_enabled: true` (and `petlibro_timezone` if the add-on's own zone is not yours), map the
+   Petlibro port under Network, and restart LocalPaw.
+2. **Remove the DNS override** that points `mqtt.us.petlibro.com` at Home Assistant. If the device and Home
+   Assistant share a network, the device would otherwise talk straight to Home Assistant's port 1883 (Mosquitto)
+   and never cross the router.
+3. **On your router**, redirect that one device's port-1883 traffic to LocalPaw, and keep its internet blocked
+   for everything else:
+
+   ```
+   -s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:1884
+   ```
+
+   (iptables or nftables syntax; UniFi, OpenWrt, OPNsense and pfSense can all express it as source-based
+   port forwarding.) This also works for firmware that never looks the name up.
+4. **Add device, Petlibro, Point it at LocalPaw.** Enter the serial number; LocalPaw opens a two-minute window
+   for exactly that serial, and the device's own login is learned the first time it connects. It is stored in
+   `petlibro.json` in the add-on's data, never logged and never shown. Power-cycle the device so it reconnects.
+
+Another device, or the same one with a different login, is refused: an enrolled login is never overwritten, and
+**Forget this device** (in the device's drawer) is the only way to change it. A Petlibro device never sees a
+PetKit topic, and the reverse.
+
+What works now: connecting, answering the device's time request and start event, and showing what it reports on
+the Devices page. What does not: controls, Home Assistant entities, history, a proxy to Petlibro's cloud, and every
+model other than the Dockstream 2. Please report what your device does, with the log.
 
 ## Troubleshooting
 

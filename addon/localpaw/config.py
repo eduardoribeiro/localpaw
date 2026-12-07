@@ -370,6 +370,12 @@ class Config:
     # More proxies, each `{host, port, key, password}`: an accessory is reached through whichever hears it
     # (and has a free slot). Together with the one above; see `ble_proxy_list`.
     ble_extra_proxies: list[dict[str, Any]] = field(default_factory=list)
+    # Petlibro devices (ADR-0013): off unless asked for. LocalPaw then runs a second, separate MQTT broker on
+    # `petlibro_port` for them, and a device's traffic has to be redirected to it (the add-on's docs say how).
+    # `petlibro_timezone` is the zone the devices' clocks follow; empty takes the process's TZ, then UTC.
+    petlibro_enabled: bool = False
+    petlibro_port: int = 1884
+    petlibro_timezone: str = ""
 
     @property
     def capture_dir(self) -> str:
@@ -568,6 +574,9 @@ class Config:
         c.ble_proxy_key = str(opts.get("ble_proxy_key") or "").strip()
         c.ble_proxy_password = str(opts.get("ble_proxy_password") or "")
         c.ble_extra_proxies = _proxy_list(opts.get("ble_extra_proxies"))
+        c.petlibro_enabled = _opt_bool(opts, "petlibro_enabled", c.petlibro_enabled)
+        c.petlibro_port = _opt_int(opts, "petlibro_port", c.petlibro_port)
+        c.petlibro_timezone = str(opts.get("petlibro_timezone") or "").strip()
 
         # `capture` and every `proxy_*` key are deliberately NOT read from the
         # options file: they are debugging switches you flip while watching a

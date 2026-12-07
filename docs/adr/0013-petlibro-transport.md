@@ -67,7 +67,11 @@ little they disturb:
 - **A source-based redirect at the router** for the device (`-s <device-ip> -p tcp --dport 1883 -j DNAT --to
   <HA address>:<LocalPaw port>`), which the owner's router, already blocking the device's internet, can
   express. Mosquitto and every other client stay as they are. The reference project documents the same rule
-  for firmware that ignores DNS.
+  for firmware that ignores DNS. **Caveat found while building the wizard (2026-12-07):** the rule only sees
+  traffic that crosses the router. A DNS override that points `mqtt.us.petlibro.com` at an address on the
+  device's own network (the current set-up) makes the device talk to Home Assistant's port 1883 directly, so
+  the override has to go and the device has to resolve the real name (or dial its cached address) so that its
+  traffic leaves through the gateway, where the rule catches it. The wizard and the documentation say so.
 - **Move Mosquitto's published port** off 1883 and give 1883 to LocalPaw. Add-ons reach `core-mosquitto:1883`
   on the internal network regardless, but any LAN client of Mosquitto on the host's 1883 must be updated.
 - **A dedicated address** for LocalPaw on the LAN. Heaviest; not assumed to work everywhere.
