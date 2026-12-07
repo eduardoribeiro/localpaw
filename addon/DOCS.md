@@ -235,6 +235,11 @@ pass commands on stops mattering. LocalPaw talks to the proxy over your network 
    the PetKit accessories it hears; you pick yours, give its pairing secret (or reuse the one LocalPaw
    already holds), and it **tests the connection for real before anything is saved**.
 
+**If the scan finds nothing** but Home Assistant sees the accessory: a proxy may let only one client listen
+to advertisements, and Home Assistant holds it. Connecting does not need that, so enter the accessory by
+hand in the wizard (model and Bluetooth address), or switch an accessory you already added from its
+Connection card; LocalPaw then connects to it directly.
+
 **Several proxies.** A proxy offers only a few connection slots, and a house is rarely covered by one.
 List more in `ble_extra_proxies` (each with `host`, and `key` if encrypted). The wizard's scan listens
 through all of them and shows which proxy heard each accessory; a connection goes through the proxy that

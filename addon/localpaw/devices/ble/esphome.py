@@ -40,7 +40,10 @@ FEATURE_ACTIVE_CONNECTIONS = 1 << 1
 FEATURE_REMOTE_CACHING = 1 << 2
 
 #: How long `connect` listens for the device to advertise before giving up on finding it.
-DISCOVERY_SECONDS = 6.0
+DISCOVERY_SECONDS = 4.0
+FEATURE_RAW_ADVERTISEMENTS = 1 << 5
+#: Address types to try when the proxy has not been heard to say (0 public, 1 random).
+ADDRESS_TYPES = (0, 1)
 #: A default BLE link carries 20 bytes per write; a longer MTU raises it (MTU - 3 for the ATT header).
 DEFAULT_MTU = 23
 #: Connecting to the proxy's API must not hold the shared radio lock for ever if the host swallows packets.
@@ -56,6 +59,10 @@ _API_DOWN = frozenset({"SocketClosedAPIError", "ConnectionNotEstablishedAPIError
 
 def api_is_down(exc: BaseException) -> bool:
     return isinstance(exc, (OSError, asyncio.TimeoutError, TimeoutError)) or type(exc).__name__ in _API_DOWN
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    return isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or type(exc).__name__ == "TimeoutAPIError"
 
 
 def as_link_error(exc: BaseException, context: str = "") -> LinkError:
@@ -75,6 +82,22 @@ class Advert:
     rssi: int
     address_type: int
     via: str = ""       # which proxy heard it, when there are several
+
+
+def parse_adv_name(data: bytes) -> str:
+    """The local name in raw advertisement data (AD types 0x09 complete, 0x08 shortened), or ''."""
+    i, name = 0, ""
+    while i + 1 < len(data):
+        size = data[i]
+        if size == 0 or i + 1 + size > len(data):
+            break
+        kind, body = data[i + 1], data[i + 2:i + 1 + size]
+        if kind == 0x09:
+            return body.decode(errors="replace")
+        if kind == 0x08 and not name:
+            name = body.decode(errors="replace")
+        i += 1 + size
+    return name
 
 
 def format_mac(address: int) -> str:
@@ -258,6 +281,29 @@ class ESPHomeBackend:
         if client is not None:
             asyncio.ensure_future(_quiet_disconnect(client))
 
+    def _listen(self, client: Any, on_advert: Callable[[int, str, int, int], None]) -> Callable[[], None]:
+        """Hear advertisements as `(address, name, rssi, address_type)`.
+
+        A proxy that supports raw advertisements is asked for those: the parsed form is the legacy one
+        and a current proxy may send nothing through it (which looks exactly like an accessory that is
+        out of range). The name is read from the raw AD structures, and a name that arrives in a
+        separate scan-response packet is kept from the earlier one.
+        """
+        if self._flags & FEATURE_RAW_ADVERTISEMENTS and hasattr(client, "subscribe_bluetooth_le_raw_advertisements"):
+            names: dict[int, str] = {}
+
+            def raw(msg: Any) -> None:
+                for adv in msg.advertisements:
+                    name = parse_adv_name(bytes(adv.data)) or names.get(adv.address, "")
+                    names[adv.address] = name
+                    on_advert(adv.address, name, int(adv.rssi), int(adv.address_type))
+            return client.subscribe_bluetooth_le_raw_advertisements(raw)
+
+        def parsed(adv: Any) -> None:
+            name = adv.name.decode(errors="replace") if isinstance(adv.name, bytes) else str(adv.name or "")
+            on_advert(adv.address, name, int(adv.rssi), int(adv.address_type))
+        return client.subscribe_bluetooth_le_advertisements(parsed)
+
     async def status(self) -> dict[str, Any]:
         """Can LocalPaw reach the proxy right now, and what is it. Never raises."""
         try:
@@ -273,18 +319,18 @@ class ESPHomeBackend:
         client = await self._ensure()
         heard: dict[int, Advert] = {}
 
-        def on_advert(adv: Any) -> None:
-            name = adv.name.decode(errors="replace") if isinstance(adv.name, bytes) else str(adv.name or "")
-            prev = heard.get(adv.address)
-            heard[adv.address] = Advert(format_mac(adv.address), name or (prev.name if prev else ""),
-                                        int(adv.rssi), int(adv.address_type))
-            self._types[adv.address] = int(adv.address_type)
+        def on_advert(address: int, name: str, rssi: int, addr_type: int) -> None:
+            prev = heard.get(address)
+            heard[address] = Advert(format_mac(address), name or (prev.name if prev else ""), rssi, addr_type)
+            self._types[address] = addr_type
 
-        unsub = client.subscribe_bluetooth_le_advertisements(on_advert)
+        unsub = self._listen(client, on_advert)
         try:
             await asyncio.sleep(seconds)
         finally:
             unsub()
+        log.info("Proxy %s heard %d Bluetooth devices in %.0f s (%s)", self.host, len(heard), seconds,
+                 "raw advertisements" if self._flags & FEATURE_RAW_ADVERTISEMENTS else "parsed advertisements")
         return sorted(heard.values(), key=lambda a: a.rssi, reverse=True)
 
     async def _learn_type(self, client: Any, address: int, seconds: float) -> int | None:
@@ -293,12 +339,12 @@ class ESPHomeBackend:
             return self._types[address]
         found = asyncio.Event()
 
-        def on_advert(adv: Any) -> None:
-            self._types[adv.address] = int(adv.address_type)
-            if adv.address == address:
+        def on_advert(a: int, name: str, rssi: int, addr_type: int) -> None:
+            self._types[a] = addr_type
+            if a == address:
                 found.set()
 
-        unsub = client.subscribe_bluetooth_le_advertisements(on_advert)
+        unsub = self._listen(client, on_advert)
         try:
             await asyncio.wait_for(found.wait(), seconds)
         except asyncio.TimeoutError:
@@ -311,10 +357,28 @@ class ESPHomeBackend:
     async def connect(self, mac: str, timeout: float = 20.0) -> GattLink:
         client = await self._ensure()
         address = parse_mac(mac)
-        addr_type = await self._learn_type(client, address, DISCOVERY_SECONDS)
-        if addr_type is None:
-            raise LinkError(f"the proxy {self._proxy_name} cannot hear {mac}: bring the proxy "
-                            "closer, and check the accessory is powered and not connected to a phone")
+        learned = await self._learn_type(client, address, DISCOVERY_SECONDS)
+        # Home Assistant may hold the proxy's advertisement listener, in which case nothing is heard
+        # here even though the accessory is in range. The connection does not need the advert, only the
+        # address type, so without one both are tried.
+        types = [learned] if learned is not None else list(ADDRESS_TYPES)
+        failures = []
+        for addr_type in types:
+            try:
+                return await self._connect_as(client, address, addr_type, mac,
+                                              timeout if learned is not None else min(timeout, 12.0))
+            except LinkError as exc:
+                failures.append(str(exc))
+                if self._client is None:  # the API connection itself went away: nothing more to try
+                    break
+        if learned is None:
+            raise LinkError(f"the proxy {self._proxy_name} did not hear {mac} and could not connect to it "
+                            f"blind either ({failures[-1]}). Bring the proxy closer, check the accessory "
+                            "is powered and not connected to a phone or another proxy")
+        raise LinkError(failures[-1])
+
+    async def _connect_as(self, client: Any, address: int, addr_type: int, mac: str,
+                          timeout: float) -> GattLink:
         loop = asyncio.get_running_loop()
         first: asyncio.Future[tuple[bool, int]] = loop.create_future()
         holder: dict[str, Any] = {"link": None, "mtu": DEFAULT_MTU}
@@ -336,7 +400,8 @@ class ESPHomeBackend:
             await asyncio.shield(_release(client, address, None, None))
             if not isinstance(exc, Exception):
                 raise
-            if api_is_down(exc):
+            # A timeout here is the accessory not answering, not the proxy being gone.
+            if api_is_down(exc) and not _is_timeout(exc):
                 self._drop_client()
             raise as_link_error(exc, f"could not connect to {mac} through {self._proxy_name}") from exc
         link: _EspLink | None = None

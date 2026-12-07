@@ -7,6 +7,11 @@
   listens through all of them at once, and says which proxy heard each accessory; a connection goes through the
   proxy that hears it best and falls back to the others when that one is full, out of range or down.
   Fixture-tested only.
+- **Fix: the proxy scan could hear nothing.** LocalPaw asked the proxy for the legacy parsed advertisements,
+  which a current ESPHome proxy may not send, and a proxy may serve only one advertisement listener at a time,
+  which Home Assistant usually holds. The scan now asks for raw advertisements (reading the name itself), and a
+  connection no longer needs to have heard the accessory first: with no advert it tries both address types.
+  The scan says how many devices the proxy heard, and the log records it.
 - Product photo for the Feeder D3.
 
 ## 3.7.0
