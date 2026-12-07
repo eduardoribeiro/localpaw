@@ -256,10 +256,16 @@ What to know:
 - **The pairing secret** is the one PetKit's account made when the fountain was first set up. The easiest
   way to have LocalPaw hold it is to add the accessory through a PetKit device first (Import from
   PetKit) and then switch it. LocalPaw never writes a new secret into an accessory.
-- **This is new and untested on real hardware.** PetKit's secret is 12 hexadecimal digits and the
-  accessory expects 8 bytes; LocalPaw tries zero-padding at the end and, if that is refused, at the start,
-  and the log says which one worked (`accepted secret form`). If your accessory refuses both, please
-  report it with the log line.
+- **If another integration set the accessory up first** (for example, Home Assistant's PetKit BLE
+  integration), the secret it wrote is not PetKit's account secret and is not visible to LocalPaw or to
+  any PetKit capture. It is whatever that integration stored for itself; recovering it means finding that
+  integration's own saved configuration (its HA config entry, including inside an old backup if it has
+  since been removed). Once you have it, it goes in the wizard's secret field unchanged.
+- **Hardware-verified on a CTW3** through an ESPHome Bluetooth proxy (2026-12-07): connects, reads state
+  and accepts a write, with the accessory's own 8-byte secret entered as 16 hex digits (no padding
+  needed). PetKit's own 12-hex-digit account secret still needs zero-padding, tried at the end first and,
+  if refused, at the start; the log says which one worked (`accepted secret form`). If your accessory
+  refuses both, please report it with the log line.
 - Home Assistant entities, history and controls are the same as for a relayed accessory.
 - Direct Bluetooth through an adapter on the LocalPaw host (the `bleak` library) is planned, not built.
 
