@@ -1,0 +1,55 @@
+# Third-party material
+
+LocalPaw is GPL-3.0 (see `LICENSE`). Protocol facts, payload shapes and behaviour observed by other
+projects are credited in `README.md`; this file records the **licence notices that must travel with any
+code or substantial text taken from another project**. Nothing is copied from a project that has no
+licence, or whose licence does not allow it (see `docs/REFERENCE_PROJECTS.md`).
+
+## Bluetooth references (no code copied)
+
+The accessory Bluetooth protocol in `addon/localpaw/devices/ble/` rests on protocol documentation and
+behaviour published by [aavdberg/ha-petkit](https://github.com/aavdberg/ha-petkit) (MIT),
+[slespersen/PetkitW5BLEMQTT](https://github.com/slespersen/PetkitW5BLEMQTT) (MIT) and, behind them,
+[mr-ransel/petkit-ble-reverse-engineering](https://github.com/mr-ransel/petkit-ble-reverse-engineering). LocalPaw's
+code and wording are its own; only protocol facts (frame layout, command numbers, the handshake) were taken,
+and each is credited where it is used. If code from them is ever copied, its licence text moves into this file
+first.
+
+## petlibro-local (Petlibro support)
+
+- Project: https://github.com/smcneece/petlibro-local
+- Licence: MIT, copyright (c) 2026 Shawn McNeece
+- Pinned reference commit: `824ba30c4749709e307b176ca7ae0e03474a9e03` (2026-12-04,
+  "Credit vggonz for v2026.12.2"); re-pin deliberately, never float.
+- Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
+  graded), and, when Petlibro support is implemented, protocol handling written against those notes with
+  that project's handlers as the reference. Any file that contains code adapted from it says so in its header
+  and the commit message names the source file and commit. The project credits further contributors (rgnv,
+  gianlucariccobono, MikeFez, vggonz and the owners whose captures it cites); this repository does too, wherever
+  their findings are used.
+
+The licence text, as published at the pinned commit:
+
+```
+MIT License
+
+Copyright (c) 2026 Shawn McNeece
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
