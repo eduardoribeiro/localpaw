@@ -8,8 +8,11 @@
   it refused a secret. A third form of the secret is tried last: the first eight characters of the account's
   secret as text. A wizard test that found the accessory but not the secret now says which.
 - A proxy that cannot reach the accessory waits 10 s, not 20 s, before the next proxy is tried.
-- **Note:** if another integration (the Home Assistant PetKit BLE one) has set the fountain up with a secret of
-  its own, the account's secret no longer opens it; use the 16 hex digits that integration stores.
+- **Hardware-verified.** This fixed the owner's CTW3 through a real ESPHome Bluetooth proxy: it connects,
+  reads state and accepts a write directly, with no PetKit device relaying. The secret that worked was not
+  the PetKit account's: a fountain already set up by another integration (here, Home Assistant's PetKit BLE
+  one) carries that integration's own secret, found by reading its saved configuration rather than
+  PetKit's account. See *Reading and controlling an accessory directly* in `DOCS.md`.
 
 ## 3.8.0
 
