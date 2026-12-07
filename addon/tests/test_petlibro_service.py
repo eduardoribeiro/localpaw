@@ -266,3 +266,14 @@ async def test_one_failing_message_does_not_end_the_service_while_the_broker_sta
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         await broker.shutdown()
+
+
+async def test_each_numeric_field_a_device_sends_is_logged_once_and_strings_never(caplog):
+    svc = Service(timezone.utc)
+    msg = body(cmd="ATTR_PUSH_EVENT", lowWater=1, currentWeight=2748, ssid="MyHomeWifi")
+    with caplog.at_level("INFO"):
+        await svc.handle(t("event"), msg)
+        await svc.handle(t("event"), msg)
+    lines = [r.getMessage() for r in caplog.records if "sent event/ATTR_PUSH_EVENT" in r.getMessage()]
+    assert len(lines) == 1 and "lowWater=1" in lines[0] and "currentWeight=2748" in lines[0]
+    assert "MyHomeWifi" not in caplog.text

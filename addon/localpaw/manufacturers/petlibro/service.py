@@ -39,6 +39,7 @@ class DeviceState:
     software: str = ""
     hardware: str = ""
     readings: dict[str, Any] = field(default_factory=dict)
+    seen_keys: set[str] = field(default_factory=set)
 
 
 class Service:
@@ -83,6 +84,7 @@ class Service:
             return []  # echoing one made a Polar repeat a command for ever
         st = self._state(ref)
         cmd = msg.get("cmd")
+        self._note_fields(st, ref.channel, cmd, msg)
         out: list[Reply] = []
         changed = False
         if ref.channel == "heart" and cmd == "HEARTBEAT":
@@ -99,6 +101,20 @@ class Service:
         if changed and self._on_update is not None:
             await self._on_update(st)
         return out
+
+    @staticmethod
+    def _note_fields(st: DeviceState, channel: str, cmd: Any, msg: dict[str, Any]) -> None:
+        """Log each numeric or boolean field a device sends, once per field name, so what a model really reports
+        can be read from a log. Strings are left out (a Wi-Fi name could be one); nothing here is a credential."""
+        flat = dict(msg)
+        if isinstance(msg.get("data"), dict):
+            flat.update(msg["data"])
+        new = {k: v for k, v in flat.items()
+               if isinstance(v, (int, float)) and k not in ("ts", "msgId") and f"{cmd}.{k}" not in st.seen_keys}
+        if new:
+            st.seen_keys.update(f"{cmd}.{k}" for k in new)
+            log.info("Petlibro %s sent %s/%s with %s", st.serial, channel, cmd,
+                     ", ".join(f"{k}={v!r}" for k, v in sorted(new.items())[:20]))
 
     def _event(self, ref: protocol.TopicRef, st: DeviceState, cmd: Any,
                msg: dict[str, Any]) -> tuple[bool, list[Reply]]:

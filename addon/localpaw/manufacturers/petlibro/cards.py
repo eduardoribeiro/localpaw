@@ -30,8 +30,8 @@ def card(dev: dict[str, Any]) -> dict[str, Any]:
     model = dev["model"] or protocol.model_for_serial(dev["serial"]) or ""
     readings = dev.get("readings") or {}
     alerts: list[dict[str, str]] = []
-    if readings.get("low_water"):
-        alerts.append({"level": "warn", "text": "Low water", "key": "low_water"})
+    # No "low water" alert: the `lowWater` field is not in the notes this was written from, and on the first
+    # hardware run it flagged a full reservoir (2748 g). It stays in the readings until a log says what it means.
     online = bool(dev["online"])
     if not online:
         status = {"level": "bad", "text": "Offline" if dev.get("last_seen") else "Waiting for it to connect"}
