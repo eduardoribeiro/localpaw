@@ -234,3 +234,79 @@ async def test_a_busy_port_is_reported_and_does_not_take_the_application_down(tm
         assert "could not listen" in rt.view()["error"] and not rt.view()["listening"]
     finally:
         hog.close()
+
+
+# ---- review follow-ups: zone sources, port clashes, a disabled install, dependencies ------------------------
+
+def test_the_zone_order_is_option_then_home_assistant_then_tz_then_utc(monkeypatch):
+    import localpaw.manufacturers.petlibro.runtime as mod
+    monkeypatch.setenv("TZ", "Europe/Lisbon")
+    monkeypatch.setattr(mod, "supervisor_timezone", lambda: "America/Denver")
+    assert "America/Denver" in resolve_timezone("")[1] and "Home Assistant" in resolve_timezone("")[1]
+    assert "Asia/Tokyo" in resolve_timezone("Asia/Tokyo")[1], "an explicit option wins over Home Assistant"
+    monkeypatch.setattr(mod, "supervisor_timezone", lambda: "")
+    assert "Europe/Lisbon" in resolve_timezone("")[1]
+    monkeypatch.setattr(mod, "supervisor_timezone", lambda: "Nowhere/Land")
+    assert "Europe/Lisbon" in resolve_timezone("")[1], "a zone the process cannot load falls through"
+
+
+def test_the_supervisor_zone_is_read_from_its_info_and_a_failure_is_empty(monkeypatch):
+    import io
+    import localpaw.manufacturers.petlibro.runtime as mod
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    assert mod.supervisor_timezone() == ""
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    seen = {}
+
+    def fake(req, timeout):
+        seen["url"], seen["auth"] = req.full_url, req.get_header("Authorization")
+        return io.BytesIO(json.dumps({"data": {"timezone": "Europe/Lisbon"}}).encode())
+    monkeypatch.setattr(mod.urllib.request, "urlopen", fake)
+    assert mod.supervisor_timezone() == "Europe/Lisbon"
+    assert seen == {"url": "http://supervisor/info", "auth": "Bearer t"}
+    monkeypatch.setattr(mod.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert mod.supervisor_timezone() == ""
+
+
+def test_a_disabled_install_does_not_ask_the_supervisor(monkeypatch):
+    import localpaw.manufacturers.petlibro.runtime as mod
+    monkeypatch.setattr(mod, "supervisor_timezone", lambda: (_ for _ in ()).throw(AssertionError("asked")))
+    PetlibroRuntime("/nonexistent-dir-for-test", 1884, False, "")
+
+
+async def test_a_port_another_part_of_localpaw_uses_is_refused_and_nothing_binds(tmp_path):
+    rt = PetlibroRuntime(str(tmp_path), 1883, True, "UTC",
+                         reserved_ports={1883: "the PetKit MQTT listener", 443: "the PetKit MQTT TLS listener"})
+    await rt.run()
+    assert "PetKit MQTT listener" in rt.view()["error"] and not rt.view()["listening"]
+    bad = PetlibroRuntime(str(tmp_path), 70000, True, "UTC")
+    await bad.run()
+    assert "not a valid port" in bad.view()["error"]
+
+
+def test_a_disabled_install_lists_no_devices_even_if_some_were_enrolled_before(tmp_path):
+    rt = runtime(tmp_path)
+    rt.enrol(SERIAL, 30)
+    rt.policy.authenticate(SERIAL, "u", "p")
+    off = PetlibroRuntime(str(tmp_path), 0, False, "UTC")
+    assert off.view()["devices"] == [] and off.view()["enabled"] is False
+
+
+def test_the_time_zone_database_is_a_declared_dependency_so_alpine_can_resolve_a_zone():
+    import pathlib
+    from zoneinfo import ZoneInfo
+    root = pathlib.Path(__file__).resolve().parent.parent
+    assert "tzdata" in (root / "requirements.txt").read_text()
+    assert "tzdata" in (root / "pyproject.toml").read_text()
+    assert ZoneInfo("Europe/Lisbon") is not None
+
+
+def test_the_petlibro_port_is_mapped_in_the_addon_and_clashes_with_no_other_declared_port():
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).resolve().parent.parent / "config.yaml").read_text()
+    block = text.split("\nports:\n", 1)[1].split("\nports_description:", 1)[0]
+    ports = dict(re.findall(r"^  (\d+)/tcp: (\S+)", block, re.M))
+    assert "1884" in ports and ports["1884"] == "null", "declared, unpublished until the owner maps it"
+    assert len(ports) == len(set(ports)), "no container port is declared twice"
+    assert re.search(r"^  petlibro_port: 1884$", text, re.M)

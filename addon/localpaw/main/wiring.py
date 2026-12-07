@@ -264,8 +264,11 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
 
     # Petlibro devices (ADR-0013): always built, so the panel can say it is off; it runs its own broker only
     # when `petlibro_enabled` is set, and never touches the PetKit broker.
-    petlibro = PetlibroRuntime(config.data_dir, config.petlibro_port, config.petlibro_enabled,
-                               config.petlibro_timezone)
+    petlibro = PetlibroRuntime(
+        config.data_dir, config.petlibro_port, config.petlibro_enabled, config.petlibro_timezone,
+        reserved_ports={config.mqtt_port: "the PetKit MQTT listener", config.mqtt_tls_port: "the PetKit MQTT TLS listener",
+                        config.http_port: "the device API", config.bucket_port: "the media bucket",
+                        config.web_port: "the web panel", 8554: "the camera stream"})
 
     app = create_app(registry, app_config)
     app["ble_registry"] = ble_registry

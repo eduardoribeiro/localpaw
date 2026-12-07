@@ -11,6 +11,11 @@
   only the Dockstream 2 fountain is covered, and there are no controls, Home Assistant entities or history yet.
   See *Petlibro devices (experimental)* in `DOCS.md`.
 - New options: `petlibro_enabled` (off), `petlibro_port` (1884), `petlibro_timezone`. New unmapped port 1884.
+- The devices' clock follows, in order, `petlibro_timezone`, Home Assistant's own time zone (asked of the
+  Supervisor), the container's `TZ`, then UTC, and the log says which. A time zone database (`tzdata`) is now
+  a dependency, because the Alpine image has none and a named zone would otherwise silently fall back to UTC.
+- Petlibro never takes a port LocalPaw already uses, and a failure in it (a busy port, a message it cannot handle)
+  stops only Petlibro, never PetKit.
 
 ## 3.8.1
 

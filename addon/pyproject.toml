@@ -14,6 +14,8 @@ dependencies = [
     "amqtt>=0.11,<1",
     "aiomqtt>=2.0,<3",
     "aioesphomeapi>=40,<47",
+    # Alpine has no zoneinfo; without it a named time zone fails and Petlibro clocks would follow UTC.
+    "tzdata>=2024.1",
     "cryptography>=42",
     "pyelftools>=0.30",
     # [asyncio] pulls in greenlet, which SQLAlchemy's async engine needs to

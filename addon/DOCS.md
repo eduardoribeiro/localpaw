@@ -53,8 +53,8 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `ble_proxy_key` | *(empty)* | The `api: encryption: key:` of the proxy's ESPHome configuration. Leave empty if it has none. |
 | `ble_extra_proxies` | *(none)* | More proxies, each with `host`, optionally `port`, `key` and `password`. Use them when one proxy has too few free connection slots or cannot hear every accessory. See *Several proxies*. |
 | `petlibro_enabled` | `false` | **Experimental.** Run a second, separate MQTT broker for Petlibro devices. See *Petlibro devices*. |
-| `petlibro_port` | `1884` | The port of that broker inside the add-on. Map the same number under Network. |
-| `petlibro_timezone` | *(empty)* | The IANA time zone (for example `Europe/Lisbon`) Petlibro devices set their clocks to. Empty uses the add-on's own time zone. |
+| `petlibro_port` | `1884` | The port of that broker inside the add-on. Map the same number under Network. It must not be one LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554): if it is, Petlibro is not started and the log says why, so PetKit is never disturbed. |
+| `petlibro_timezone` | *(empty)* | The IANA time zone (for example `Europe/Lisbon`) Petlibro devices set their clocks to. Empty uses Home Assistant's own time zone (read from the Supervisor), then the container's `TZ`, then UTC. The log names which one was used. |
 | `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 

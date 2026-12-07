@@ -5,10 +5,12 @@ Nothing here ever returns a credential: `view` is what the panel and the cards g
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
+import urllib.request
 import time
-from datetime import tzinfo
+from datetime import timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,14 +26,32 @@ log = logging.getLogger(__name__)
 ONLINE_SECONDS = 300.0
 
 
+def supervisor_timezone() -> str:
+    """Home Assistant's own time zone, from the Supervisor; empty when there is no Supervisor or it says nothing.
+
+    This is the authoritative source inside an add-on: the container's `TZ` is whatever the image happened to
+    carry. Never raises, and never blocks start-up for long.
+    """
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return ""
+    try:
+        req = urllib.request.Request("http://supervisor/info", headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - the Supervisor's fixed address
+            return str((json.loads(resp.read()).get("data") or {}).get("timezone") or "").strip()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Could not read Home Assistant's time zone from the Supervisor: %s", exc)
+        return ""
+
+
 def resolve_timezone(name: str = "") -> tuple[tzinfo, str]:
     """The zone the devices' clocks follow: the option, else the process's `TZ`, else UTC. Never raises.
 
     The label says where it came from, and the start-up log prints it: a container that quietly defaults
     to UTC is the way a feeder ends up an hour off.
     """
-    from datetime import timezone  # noqa: PLC0415
-    for source, value in (("option", name), ("TZ", os.environ.get("TZ", ""))):
+    for source, value in (("option", name), ("Home Assistant", supervisor_timezone() if not name else ""),
+                          ("TZ", os.environ.get("TZ", ""))):
         value = (value or "").strip()
         if not value:
             continue
@@ -44,17 +64,30 @@ def resolve_timezone(name: str = "") -> tuple[tzinfo, str]:
 
 class PetlibroRuntime:
     def __init__(self, data_dir: str, port: int, enabled: bool, timezone_name: str = "",
-                 on_update: Any = None) -> None:
+                 on_update: Any = None, reserved_ports: dict[int, str] | None = None) -> None:
         self.enabled = enabled
         self.port = port
         self.policy = Policy(f"{data_dir}/petlibro.json")
-        self.tz, self.tz_label = resolve_timezone(timezone_name)
+        # Only an enabled install asks the Supervisor anything.
+        self.tz, self.tz_label = resolve_timezone(timezone_name) if enabled else (timezone.utc, "")
+        #: Ports the rest of LocalPaw listens on, name by number. Petlibro never takes one of them.
+        self._reserved = dict(reserved_ports or {})
         self.service = Service(self.tz, on_update)
         self._broker: Any = None
         self.error = ""
 
     async def run(self) -> None:
-        """Start the broker, serve until cancelled, then stop it. Spawned by the lifecycle when enabled."""
+        """Start the broker, serve until cancelled, then stop it. Spawned by the lifecycle when enabled.
+
+        Whatever goes wrong here ends this task with a logged reason and touches nothing else: the PetKit
+        broker, the panel and the registries are other tasks and carry on.
+        """
+        clash = self._reserved.get(self.port)
+        if clash or not 0 < self.port < 65536:
+            self.error = (f"petlibro_port {self.port} is already used by {clash}; choose another"
+                          if clash else f"petlibro_port {self.port} is not a valid port")
+            log.error("Petlibro is not started: %s", self.error)
+            return
         try:
             self._broker = await start_broker(self.port, self.policy)
         except Exception as exc:  # noqa: BLE001 - a busy port must not take the add-on down
@@ -90,7 +123,7 @@ class PetlibroRuntime:
     def view(self) -> dict[str, Any]:
         return {"enabled": self.enabled, "port": self.port, "timezone": self.tz_label,
                 "listening": self._broker is not None, "error": self.error,
-                "enrolment": self.policy.enrolment(), "devices": self.devices()}
+                "enrolment": self.policy.enrolment(), "devices": self.devices() if self.enabled else []}
 
     def enrol(self, serial: str, seconds: float) -> dict[str, Any]:
         if not self.enabled:

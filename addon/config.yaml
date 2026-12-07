@@ -107,7 +107,8 @@ options:
   ble_extra_proxies: []
   # Petlibro devices (EXPERIMENTAL, off by default). On, LocalPaw runs a second MQTT broker for them on
   # `petlibro_port`; map that port (below) and redirect the device's port-1883 traffic to it at your router.
-  # `petlibro_timezone` is an IANA name (Europe/Lisbon); empty uses the add-on's own time zone.
+  # `petlibro_timezone` is an IANA name (Europe/Lisbon); empty uses Home Assistant's time zone, then TZ, then UTC.
+  # `petlibro_port` must not be a port LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554).
   petlibro_enabled: false
   petlibro_port: 1884
   petlibro_timezone: ""
