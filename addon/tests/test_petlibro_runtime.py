@@ -271,7 +271,7 @@ def test_the_supervisor_zone_is_read_from_its_info_and_a_failure_is_empty(monkey
 def test_a_disabled_install_does_not_ask_the_supervisor(monkeypatch):
     import localpaw.manufacturers.petlibro.runtime as mod
     monkeypatch.setattr(mod, "supervisor_timezone", lambda: (_ for _ in ()).throw(AssertionError("asked")))
-    PetlibroRuntime("/nonexistent-dir-for-test", 1884, False, "")
+    PetlibroRuntime("/nonexistent-dir-for-test", 18830, False, "")
 
 
 async def test_a_port_another_part_of_localpaw_uses_is_refused_and_nothing_binds(tmp_path):
@@ -307,6 +307,6 @@ def test_the_petlibro_port_is_mapped_in_the_addon_and_clashes_with_no_other_decl
     text = (pathlib.Path(__file__).resolve().parent.parent / "config.yaml").read_text()
     block = text.split("\nports:\n", 1)[1].split("\nports_description:", 1)[0]
     ports = dict(re.findall(r"^  (\d+)/tcp: (\S+)", block, re.M))
-    assert "1884" in ports and ports["1884"] == "null", "declared, unpublished until the owner maps it"
+    assert "18830" in ports and ports["18830"] == "null", "declared, unpublished until the owner maps it"
     assert len(ports) == len(set(ports)), "no container port is declared twice"
-    assert re.search(r"^  petlibro_port: 1884$", text, re.M)
+    assert re.search(r"^  petlibro_port: 18830$", text, re.M)

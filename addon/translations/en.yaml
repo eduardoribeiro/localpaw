@@ -79,7 +79,7 @@ configuration:
   petlibro_port:
     name: Petlibro broker port
     description: >-
-      The port of that broker inside the add-on (1884 unless it clashes). Map the same number under Network.
+      The port of that broker inside the add-on (18830 unless it clashes). Map the same number under Network.
       It must not be a port LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554).
   petlibro_timezone:
     name: Petlibro time zone
