@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.manufacturers.petlibro import protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
+from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
 from localpaw.manufacturers.petlibro.service import DeviceState, Service
 from localpaw.manufacturers.petlibro.service import run as run_service
@@ -74,6 +75,7 @@ class PetlibroRuntime:
         self._reserved = dict(reserved_ports or {})
         self.service = Service(self.tz, on_update)
         self._broker: Any = None
+        self._door: Any = None
         self.error = ""
 
     async def run(self) -> None:
@@ -88,18 +90,35 @@ class PetlibroRuntime:
                           if clash else f"petlibro_port {self.port} is not a valid port")
             log.error("Petlibro is not started: %s", self.error)
             return
+        # The broker itself listens on loopback only; the public port is the front door, which lets a device that
+        # speaks MQTT 3.1 (the Dockstream 2 Cordless does) through to a broker that only speaks 3.1.1.
         try:
-            self._broker = await start_broker(self.port, self.policy)
+            self._broker = await start_broker(0, self.policy, bind="127.0.0.1")
+            inner = self._inner_port(self._broker)
+            self._door = await start_frontdoor(self.port, inner)
         except Exception as exc:  # noqa: BLE001 - a busy port must not take the add-on down
             self.error = f"could not listen on port {self.port}: {exc}"
             log.error("Petlibro %s", self.error)
+            if self._broker is not None:
+                await self._broker.shutdown()
+                self._broker = None
             return
-        log.info("Petlibro enabled: broker on port %d, devices' clocks follow %s", self.port, self.tz_label)
+        log.info("Petlibro enabled: listening on port %d, devices' clocks follow %s", self.port, self.tz_label)
         try:
-            await run_service(self.service, "127.0.0.1", self.port, self.policy)
+            await run_service(self.service, "127.0.0.1", inner, self.policy)
         finally:
+            self._door.close()
+            await self._door.wait_closed()
+            self._door = None
             await self._broker.shutdown()
             self._broker = None
+
+    @staticmethod
+    def _inner_port(broker: Any) -> int:
+        for server in broker._servers.values():  # noqa: SLF001 - amqtt exposes no public address
+            for sock in server.instance.sockets:
+                return sock.getsockname()[1]
+        raise RuntimeError("the Petlibro broker has no listening socket")
 
     # ---- what the panel may know ---------------------------------------------------------------------------
     def devices(self, now: float | None = None) -> list[dict[str, Any]]:

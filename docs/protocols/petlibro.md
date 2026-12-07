@@ -18,6 +18,9 @@ a row here and marked as synthetic.
 
 ## Connection
 
+- **The Dockstream 2 Cordless (WF04) opens with MQTT 3.1** (`MQIsdp`, level 3), seen by us on 2026-12-07 on
+  real hardware (`confirmed`); a 3.1.1-only broker refuses it, so LocalPaw's port upgrades that hello (see
+  `frontdoor.py`).
 - Plain MQTT 3.1.1 on TCP **1883**, no TLS, with a username and password (`reported`). That is unlike PetKit,
   whose devices use TLS on 443 with a per-device signature.
 - The client id is the device's serial number (`reported`); the serial prefix tells the model.

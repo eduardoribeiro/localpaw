@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9.3
+
+- **Petlibro: a device that speaks MQTT 3.1 now connects.** The first hardware test showed the Dockstream 2
+  Cordless opening with the old `MQIsdp` hello (MQTT 3.1), which the broker refused, so it never got as far as
+  enrolment. The Petlibro port now has a small front door that upgrades that one hello to 3.1.1 and relays the
+  rest unchanged; the PetKit broker is not behind it and keeps its strict check. The log says
+  `Petlibro port: a connection from <address> as '<serial>' (speaks MQTT 3.1, upgraded)`.
+- The Petlibro broker itself now listens on loopback only; the public port is the front door's.
+
 ## 3.9.2
 
 - **Petlibro's default port is now 18830, not 1884.** The Mosquitto add-on publishes host port 1884, so a
