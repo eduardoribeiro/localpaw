@@ -107,8 +107,9 @@ the separation structural. (The master specification asks for exactly this if sh
 
 ## Open questions
 
-- **Port topology for the owner:** the router rule, moving Mosquitto's port, or something else. Which router
-  and where the DNS override lives decide it.
+- ~~Port topology for the owner~~ **Decided 2026-12-07: a source-based router redirect** of the Dockstream's
+  port-1883 traffic to LocalPaw's Petlibro port. Mosquitto and every other client stay as they are. The
+  exact rule depends on the owner's router, which the wizard's guidance covers generically.
 - Whether a Petlibro device keeps working while LocalPaw restarts and the broker is briefly down. The
   reference reports it falls back to the cached cloud address if the broker is unavailable even briefly (the
   reason the internet is blocked); confirm on the Dockstream 2.
