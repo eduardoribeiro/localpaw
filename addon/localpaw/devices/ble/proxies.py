@@ -39,7 +39,7 @@ class ProxySet:
     async def status(self) -> dict[str, Any]:
         results = await asyncio.gather(*(b.status() for b in self._backends), return_exceptions=True)
         proxies = []
-        for b, r in zip(self._backends, results):
+        for b, r in zip(self._backends, results, strict=True):
             if isinstance(r, BaseException):
                 r = {"configured": True, "connected": False, "host": self._label(b), "error": str(r)}
             proxies.append(r)
@@ -60,7 +60,7 @@ class ProxySet:
         best: dict[str, Advert] = {}
         heard: dict[str, list[tuple[int, int]]] = {}
         errors = []
-        for i, (b, r) in enumerate(zip(self._backends, results)):
+        for i, (b, r) in enumerate(zip(self._backends, results, strict=True)):
             if isinstance(r, BaseException):
                 errors.append(f"{self._label(b)}: {r}")
                 continue
