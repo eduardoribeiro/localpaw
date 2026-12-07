@@ -79,10 +79,10 @@ def test_quarter_hour_zone_rounds_hours_down_and_keeps_the_seconds():
 def test_dockstream_state_decodes_only_what_is_present_and_inverts_the_pump():
     got = dockstream.decode_attributes({
         "currentWeight": 1840.5, "waterStopSwitch": 0, "lightSwitch": 1,
-        "filterNextReplacementTimestamp": 1_795_000_000_000, "electricQuantity": 87, "lowWater": False,
+        "filterNextReplacementTimestamp": 1_795_000_000_000, "electricQuantity": 87, "lowWater": 750,
         "somethingNew": 5})
     assert got == {"water_grams": 1840.5, "pump_on": True, "light_on": True,
-                   "filter_due_ms": 1_795_000_000_000, "battery_percent": 87, "low_water": False}
+                   "filter_due_ms": 1_795_000_000_000, "battery_percent": 87, "low_water_below_g": 750}
     assert dockstream.decode_attributes({"waterStopSwitch": 1}) == {"pump_on": False}
     assert dockstream.decode_attributes({}) == {}, "absence is not off"
 
@@ -161,3 +161,10 @@ def test_asking_for_the_time_is_cheap_even_for_a_zone_that_never_changes():
     for _ in range(20):
         protocol.ntp_answer(ZoneInfo("Asia/Kathmandu"), now_ms=1_796_601_600_000)
     assert time.perf_counter() - t0 < 1.0
+
+
+def test_low_water_is_a_level_in_grams_and_a_flag_is_not_a_level():
+    assert dockstream.decode_attributes({"lowWater": True}) == {} and dockstream.decode_attributes({"lowWater": 0}) == {}
+    assert dockstream.low_water({"water_grams": 2746, "low_water_below_g": 750}) is False, "a full reservoir"
+    assert dockstream.low_water({"water_grams": 700, "low_water_below_g": 750}) is True
+    assert dockstream.low_water({"water_grams": 700}) is None and dockstream.low_water({}) is None

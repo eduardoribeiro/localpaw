@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.5
+
+- **Petlibro: low water now follows the device's own level.** A real Dockstream 2 Cordless reports `lowWater`
+  as 750 while its scale reads 2746 g: a level in grams, not a flag. "Low water" now shows only when the scale
+  is below that level (the reading is inferred, and the card says nothing otherwise). The detail view lists the
+  level as `low_water_below_g`.
+- **The reply to LocalPaw's state request is now read.** The device sends it on its event channel, not the
+  service channel, so its attributes (pump, light, filter date, battery, the level above) were only picked up
+  from the device's own push before.
+
 ## 3.9.4
 
 - **Petlibro: no more false "Low water".** The first device that connected (a Dockstream 2 Cordless, full at

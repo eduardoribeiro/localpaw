@@ -277,3 +277,18 @@ async def test_each_numeric_field_a_device_sends_is_logged_once_and_strings_neve
     lines = [r.getMessage() for r in caplog.records if "sent event/ATTR_PUSH_EVENT" in r.getMessage()]
     assert len(lines) == 1 and "lowWater=1" in lines[0] and "currentWeight=2748" in lines[0]
     assert "MyHomeWifi" not in caplog.text
+
+
+async def test_the_state_reply_on_the_event_channel_and_the_level_in_grams_give_no_false_low_water():
+    """What a real Dockstream 2 Cordless sent on 2026-12-07 (values as logged)."""
+    svc = Service(timezone.utc)
+    reply = body(cmd="ATTR_GET_SERVICE", code=0, electricQuantity=100, lightSwitch=True, lowWater=750,
+                 waterStopSwitch=0, filterNextReplacementTimestamp=1798664225717)
+    await svc.handle(t("event"), reply)
+    await svc.handle(t("event"), body(cmd="WATER_CAP_EVENT", content=[{"weight": 2746, "weightPercent": 80,
+                                                                     "radarDetected": False, "ts": 1}]))
+    r = svc.devices[SERIAL].readings
+    assert r["low_water_below_g"] == 750 and r["pump_on"] is True and r["battery_percent"] == 100
+    assert r.get("water_grams") == 2746 and r["low_water"] is False
+    await svc.handle(t("event"), body(cmd="WATER_CAP_EVENT", content=[{"weight": 600, "weightPercent": 20, "ts": 2}]))
+    assert svc.devices[SERIAL].readings["low_water"] is True
