@@ -149,7 +149,7 @@ Released in 2.9.0 (2026-12-04). The phase gate stays open until the owner's devi
 - [ ] P3.4 MCP server: authenticated HTTP transport and Tier 3 (allow-listed settings writes, out-of-band approval, audit, panel-only kill switch), per capability and only after hardware verification of its command path.
 
 ### Phase 4 — Petlibro (3.0.x)
-- [ ] P4.1 Pin upstream and verify licences; synthetic broker/auth/port interoperability spike.
+- [ ] P4.1 Pin upstream and verify licences (**done 2026-12-07**: `smcneece/petlibro-local` MIT, pinned `824ba30`, recorded in THIRD_PARTY.md; protocol notes in `docs/protocols/petlibro.md`; the broker decision in ADR-0013); synthetic broker/auth/port interoperability spike (**not done**: ADR-0013 changes it to a simulated Dockstream 2 over MQTT in existing-broker mode first).
 - [ ] P4.2 Implement bounded enrolment, credential protection, ACLs and network diagnostics.
 - [ ] P4.3 Import Dockstream 2 handlers and fixtures; verify telemetry and supported controls.
 - [ ] P4.4 Import One RFID handlers and fixtures; verify feed, schedules, clock, RFID, lid and safety.

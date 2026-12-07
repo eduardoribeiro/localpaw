@@ -1,8 +1,12 @@
 # ADR-0012 — Direct Bluetooth transport for accessories
 
-Status: accepted (2026-12-06). The ESPHome proxy backend, the per-accessory transport, the wizard path and the
-proxy test are built (3.7.0) and tested only against fakes: nothing here is hardware-tested yet. The host-adapter
-(`bleak`) backend, several proxies at once and a panel-editable proxy address are not built.
+Status: accepted (2026-12-06), **hardware-verified 2026-12-07**. The owner's CTW3, reached through a Kiosk
+ESPHome Bluetooth proxy with the secret the HA PetKit BLE integration had set for it (recovered from an HA
+backup's `.storage/core.config_entries` after the secret the PetKit account knows had been superseded),
+connects, reads state and accepts at least one write (Reset Filter) directly, with no PetKit device relaying.
+Several proxies at once are also built (3.8.0) and used in that test (one proxy timed out, the other
+connected). The ESPHome proxy backend, the per-accessory transport and the wizard path were tested only
+against fakes before this. The host-adapter (`bleak`) backend and a panel-editable proxy address are not built.
 
 **Decision.** Add a manufacturer-neutral *BLE transport* that LocalPaw can use to reach a
 Bluetooth accessory (CTW3, W5 family) **without** a PetKit parent relaying it, and choose per
@@ -65,12 +69,28 @@ parent can be read (event 53) but not written. A direct path fixes writes, gives
 than the parent's 4-hour relay, and is the same infrastructure any later BLE brand needs. It needs
 no firmware change, so it respects the rule against modifying or serving ESP32 firmware.
 
-**Open questions (settle on hardware before any release).**
-- Does a CTW3 answer all reads and accept all writes over a direct link? The reference notes
-  command 211 is silent to a direct client on firmware 111.
-- Does the accessory reject a second client while the parent holds it, and for how long does a
-  parent keep it after its relay?
-- How do reconnects, range and the proxy's connection slots behave over days?
+**Open questions.**
+- [x] Does a CTW3 answer reads and accept a write over a direct link? **Yes**, confirmed 2026-12-07 (state
+  read and Reset Filter write, through a proxy). Command 211 staying silent on firmware 111 is unconfirmed
+  either way; the owner's reads went through 210/230 (`SKIP_CONFIG`).
+- [ ] Does the accessory reject a second client while the parent holds it, and for how long does a
+  parent keep it after its relay? Not yet observed; the owner's CTW3 had no PetKit-device parent relaying
+  it at the time of the test (the device predates this fork's D4S/T4 ownership).
+- [ ] How do reconnects, range and the proxy's connection slots behave over days? One connection observed;
+  long-run behaviour unverified.
+- [x] Which secret does the accessory actually hold? **Not necessarily the PetKit account's.** A fountain
+  previously set up by another integration (here, HA's PetKit BLE one) carries a secret of that
+  integration's own choosing, never visible to the PetKit account or any capture of it; it must be read
+  from wherever that integration stored it (its HA config entry, including inside an old backup if the
+  integration has since been removed). LocalPaw cannot discover or derive this secret itself — there is no
+  BLE read-back (CMD 86 is a one-way accept/reject) and no cloud record of a secret PetKit's account never
+  issued. The wizard still needs it typed in by hand. A secret the PetKit *account* holds for an accessory
+  still bound to a PetKit device is different and already reachable — it is in that device's
+  `dev_ble_device` answer, visible in a capture-mode `proxy_http*.jsonl` (panel-only switch; not
+  committed tooling). A wizard step that imports it from a capture is discussed but not built.
+- [x] Which zero-padding form does a real accessory accept? **Unsettled, since the owner's working secret
+  was 16 hex digits (8 bytes) and needed no padding at all** — the question only arises for a 12-digit
+  PetKit-account secret, which this test did not exercise. Still open for a from-the-PetKit-account CTW3.
 
 **Consequences.** Two optional dependencies (`aioesphomeapi`, `bleak`) kept out of the required
 set and imported lazily; new add-on options for the proxy address and encryption key (a secret,
@@ -79,4 +99,5 @@ with the fake backend; the panel and API gain a read-only transport/link status 
 
 **Delivery order.** (1) this ADR; (2) the interface, the fake backend and the link session, with
 tests and no user-visible change; (3) the ESPHome proxy backend and the per-accessory setting,
-off by default; (4) the optional `bleak` backend; (5) hardware verification on the owner's CTW3 through their proxy, and community reports for the rest.
+off by default; (4) the optional `bleak` backend (still not built); (5) hardware verification on the
+owner's CTW3 through their proxy — **done 2026-12-07**, see above — and community reports for the rest.
