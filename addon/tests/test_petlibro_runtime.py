@@ -100,8 +100,9 @@ def test_a_fountain_card_shows_water_and_the_pump_and_is_labelled_experimental()
     assert c["actions"] == [] and "experimental" in c["via"]
 
 
-def test_low_water_needs_attention_and_a_silent_device_is_offline_or_waiting():
-    assert petlibro_cards.card(dev(readings={"low_water": True}))["status"]["text"] == "Needs attention"
+def test_an_unverified_low_water_flag_raises_no_alert_and_a_silent_device_is_offline_or_waiting():
+    flagged = petlibro_cards.card(dev(readings={"low_water": True, "water_grams": 2748}))
+    assert flagged["alerts"] == [] and flagged["status"]["text"] == "Online", "2748 g was shown as low water"
     assert petlibro_cards.card(dev(online=False))["status"]["text"] == "Offline"
     waiting = petlibro_cards.card(dev(online=False, last_seen=None, readings={}))
     assert waiting["status"]["text"] == "Waiting for it to connect" and waiting["facts"] == []

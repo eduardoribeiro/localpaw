@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.4
+
+- **Petlibro: no more false "Low water".** The first device that connected (a Dockstream 2 Cordless, full at
+  2748 g) was flagged low because the card trusted a `lowWater` field that is not in the notes this was written
+  from. The field is still kept in the readings, and the card raises no alert from it until a log shows what it
+  means.
+- The log now names, once per field, each numeric or on/off value a Petlibro device sends
+  (`Petlibro <serial> sent event/ATTR_PUSH_EVENT with currentWeight=…`), so what a model really reports can be
+  read from a log. Text values are never logged.
+
 ## 3.9.3
 
 - **Petlibro: a device that speaks MQTT 3.1 now connects.** The first hardware test showed the Dockstream 2
