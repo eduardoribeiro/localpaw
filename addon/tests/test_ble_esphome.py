@@ -150,10 +150,48 @@ async def test_connect_learns_the_address_type_from_an_advert_and_passes_it():
     await link.close()
 
 
-async def test_connect_says_when_the_proxy_cannot_hear_the_accessory(monkeypatch):
+async def test_connect_blind_tries_both_address_types_when_nothing_is_heard(monkeypatch):
+    """Home Assistant may hold the proxy's advert listener: nothing heard, yet the accessory is there."""
     monkeypatch.setattr("localpaw.devices.ble.esphome.DISCOVERY_SECONDS", 0.05)
-    with pytest.raises(LinkError, match="cannot hear"):
-        await backend(FakeClient()).connect(MAC)
+    c = FakeClient()
+    real = c.bluetooth_device_connect
+
+    async def only_random(address, on_state, **kw):
+        if kw["address_type"] == 0:
+            raise TimeoutError("no such device")
+        return await real(address, on_state, **kw)
+    c.bluetooth_device_connect = only_random
+    link = await backend(c).connect(MAC)
+    assert ("device_connect", ADDR, 1, FEATURE_ACTIVE_CONNECTIONS | FEATURE_REMOTE_CACHING) in c.calls
+    await link.close()
+
+
+async def test_connect_says_when_it_could_neither_hear_nor_reach_the_accessory(monkeypatch):
+    monkeypatch.setattr("localpaw.devices.ble.esphome.DISCOVERY_SECONDS", 0.05)
+    c = FakeClient()
+
+    async def never(address, on_state, **kw):
+        raise TimeoutError("no such device")
+    c.bluetooth_device_connect = never
+    with pytest.raises(LinkError, match="did not hear"):
+        await backend(c).connect(MAC)
+
+
+async def test_raw_advertisements_are_used_when_the_proxy_supports_them_and_the_name_is_read():
+    name = b"Petkit_CTW3_100"
+    data = bytes([2, 0x01, 0x06, len(name) + 1, 0x09]) + name
+    c = FakeClient(flags=FEATURE_ACTIVE_CONNECTIONS | FEATURE_REMOTE_CACHING | (1 << 5))
+
+    def raw(cb):
+        asyncio.get_running_loop().call_soon(
+            cb, NS(advertisements=[NS(address=ADDR, rssi=-55, address_type=1, data=data)]))
+        return lambda: None
+    c.subscribe_bluetooth_le_raw_advertisements = raw
+    c.subscribe_bluetooth_le_advertisements = lambda cb: (_ for _ in ()).throw(AssertionError("legacy"))
+    b = backend(c)
+    await b._ensure()
+    got = await b.scan(0.1)
+    assert [(a.address, a.name, a.rssi) for a in got] == [(MAC, "Petkit_CTW3_100", -55)]
 
 
 async def test_connect_fails_clearly_when_it_is_not_a_petkit_accessory(monkeypatch):

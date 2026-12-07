@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.8.0
+
+- **Several Bluetooth proxies.** A proxy has only a few connection slots and may not reach every accessory, so
+  the new option `ble_extra_proxies` adds more (each with its address and key) next to `ble_proxy_host`. A scan
+  listens through all of them at once, and says which proxy heard each accessory; a connection goes through the
+  proxy that hears it best and falls back to the others when that one is full, out of range or down.
+  Fixture-tested only.
+- **Fix: the proxy scan could hear nothing.** LocalPaw asked the proxy for the legacy parsed advertisements,
+  which a current ESPHome proxy may not send, and a proxy may serve only one advertisement listener at a time,
+  which Home Assistant usually holds. The scan now asks for raw advertisements (reading the name itself), and a
+  connection no longer needs to have heard the accessory first: with no advert it tries both address types.
+  The scan says how many devices the proxy heard, and the log records it.
+- **Proxy logs.** The add-on log now records reaching a proxy (name, ESPHome version, slots), each connection
+  attempt and its result, the secret check, a wizard test's outcome, and why anything failed. Debug level adds
+  every frame.
+- Product photo for the Feeder D3.
+
 ## 3.7.0
 
 - **Bluetooth proxy: read and control a fountain without a PetKit device.** Set `ble_proxy_host` (and the key,

@@ -484,7 +484,10 @@ async function proxyScan(w) {
   if (r.error) {
     w.d.scanError = r.error;
     w.d.found = [];
-  } else w.d.found = r.devices || [];
+  } else {
+    w.d.found = r.devices || [];
+    w.d.heard = r.heard;
+  }
   paint();
 }
 
@@ -502,7 +505,7 @@ const proxyFindStep = {
       .map(
         x => `<button class="opt${normMac(d.mac) === normMac(x.mac) ? ' on' : ''}" data-action="wiz-proxy-pick" data-mac="${esc(x.mac)}">
         <span class="optrow"><span><b>${esc(x.name || x.mac)}</b>
-        <span class="mut">${esc(x.mac)} · signal ${esc(x.rssi)} dBm${x.known_id ? ' · already in LocalPaw, will be switched to the proxy' : ''}</span></span>
+        <span class="mut">${esc(x.mac)} · signal ${esc(x.rssi)} dBm${x.via ? ' · heard by ' + esc(x.via) : ''}${x.known_id ? ' · already in LocalPaw, will be switched to the proxy' : ''}</span></span>
         ${x.ble_type ? `<span class="tag">${esc(x.ble_type.toUpperCase())}</span>` : ''}</span></button>`,
       )
       .join('');
@@ -516,7 +519,7 @@ const proxyFindStep = {
           ? `<p class="mut">PetKit accessories this proxy can hear, strongest first. Pick yours.</p>${list}`
           : d.scanError
             ? ''
-            : '<p class="mut">The proxy heard no PetKit accessory. Bring it closer, check the accessory is powered and free, then scan again.</p>'
+            : `<p class="mut">${d.heard === 0 ? 'The proxy heard no Bluetooth device at all. Another client (Home Assistant, for one) may hold its advertisement listener, so it can be unable to scan while still able to connect: enter the accessory by hand below, and it will be tried directly.' : 'The proxy heard no PetKit accessory. Bring it closer, check the accessory is powered and free, then scan again.'}</p>`
       }${hand}`;
   },
   nav: w => [

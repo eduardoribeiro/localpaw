@@ -210,3 +210,15 @@ def test_transport_persists_and_switching_it_counts_as_a_list_change():
 def test_old_saved_accessories_without_a_transport_are_relayed():
     from localpaw.devices.ble.registry import BLEDevice
     assert BLEDevice.from_dict({"ble_type": "ctw3", "petkit_id": 1}).transport == "relay"
+
+
+async def test_the_connection_and_secret_check_are_logged(caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger="localpaw.devices.ble.direct")
+    direct, _, dev, _ = setup(ctw3({RIGHT}))
+    await direct.read(dev)
+    text = caplog.text
+    assert "rejected secret form 1 of 2" not in text and "accepted secret form 0 of 2" in text
+    bad, _, bdev, _ = setup(ctw3({b"\x09" * 8}))
+    await bad.probe("ctw3", MAC, "aabbccddeeff")
+    assert "rejected secret form 0 of 2" in caplog.text and "Testing" in caplog.text and "failed" in caplog.text

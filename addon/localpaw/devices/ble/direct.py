@@ -141,12 +141,15 @@ class DirectBLE:
                     await session.verify(candidates[idx])
                 except AuthRejected as exc:
                     rejected = exc
+                    log.info("%s rejected secret form %d of %d", mac, idx, len(candidates))
                     await session.close()
                     continue
                 except BaseException:
                     await session.close()
                     raise
-                if len(candidates) > 1:
+                if len(candidates) == 1:
+                    log.info("%s accepted the pairing secret", mac)
+                else:
                     log.info("%s accepted secret form %d of %d (0 is right-padded with zeros, 1 "
                              "left-padded)", mac, idx, len(candidates))
                 self._form[mac.upper()] = idx
@@ -253,18 +256,23 @@ class DirectBLE:
     async def probe(self, ble_type: str, mac: str, secret: str) -> dict[str, Any]:
         """Connect, verify and read once without registering anything: the wizard's "test it" step."""
         parse = parser_for(ble_type)
+        log.info("Testing %s (%s) through the Bluetooth proxy", mac, ble_type.upper())
         try:
             async with self._open(mac, secret) as session:
                 frames = await self._read_frames(session, ble_type)
         except LinkError as exc:
+            log.warning("Testing %s failed: %s", mac, exc)
             return {"ok": False, "error": str(exc)}
         except Exception as exc:  # noqa: BLE001 - the wizard must get a sentence, not a 500
             log.exception("Probing %s failed unexpectedly", mac)
             return {"ok": False, "error": f"unexpected error: {type(exc).__name__}: {exc}"}
         fragment = parse(self._content(mac, frames)) if parse is not None else {}
         if not fragment:
+            log.warning("Testing %s: connected and verified, but no frame it sent could be read as %s",
+                        mac, ble_type.upper())
             return {"ok": False, "error": "it connected and accepted the secret, but sent nothing "
                                           "this add-on can read for that model; check the model"}
+        log.info("Testing %s: ok, read %s", mac, ", ".join(sorted(fragment)) or "nothing")
         return {"ok": True, "reading": fragment}
 
     def due(self, dev: BLEDevice, now: float) -> bool:

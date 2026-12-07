@@ -64,6 +64,12 @@ configuration:
       bluetooth_proxy set to active: true). With it set, an accessory can be reached directly, without a
       PetKit device relaying for it. An existing proxy already used by Home Assistant works too, as long
       as it has a free connection slot. Leave empty to keep relaying through a PetKit device.
+  ble_extra_proxies:
+    name: More Bluetooth proxies
+    description: >-
+      Further ESPHome Bluetooth proxies, each with its address and, if its API is encrypted, its key. Use
+      them when one proxy has too few free connection slots, or is out of range of some accessories:
+      LocalPaw reaches each accessory through the proxy that hears it best and falls back to the others.
   ble_proxy_port:
     name: Bluetooth proxy port
     description: The ESPHome API port of that proxy. 6053 unless you changed it.

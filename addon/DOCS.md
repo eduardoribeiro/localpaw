@@ -51,6 +51,7 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `ble_proxy_host` | *(empty)* | The address of an ESPHome **Bluetooth proxy** near your fountain or purifier. Set it to read an accessory directly, without a PetKit device relaying for it. See *Bluetooth accessories*. |
 | `ble_proxy_port` | `6053` | The ESPHome API port of that proxy. |
 | `ble_proxy_key` | *(empty)* | The `api: encryption: key:` of the proxy's ESPHome configuration. Leave empty if it has none. |
+| `ble_extra_proxies` | *(none)* | More proxies, each with `host`, optionally `port`, `key` and `password`. Use them when one proxy has too few free connection slots or cannot hear every accessory. See *Several proxies*. |
 | `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 
@@ -233,6 +234,16 @@ pass commands on stops mattering. LocalPaw talks to the proxy over your network 
 3. **Add device, PetKit, Add through a Bluetooth proxy.** The wizard listens through the proxy and lists
    the PetKit accessories it hears; you pick yours, give its pairing secret (or reuse the one LocalPaw
    already holds), and it **tests the connection for real before anything is saved**.
+
+**If the scan finds nothing** but Home Assistant sees the accessory: a proxy may let only one client listen
+to advertisements, and Home Assistant holds it. Connecting does not need that, so enter the accessory by
+hand in the wizard (model and Bluetooth address), or switch an accessory you already added from its
+Connection card; LocalPaw then connects to it directly.
+
+**Several proxies.** A proxy offers only a few connection slots, and a house is rarely covered by one.
+List more in `ble_extra_proxies` (each with `host`, and `key` if encrypted). The wizard's scan listens
+through all of them and shows which proxy heard each accessory; a connection goes through the proxy that
+heard it strongest and falls back to the next if it is full, out of range or unreachable.
 
 An accessory already added through a device can be switched over in its own page (Settings, Connection)
 and back again. It is reached one way or the other, never both: a fountain accepts one Bluetooth
