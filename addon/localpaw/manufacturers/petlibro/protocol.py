@@ -124,7 +124,11 @@ def dst_transitions(tz: tzinfo, after_ms: int, count: int = 2) -> list[tuple[int
 def ntp_answer(tz: tzinfo, now_ms: int | None = None, msg_id: str | None = None) -> bytes:
     """The reply to a device's `NTP` request on `ntp/sub` (`reported`).
 
-    The time, the zone in whole hours and in seconds, and the next two offset changes. The real cloud sends
+    The time, the zone in whole hours and in seconds, and the next two offset changes. `timezone` is the
+    offset **truncated toward zero** to whole hours (+5:45 gives 5, -3:30 gives -3); how the real cloud
+    rounds a half-hour zone is not known (`inferred`), and the seconds field carries the exact value. The
+    answer follows whatever tz database the process has, so the zone passed in must come from the user's
+    setting (Home Assistant's, or an option), never from a container that defaults to UTC. The real cloud sends
     the full set; for a zone with fewer than two changes the missing ones repeat the current offset with a
     transition time of 0, which changes nothing for the device (the exact value the cloud sends there is not
     known, `inferred`). `calibrationTag` stays false, as the cloud sends it to a Polar.

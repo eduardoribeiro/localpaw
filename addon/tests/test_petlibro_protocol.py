@@ -4,6 +4,8 @@ import json
 from datetime import timezone
 from zoneinfo import ZoneInfo
 
+import pytest
+
 
 from localpaw.manufacturers.petlibro import dockstream, protocol
 from localpaw.manufacturers.petlibro.protocol import POST, TopicRef
@@ -125,3 +127,37 @@ def test_this_package_imports_nothing_from_the_petkit_side():
                                        "localpaw.manufacturers.petkit")):
                 bad.append((path.name, mod))
     assert not bad
+
+
+@pytest.mark.parametrize("zone,offset,hours,changes", [
+    ("America/Sao_Paulo", -10800, -3, 0),       # no DST since 2019
+    ("Asia/Kathmandu", 20700, 5, 0),            # +5:45, truncated
+    ("America/St_Johns", -12600, -3, 2),        # -3:30, truncated toward zero, and it has DST
+    ("Australia/Lord_Howe", 39600, 11, 2),      # a 30-minute DST step
+    ("Pacific/Chatham", 49500, 13, 2),          # +13:45
+    ("Europe/London", 0, 0, 2),
+])
+def test_awkward_zones_give_the_exact_seconds_and_truncated_hours(zone, offset, hours, changes):
+    got = json.loads(protocol.ntp_answer(ZoneInfo(zone), now_ms=1_796_601_600_000))  # 2026-12-07
+    assert got["timezoneOffsetSeconds"] == offset and got["timezone"] == hours
+    if changes:
+        assert got["nextDSTTransitionTs"] > 1_796_601_600_000 and got["nextDSTOffsetSeconds"] != offset
+    else:
+        assert got["nextDSTTransitionTs"] == 0 and got["nextDSTOffsetSeconds"] == offset
+
+
+def test_a_transition_is_found_to_the_minute_and_it_is_the_moment_the_offset_changes():
+    tz = ZoneInfo("America/Denver")
+    (ts, off), = protocol.dst_transitions(tz, 1_796_601_600_000, count=1)
+    assert off == -21600 and ts % 60_000 == 0
+    before = protocol._offset(tz, ts - 60_000)
+    after = protocol._offset(tz, ts)
+    assert (before, after) == (-25200, -21600)
+
+
+def test_asking_for_the_time_is_cheap_even_for_a_zone_that_never_changes():
+    import time
+    t0 = time.perf_counter()
+    for _ in range(20):
+        protocol.ntp_answer(ZoneInfo("Asia/Kathmandu"), now_ms=1_796_601_600_000)
+    assert time.perf_counter() - t0 < 1.0

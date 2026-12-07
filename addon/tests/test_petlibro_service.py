@@ -193,3 +193,46 @@ async def test_one_device_cannot_read_another_devices_commands_or_publish_as_it(
         await evil.publish(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=1))
         await asyncio.sleep(0.5)
         assert SERIAL not in svc.devices
+
+
+async def test_the_petlibro_broker_runs_beside_the_petkit_one_and_stops_alone():
+    """Two amqtt instances in one process (ADR-0013): each answers its own clients, the Petlibro one refuses
+    the PetKit bridge's id, stopping it leaves the PetKit broker serving, and cycling both leaks no task."""
+    aiomqtt = pytest.importorskip("aiomqtt")
+    from localpaw.mqtt.broker import start_broker as start_petkit
+
+    async def cycle():
+        pk_port, pl_port = _free_port(), _free_port()
+        policy = Policy()
+        pk = await start_petkit(port=pk_port)
+        pl = await petlibro_broker.start_broker(pl_port, policy, bind="127.0.0.1")
+        async with aiomqtt.Client("127.0.0.1", pk_port, identifier="localpaw-bridge") as c:
+            await c.publish("x/y", b"1")
+        async with aiomqtt.Client("127.0.0.1", pl_port, identifier="localpaw-petlibro-service",
+                                  username="localpaw", password=policy.internal_password) as c:
+            await c.publish("dl/x/y", b"1")
+        with pytest.raises(aiomqtt.MqttError):
+            async with aiomqtt.Client("127.0.0.1", pl_port, identifier="localpaw-bridge"):
+                pass
+        await pl.shutdown()
+        async with aiomqtt.Client("127.0.0.1", pk_port, identifier="localpaw-bridge") as c:
+            await c.publish("x/y", b"2")
+        await pk.shutdown()
+
+    await cycle()
+    await asyncio.sleep(0.3)
+    before = len(asyncio.all_tasks())
+    for _ in range(5):
+        await cycle()
+    await asyncio.sleep(0.5)
+    assert len(asyncio.all_tasks()) <= before
+
+
+async def test_without_a_policy_the_broker_refuses_everyone():
+    plugin = petlibro_broker.PetlibroPlugin.__new__(petlibro_broker.PetlibroPlugin)
+    plugin._policy = None
+
+    class S:
+        client_id, username, password = "x", "u", "p"
+    assert await plugin.authenticate(session=S()) is False
+    assert await plugin.topic_filtering(session=S(), topic="dl/a/b/device/c/post", action="publish") is False
