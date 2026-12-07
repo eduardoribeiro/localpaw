@@ -273,12 +273,13 @@ Follow-ups: the D4 `a` experiment below, a research item for ESP32 MQTT (what `-
 Owner's next manufacturer (2026-12-07): replace the second add-on they run for a Dockstream 2 (PLWF106) so one install manages PetKit and Petlibro. Decision and order in [ADR-0013](docs/adr/0013-petlibro-transport.md); protocol notes in [docs/protocols/petlibro.md](docs/protocols/petlibro.md); licence record in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 - [x] **P4.1 Pin and verify:** `smcneece/petlibro-local`, MIT, pinned `824ba30c4749709e307b176ca7ae0e03474a9e03` (2026-12-04); protocol notes written in our own words and graded `reported`; ADR-0013 proposed (documentation only, no code, no release).
-- [ ] **Answer the open questions first:** how the owner's Dockstream 2 is wired today (which add-on and broker, what answers `mqtt.us.petlibro.com`, whether its internet is blocked). It decides how much of existing-broker mode is a migration.
-- [ ] **Simulated Dockstream 2 over MQTT, fixture-driven:** connect, `DEVICE_START_EVENT`, `NTP`, `ATTR_GET_SERVICE`, state decode. No registry or HA yet.
-- [ ] **Existing-broker mode, read-only** for the Dockstream 2: telemetry, panel, HA discovery; then hardware check. Pump and light writes come after.
-- [ ] **Controls with command receipts**, then the One RFID (PLAF301), then history integration and the wizard path (the Petlibro tile in Add device stays disabled until something works).
-- [ ] **Embedded-listener mode** with bounded enrolment, only after the above is verified. Never restart a broker a device is connected to.
-- Not planned yet: the other models (opt-in, `reported` only), Polar unattended feeding (never), a Petlibro proxy or learning mode (LocalPaw never contacts Petlibro's cloud).
+- [x] **The owner's set-up (2026-12-07):** the Dockstream 2 runs through `petlibro-local`, with `mqtt.us.petlibro.com` overridden to the HA address (so it lands on Mosquitto) and its internet blocked. The owner wants it on LocalPaw's own MQTT, plus a PetKit-style proxy mode (relay to the real cloud, redacted). ADR-0013 revised to match: a dedicated Petlibro broker instance first, proxy mode opt-in, existing-broker mode second.
+- [ ] **Port topology for the owner:** the device dials 1883, which on HA OS is Mosquitto's. Choose a source-based router redirect to a LocalPaw port (least disturbing), moving Mosquitto's published port, or another way; needs the owner's router and DNS details.
+- [ ] **Simulated Dockstream 2 and the dedicated broker, fixture-driven:** connect, `DEVICE_START_EVENT`, `NTP`, `ATTR_GET_SERVICE`, state decode, isolation from the PetKit broker. No registry or HA yet.
+- [ ] **Bounded enrolment and the router-rule guidance**, then read-only on the owner's Dockstream 2 (telemetry, panel, HA discovery); hardware check. The Petlibro tile in Add device stays disabled until then.
+- [ ] **Proxy mode** (observe first, then relay with redaction; opt-in, panel-only; the device stays internet-blocked), then **controls with command receipts**, then the One RFID (PLAF301).
+- [ ] **Existing-broker mode**, then history integration. Never restart a broker a device is connected to.
+- Not planned yet: the other models (opt-in, `reported` only) and Polar unattended feeding (never).
 
 ## Pets and identity
 

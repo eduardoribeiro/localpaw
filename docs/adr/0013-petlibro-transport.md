@@ -1,6 +1,6 @@
 # ADR-0013 — Petlibro: how the devices reach LocalPaw
 
-Status: **proposed** (2026-12-07). Nothing here is built. It turns Phase 4 of
+Status: **proposed**, revised 2026-12-07 after the owner described their set-up (see "The owner's set-up"). Nothing here is built. It turns Phase 4 of
 [the master specification](../LOCALPAW_MASTER_SPEC.md) into a decision about the one thing the PetKit work does
 not answer for Petlibro: **which MQTT broker the devices connect to.** The protocol itself is in
 [protocols/petlibro.md](../protocols/petlibro.md); the licence record is in [THIRD_PARTY.md](../../THIRD_PARTY.md).
@@ -19,74 +19,114 @@ deliberately not mapped to it (`config.yaml`: `1883/tcp: null`). A Petlibro devi
 Assistant address therefore lands on Mosquitto, not on LocalPaw. The reference project works exactly that way:
 the devices talk to Mosquitto, and the app is only a *client* of that broker.
 
+## The owner's set-up (2026-12-07)
+
+The Dockstream 2 runs today through `petlibro-local`: the DNS name `mqtt.us.petlibro.com` is overridden to the
+Home Assistant address, so the device lands on the **Mosquitto** add-on, and its internet access is **blocked**
+at the router. The owner wants the device to connect to **LocalPaw's own MQTT** instead, so that LocalPaw
+replaces that add-on, and wants a **proxy mode like PetKit's**: the device's conversation relayed to the real
+cloud and back, redacted so the cloud cannot override anything. That reverses two things the first draft of
+this ADR said (existing-broker mode first; LocalPaw never contacts Petlibro's cloud), and both are corrected
+below.
+
 ## Decision
 
-LocalPaw reaches Petlibro devices through a **transport-agnostic device link** with two implementations, built
-in this order:
+1. **A dedicated Petlibro broker inside LocalPaw (first).** A *second* embedded broker instance, with its own
+   listener, its own authentication and its own topic namespace, separate from the PetKit broker. PetKit's
+   authentication and listeners are untouched, and a Petlibro client can never see a PetKit topic or the
+   reverse (brand isolation by construction, not by a shared plugin deciding per client id). Both start and
+   stop under the one application lifecycle.
+2. **It accepts only an enrolled serial.** Enrolment is explicit, authenticated, time-limited and scoped to
+   the expected serial; the device's own username and password are learned at that first connection, stored
+   with restricted permissions, never logged and never returned to the browser. Adding or removing a device
+   never restarts the broker (a restart reboots the devices; see below).
+3. **Proxy mode, opt-in and panel-only, like PetKit's.** With it on, LocalPaw opens an upstream MQTT
+   connection to the real Petlibro broker **on the device's behalf** (the device itself stays blocked from the
+   internet), using the device's own client id and credentials, and relays both ways through redaction.
+   Without it, LocalPaw plays the cloud's part itself and contacts nothing. The same rules as PetKit's proxy
+   mode apply: never hand the device an upstream credential, server address or firmware; redaction is
+   keyed on content, not on topic (so a hostile field is caught on a topic nobody expected it on); an
+   unreachable, slow or refusing upstream falls back to the local answer, because a device left without a
+   reply misbehaves; only *blocked* rules are persisted. Specifically expected to be blocked: the server list
+   in `DEVICE_CONFIG_SYNC`, anything on the `ota` channel, and any address or credential field. Its second use
+   is **learning**: it shows what the real cloud sends and replies, which is how the gaps in
+   `protocols/petlibro.md` get closed from evidence instead of guesses.
+4. **Existing-broker mode (second).** For anyone who already runs a broker the devices use, LocalPaw can be a
+   client of it instead (subscribe to `dl/#`). No port to claim and no change for the devices, which suits
+   installs that cannot or will not move a port. Built after 1 to 3; the same adapter sits on either.
 
-1. **Existing-broker mode (first).** LocalPaw connects, as an ordinary MQTT client with its own user, to the
-   broker the devices already use, subscribes to `dl/#` and speaks the protocol from there. No port to
-   claim, no DNS or router change, **no broker restart**, and it is the natural migration for anyone running
-   the reference project today: stop that add-on, point LocalPaw at the same broker, and the devices never
-   notice. It also works for Home Assistant Container, Core and standalone installs that run their own
-   Mosquitto. Setting: a Petlibro broker address and credentials, defaulting to the Home Assistant broker's.
-2. **Embedded-listener mode (second, off by default).** For installs with no broker, LocalPaw listens itself
-   on a configurable port (1883 by default where it is free), accepts only an **enrolled** serial, and learns
-   the device's credentials at the first connection inside a bounded, authenticated enrolment window. It
-   never stops or restarts anything to do so.
+The adapter does not know which of the two links is under it.
 
-Both modes feed the same adapter; the adapter does not know which one is under it.
+### How the devices reach the dedicated broker
 
-### What stays fixed in either mode
+DNS names a host, never a port, and the devices dial **1883**, which on Home Assistant OS is Mosquitto's. The
+dedicated broker therefore listens on its own port (a new add-on port, unmapped by default, like the PetKit
+plain listener), and something has to carry the device's 1883 traffic there. The options, in order of how
+little they disturb:
 
-- **Never restart a broker a Petlibro device is connected to**, and never ask the user to. Adding or
-  removing a device must not restart one. (A restart reboots the devices, and a feeder can come back with a
-  wrong clock and feed twice.) This is the reference project's biggest known sharp edge; the credential-capture
-  step that stops and restarts Mosquitto is the part **not** carried over.
-- **No unauthenticated listener and no internet exposure.** Plain-text devices belong on a trusted network;
-  the wizard says so.
-- **LocalPaw never contacts Petlibro's cloud.** Petlibro has no proxy or learning mode: LocalPaw plays the
-  cloud's part itself (answers `NTP`, acknowledges events, asks for state), with the behaviours in the
-  protocol notes. PetKit's "we ask only when a button is pressed" rule is moot, because nothing is asked.
+- **A source-based redirect at the router** for the device (`-s <device-ip> -p tcp --dport 1883 -j DNAT --to
+  <HA address>:<LocalPaw port>`), which the owner's router, already blocking the device's internet, can
+  express. Mosquitto and every other client stay as they are. The reference project documents the same rule
+  for firmware that ignores DNS.
+- **Move Mosquitto's published port** off 1883 and give 1883 to LocalPaw. Add-ons reach `core-mosquitto:1883`
+  on the internal network regardless, but any LAN client of Mosquitto on the host's 1883 must be updated.
+- **A dedicated address** for LocalPaw on the LAN. Heaviest; not assumed to work everywhere.
+
+LocalPaw never changes a router or DNS record itself; the wizard explains the rule, verifies the device really
+arrives on the new port, and only then suggests blocking the internet (the owner already has).
+
+### What stays fixed
+
+- **Never restart a broker a Petlibro device is connected to**, and never ask the user to. (A restart reboots
+  the devices, and a feeder can come back with a wrong clock and feed twice.) The reference project's
+  credential capture, which stops and restarts Mosquitto, is the part **not** carried over.
+- **No unauthenticated listener and no internet exposure.** Plain-text devices belong on a trusted network.
 - **Commands go through the shared delivery path** (`core` command request and receipt, per-device
   serialisation, an expiry on actuators). A dispensing, lid or plate command is **never** retried, and a
   value the device mishandles (a plate outside 1 to 3) cannot be expressed.
-- **Identity.** A Petlibro device is `manufacturer="petlibro"`, native id = its serial number; local numeric
-  ids, Home Assistant unique ids and topics for it are new and stay stable once issued. PetKit ids, topics and
-  paths do not change.
-- **A device speaks one broker.** The registry records which mode a device was enrolled through.
+- **A command that arrives from the cloud through the proxy is treated as untrusted input**: it is relayed
+  only if redaction passes it, it is recorded, and it never bypasses the same actuator rules.
+- **Identity.** A Petlibro device is `manufacturer="petlibro"`, native id = its serial number; its local
+  numeric id, Home Assistant unique ids and topics are new and stay stable once issued. PetKit ids, topics
+  and paths do not change.
+- **A device speaks to one broker.** The registry records which link a device was enrolled through.
 - **Models are graded.** The Dockstream 2 (PLWF106) is the first target and the only one the owner can test;
-  the One RFID (PLAF301) follows; every other model stays opt-in and labelled `reported` until someone with
-  the hardware confirms it. The Polar never runs unattended.
-- **Code reuse.** Protocol handling is written against `protocols/petlibro.md` with the reference project's
+  the One RFID (PLAF301) follows; every other model stays opt-in and `reported` until someone with the
+  hardware confirms it. The Polar never runs unattended.
+- **Code reuse.** Protocol handling is written against `protocols/petlibro.md`, with the reference project's
   handlers as the source of truth for behaviour. Anything adapted carries its MIT notice (THIRD_PARTY.md), a
   header naming the source file and commit, and its own fixtures.
 
-## Why not just embed a broker and be done
+## Why a second broker instance, not the PetKit one
 
-Because on the platform most users have, the port is taken, and a design that needs the user to move
-Mosquitto, claim a second IP or add router rules before the first device appears is a worse first experience
-than "point it at the broker you already have". The embedded listener stays on the roadmap for the installs
-that need it, but it is the harder, riskier half (enrolment, ACLs, malformed-packet handling) and nothing in
-the owner's setup needs it first.
+Isolation and safety. PetKit's broker authenticates by a per-device signature on TLS and routes by that
+identity; Petlibro's is a weak shared password on plain text. Putting both behind one authentication plugin
+means one plugin deciding, from a client id that is only a hint, which rules apply, and one mistake would let
+a Petlibro client reach PetKit topics or weaken PetKit's check. Two instances cost one more listener and make
+the separation structural. (The master specification asks for exactly this if sharing cannot be proven safe.)
 
 ## Open questions
 
-- **The owner's current set-up** decides how much of mode 1 is a migration: which add-on and broker the
-  Dockstream 2 uses today, what answers its DNS name, and whether its internet access is blocked.
-- Whether a Petlibro device keeps working if LocalPaw (the client) restarts while the broker stays up. The
-  reference reports it does; to confirm on the Dockstream 2.
+- **Port topology for the owner:** the router rule, moving Mosquitto's port, or something else. Which router
+  and where the DNS override lives decide it.
+- Whether a Petlibro device keeps working while LocalPaw restarts and the broker is briefly down. The
+  reference reports it falls back to the cached cloud address if the broker is unavailable even briefly (the
+  reason the internet is blocked); confirm on the Dockstream 2.
 - Whether `ATTR_PUSH_EVENT` must be echoed for the fountain (the reference says it works without).
-- How device credentials are handed over in mode 1 when the user has never run the reference project: the
-  broker needs a user the device will use, which only mode 2's enrolment can learn. Until mode 2 exists, mode 1
-  asks for them (documented, with where they appear in a capture) rather than guessing.
+- Which cloud-originated messages exist beyond `DEVICE_CONFIG_SYNC`, `FEEDING_PLAN_SERVICE` and the commands:
+  proxy mode's learning is how this gets answered, before any redaction rule is called complete.
+- Whether the real broker accepts a connection with the device's credentials from a different address while
+  the device itself is blocked; expected, to be confirmed.
 
 ## Delivery order
 
 1. **This ADR, the protocol notes and THIRD_PARTY.md** (P4.1, documentation).
-2. A fixture-driven **Petlibro device link and a simulated Dockstream 2** over MQTT: connect, `DEVICE_START_EVENT`,
-   `NTP`, `ATTR_GET_SERVICE`, state decode. No registry or Home Assistant yet.
-3. **Existing-broker mode, read-only** for the owner's Dockstream 2: telemetry in the panel and Home Assistant
-   discovery, the pump and light not yet writable. Hardware check.
-4. **Controls** with command receipts; then the One RFID; then history integration and the wizard path.
-5. **Embedded-listener mode** with enrolment, only after the above is verified.
+2. A **simulated Dockstream 2 and the dedicated broker**, fixture-driven, no registry or Home Assistant yet:
+   connect with a learned credential, `DEVICE_START_EVENT`, `NTP`, `ATTR_GET_SERVICE`, state decode, brand
+   isolation tested against the PetKit broker, malformed and fragmented packets, no restart on enrol.
+3. **Enrolment** (bounded, authenticated, scoped to a serial) and the **panel and API** for it, with the
+   router rule explained by the wizard. Read-only on the owner's Dockstream 2 behind the redirect: telemetry,
+   panel, Home Assistant discovery. Hardware check. The Petlibro tile in Add device stays disabled until then.
+4. **Proxy mode** (observe first, then relay with redaction) with fixtures for every blocked rule, then
+   **controls** with command receipts, then the One RFID.
+5. **Existing-broker mode**, then history integration for Petlibro.
