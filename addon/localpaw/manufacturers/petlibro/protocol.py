@@ -1,0 +1,152 @@
+"""Petlibro's MQTT messages: topics, models, the envelope and the time answer.
+
+Everything is `reported` (docs/protocols/petlibro.md): written from the reference project's published notes,
+not yet seen on a device here. Device input never raises: a topic or payload that is not what it should be
+comes back as None.
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, tzinfo
+from typing import Any
+
+#: Serial prefix -> the MQTT model code. The model in a topic is this code, not the one printed on the box.
+MODELS: dict[str, str] = {
+    "WF01": "PLWF106", "WF03": "PLWF106",      # Dockstream 2 (WF01 units are sometimes labelled PLWF105)
+    "WF04": "PLWF116",                          # Dockstream 2 Cordless
+    "WF02": "PLWF305",                          # Dockstream RFID fountain
+    "AF06": "PLAF301",                          # One RFID feeder
+    "AF01": "PLAF103",                          # Granary feeder
+    "AF05": "PLAF109",                          # Polar wet-food feeder
+    "AF03": "PLAF203",                          # Granary camera feeder (no video)
+    "AF04": "PLAF108",                          # Air feeder (beta)
+}
+FOUNTAIN_MODELS = frozenset({"PLWF106", "PLWF116", "PLWF305"})
+
+CHANNELS = frozenset({"heart", "event", "service", "ntp", "config", "system", "ota"})
+#: `post` is the device speaking, `sub` is the server speaking.
+POST, SUB = "post", "sub"
+
+MAX_PAYLOAD = 64 * 1024
+
+
+def model_for_serial(serial: str) -> str | None:
+    """The MQTT model for a serial number, from its four-character prefix; None if unknown."""
+    return MODELS.get((serial or "").strip().upper()[:4])
+
+
+@dataclass(frozen=True)
+class TopicRef:
+    model: str
+    serial: str
+    channel: str
+    direction: str  # POST or SUB
+
+
+def topic(model: str, serial: str, channel: str, direction: str) -> str:
+    return f"dl/{model}/{serial}/device/{channel}/{direction}"
+
+
+def parse_topic(value: str) -> TopicRef | None:
+    """`dl/<model>/<serial>/device/<channel>/<post|sub>` as a `TopicRef`, else None."""
+    parts = (value or "").split("/")
+    if len(parts) != 6 or parts[0] != "dl" or parts[3] != "device":
+        return None
+    _, model, serial, _, channel, direction = parts
+    if not model or not serial or channel not in CHANNELS or direction not in (POST, SUB):
+        return None
+    return TopicRef(model, serial, channel, direction)
+
+
+def decode(payload: bytes | str) -> dict[str, Any] | None:
+    """A message as a dict, or None if it is not a JSON object (or is absurdly large)."""
+    try:
+        raw = payload if isinstance(payload, (bytes, bytearray)) else str(payload).encode()
+        if len(raw) > MAX_PAYLOAD:
+            return None
+        data = json.loads(bytes(raw))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def message(cmd: str, *, msg_id: str | None = None, ts: int | None = None, **fields: Any) -> bytes:
+    """One server-to-device message: `cmd`, our clock, the `msgId` being answered (if any), the fields."""
+    body: dict[str, Any] = {"cmd": cmd, "ts": int(time.time() * 1000) if ts is None else ts}
+    if msg_id is not None:
+        body["msgId"] = msg_id
+    body.update(fields)
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
+def is_cloud_echo(msg: dict[str, Any]) -> bool:
+    """A message carrying `linkId` came from the cloud's side. Echoing one made a Polar repeat a command
+    for ever, so anything with it is never answered."""
+    return "linkId" in msg
+
+
+# ---- the time answer -------------------------------------------------------------------------------------
+
+def _offset(tz: tzinfo, ts_ms: int) -> int:
+    moment = datetime.fromtimestamp(ts_ms / 1000, tz)
+    return int((moment.utcoffset() or timedelta(0)).total_seconds())
+
+
+def dst_transitions(tz: tzinfo, after_ms: int, count: int = 2) -> list[tuple[int, int]]:
+    """The next `count` changes of `tz`'s UTC offset after `after_ms`, as `(ts_ms, new_offset_seconds)`.
+
+    Found by stepping six hours at a time for up to three years and bisecting each change to the minute,
+    so it needs no table of rules and works for any `tzinfo`. A zone with no change returns fewer.
+    """
+    out: list[tuple[int, int]] = []
+    step = 6 * 3600 * 1000
+    t, cur = after_ms, _offset(tz, after_ms)
+    end = after_ms + 3 * 366 * 24 * 3600 * 1000
+    while t < end and len(out) < count:
+        nxt = t + step
+        off = _offset(tz, nxt)
+        if off != cur:
+            lo, hi = t, nxt
+            while hi - lo > 60_000:
+                mid = (lo + hi) // 2
+                if _offset(tz, mid) == cur:
+                    lo = mid
+                else:
+                    hi = mid
+            out.append((hi // 60_000 * 60_000, off))
+            cur = off
+        t = nxt
+    return out
+
+
+def ntp_answer(tz: tzinfo, now_ms: int | None = None, msg_id: str | None = None) -> bytes:
+    """The reply to a device's `NTP` request on `ntp/sub` (`reported`).
+
+    The time, the zone in whole hours and in seconds, and the next two offset changes. The real cloud sends
+    the full set; for a zone with fewer than two changes the missing ones repeat the current offset with a
+    transition time of 0, which changes nothing for the device (the exact value the cloud sends there is not
+    known, `inferred`). `calibrationTag` stays false, as the cloud sends it to a Polar.
+    """
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    cur = _offset(tz, now)
+    nxt = dst_transitions(tz, now)
+    first = nxt[0] if len(nxt) > 0 else (0, cur)
+    second = nxt[1] if len(nxt) > 1 else (0, first[1] if nxt else cur)
+    return message(
+        "NTP", ts=now, msg_id=msg_id, code=0, calibrationTag=False,
+        timezone=int(cur / 3600), timezoneOffsetSeconds=cur,
+        nextDSTOffsetSeconds=first[1], nextDSTTransitionTs=first[0],
+        secondNextDSTOffsetSeconds=second[1], secondNextDSTTransitionTs=second[0])
+
+
+def ack(cmd: str, request: dict[str, Any], **fields: Any) -> bytes:
+    """Acknowledge a device event: the same `cmd` and `msgId`, `code` 0, and any fields it must be repeated
+    with (`execStep` for a feeder's output events)."""
+    return message(cmd, msg_id=request.get("msgId"), code=0, **fields)
+
+
+def attr_get(msg_id: str) -> bytes:
+    """Ask a device for its attributes (`ATTR_GET_SERVICE`)."""
+    return message("ATTR_GET_SERVICE", msg_id=msg_id)
