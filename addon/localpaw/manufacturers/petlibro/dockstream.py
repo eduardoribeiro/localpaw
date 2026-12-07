@@ -1,0 +1,76 @@
+"""The Dockstream 2 fountain family (PLWF106, PLWF116, PLWF305): decoding its state, building its writes.
+
+`reported` only (docs/protocols/petlibro.md). Absence is not "off": a report that does not carry an attribute
+says nothing about it, so only the attributes present are returned, and the caller merges them.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from localpaw.manufacturers.petlibro import protocol
+from localpaw.utils.coerce import to_float, to_int
+
+
+class Refused(ValueError):
+    """A write that must not be sent, with the reason in words."""
+
+
+def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
+    """The readings in an attribute report (`ATTR_PUSH_EVENT` or the reply to `ATTR_GET_SERVICE`).
+
+    Keys: `water_grams` (the scale), `pump_on` (`waterStopSwitch` is inverted: 0 is on), `light_on`,
+    `filter_due_ms` (the replacement date), `battery_percent` (cordless only), `low_water`. Unknown
+    attributes are ignored, not guessed at.
+    """
+    out: dict[str, Any] = {}
+    if (grams := to_float(attrs.get("currentWeight"), None)) is not None:
+        out["water_grams"] = grams
+    if (stop := to_int(attrs.get("waterStopSwitch"), None)) in (0, 1):
+        out["pump_on"] = stop == 0
+    if (light := to_int(attrs.get("lightSwitch"), None)) in (0, 1):
+        out["light_on"] = light == 1
+    if (due := to_int(attrs.get("filterNextReplacementTimestamp"), None)) is not None and due > 0:
+        out["filter_due_ms"] = due
+    if (battery := to_int(attrs.get("electricQuantity"), None)) is not None and 0 <= battery <= 100:
+        out["battery_percent"] = battery
+    if isinstance(attrs.get("lowWater"), (bool, int)):
+        out["low_water"] = bool(attrs["lowWater"])
+    return out
+
+
+def decode_water_cap(event: dict[str, Any]) -> dict[str, Any]:
+    """The newest sample of a `WATER_CAP_EVENT` burst (newer RFID firmware and the cordless model).
+
+    `water_grams` is the scale, `water_percent` the reservoir level; `rfid` is only present when a pet's tag
+    was near, and `radar` only on the cordless model.
+    """
+    samples = event.get("content")
+    if not isinstance(samples, list) or not samples:
+        return {}
+    last = max((s for s in samples if isinstance(s, dict)), key=lambda s: to_int(s.get("ts"), 0) or 0,
+               default=None)
+    if last is None:
+        return {}
+    out: dict[str, Any] = {}
+    if (grams := to_float(last.get("weight"), None)) is not None:
+        out["water_grams"] = grams
+    if (pct := to_int(last.get("weightPercent"), None)) is not None:
+        out["water_percent"] = pct
+    if isinstance(last.get("radarDetected"), bool):
+        out["radar"] = last["radarDetected"]
+    if isinstance(last.get("rfid"), str) and last["rfid"]:
+        out["rfid"] = last["rfid"]
+    return out
+
+
+# ---- writes (built, not sent: delivery is the adapter's job) -------------------------------------------
+
+def set_pump(on: bool, msg_id: str) -> bytes:
+    """Pump on or off. The device's switch is inverted: 0 runs the pump."""
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, waterStopSwitch=0 if on else 1)
+
+
+def set_light(on: bool, msg_id: str) -> bytes:
+    """The ring light on or off. Ending a scheduled light needs the schedule resent with `lightAgingType` 1;
+    this sets only the switch, which is all a plain on or off needs."""
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, lightSwitch=1 if on else 0)

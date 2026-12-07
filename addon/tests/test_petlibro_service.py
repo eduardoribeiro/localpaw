@@ -1,0 +1,238 @@
+"""The cloud's part, played locally, against a simulated Dockstream 2 (synthetic: written from the reference
+notes in docs/protocols/petlibro.md; no real device has been seen here)."""
+import asyncio
+import json
+import socket
+from datetime import timezone
+
+import pytest
+
+from localpaw.manufacturers.petlibro import broker as petlibro_broker
+from localpaw.manufacturers.petlibro import protocol
+from localpaw.manufacturers.petlibro.policy import Policy
+from localpaw.manufacturers.petlibro.service import Service, run
+
+SERIAL = "WF01ABC1234BD0001"
+MODEL = "PLWF106"
+
+
+def t(channel, direction="post", serial=SERIAL, model=MODEL):
+    return protocol.topic(model, serial, channel, direction)
+
+
+def body(**kw):
+    return json.dumps(kw).encode()
+
+
+async def test_a_start_event_is_acknowledged_and_the_device_is_asked_for_its_state():
+    seen = []
+
+    async def on_update(st):
+        seen.append(st.software)
+    svc = Service(timezone.utc, on_update)
+    out = await svc.handle(t("event"), body(cmd="DEVICE_START_EVENT", msgId="s1", pid=MODEL,
+                                            softwareVersion="0.0.34", hardwareVersion="1.0.0"))
+    topics = [topic for topic, _ in out]
+    assert topics == [t("event", "sub"), t("service", "sub")]
+    ack = json.loads(out[0][1])
+    assert ack["cmd"] == "DEVICE_START_EVENT" and ack["msgId"] == "s1" and ack["code"] == 0
+    assert json.loads(out[1][1])["cmd"] == "ATTR_GET_SERVICE"
+    assert seen == ["0.0.34"] and svc.devices[SERIAL].hardware == "1.0.0" and svc.devices[SERIAL].online
+
+
+async def test_a_time_request_gets_the_time_answer_on_the_ntp_channel():
+    svc = Service(timezone.utc)
+    out = await svc.handle(t("ntp"), body(cmd="NTP", msgId="n1", ts=1))
+    assert [topic for topic, _ in out] == [t("ntp", "sub")]
+    got = json.loads(out[0][1])
+    assert got["cmd"] == "NTP" and got["msgId"] == "n1" and got["code"] == 0 and got["timezone"] == 0
+
+
+async def test_a_heartbeat_marks_it_online_and_keeps_the_signal_strength():
+    updates = []
+
+    async def on_update(st):
+        updates.append(st.rssi)
+    svc = Service(timezone.utc, on_update, clock=lambda: 42.0)
+    assert await svc.handle(t("heart"), body(cmd="HEARTBEAT", count=3, rssi=-48, ts=1)) == []
+    assert updates == [-48] and svc.devices[SERIAL].last_seen == 42.0
+    await svc.handle(t("heart"), body(cmd="HEARTBEAT", rssi="loud"))
+    assert svc.devices[SERIAL].rssi == -48, "a bad value does not replace a good one"
+
+
+async def test_attributes_are_merged_never_reset_by_a_partial_report():
+    svc = Service(timezone.utc)
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=1800, waterStopSwitch=0,
+                                      lightSwitch=1))
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", lightSwitch=0))
+    r = svc.devices[SERIAL].readings
+    assert r == {"water_grams": 1800.0, "pump_on": True, "light_on": False}
+
+
+async def test_the_reply_to_a_state_request_is_read_at_the_top_level_or_under_data():
+    svc = Service(timezone.utc)
+    await svc.handle(t("service"), body(cmd="ATTR_GET_SERVICE", code=0, currentWeight=1700))
+    await svc.handle(t("service"), body(cmd="ATTR_GET_SERVICE", code=0, data={"lightSwitch": 1}))
+    assert svc.devices[SERIAL].readings == {"water_grams": 1700.0, "light_on": True}
+
+
+async def test_a_water_cap_burst_updates_the_scale():
+    svc = Service(timezone.utc)
+    await svc.handle(t("event"), body(cmd="WATER_CAP_EVENT", content=[{"ts": 2, "weight": 2200,
+                                                                    "weightPercent": 88}]))
+    assert svc.devices[SERIAL].readings == {"water_grams": 2200.0, "water_percent": 88}
+
+
+async def test_anything_with_a_link_id_is_never_answered_or_recorded():
+    svc = Service(timezone.utc)
+    assert await svc.handle(t("event"), body(cmd="DEVICE_START_EVENT", linkId="x", msgId="s")) == []
+    assert SERIAL not in svc.devices
+
+
+@pytest.mark.parametrize("topic,payload", [
+    ("garbage", b"{}"), (t("event", "sub"), b'{"cmd":"X"}'), (t("event"), b"nope"), (t("event"), b"[1]"),
+    (t("event", model="PLAF301"), b'{"cmd":"DEVICE_START_EVENT"}'), (t("event"), b"\xff\xfe"),
+    (t("event"), body(cmd=["not", "a", "string"])), (t("service"), body(cmd="ATTR_GET_SERVICE", data=5)),
+])
+async def test_device_input_never_raises_and_gets_no_answer(topic, payload):
+    assert await Service(timezone.utc).handle(topic, payload) == []
+
+
+async def test_a_feeder_report_is_acknowledged_by_nothing_yet_and_decodes_no_fountain_fields():
+    svc = Service(timezone.utc)
+    out = await svc.handle(t("event", model="PLAF301", serial="AF06XYZ"),
+                           body(cmd="ATTR_PUSH_EVENT", currentWeight=5))
+    assert out == [] and svc.devices["AF06XYZ"].readings == {}
+
+
+def test_request_state_is_addressed_to_a_known_device_only():
+    svc = Service(timezone.utc)
+    assert svc.request_state(SERIAL) is None
+
+
+# ---- the whole thing through a real broker ------------------------------------------------------------
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+async def _eventually(check, seconds=5.0):
+    end = asyncio.get_running_loop().time() + seconds
+    while asyncio.get_running_loop().time() < end:
+        if check():
+            return True
+        await asyncio.sleep(0.05)
+    return check()
+
+
+@pytest.fixture
+async def stack():
+    policy = Policy()
+    port = _free_port()
+    broker = await petlibro_broker.start_broker(port, policy, bind="127.0.0.1")
+    svc = Service(timezone.utc)
+    task = asyncio.create_task(run(svc, "127.0.0.1", port, policy))
+    await asyncio.sleep(0.3)
+    yield policy, port, svc
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    await broker.shutdown()
+
+
+async def test_a_simulated_dockstream_enrols_gets_the_cloud_part_and_reports_state(stack):
+    aiomqtt = pytest.importorskip("aiomqtt")
+    policy, port, svc = stack
+    policy.open_enrolment(SERIAL)
+    got = {}
+    async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="pw") as dev:
+        await dev.subscribe(f"dl/{MODEL}/{SERIAL}/device/+/sub")
+        await dev.publish(t("event"), body(cmd="DEVICE_START_EVENT", msgId="s1", pid=MODEL,
+                                           softwareVersion="0.0.34", hardwareVersion="1.0.0"))
+        await dev.publish(t("ntp"), body(cmd="NTP", msgId="n1", ts=1))
+
+        async def listen():
+            async for m in dev.messages:
+                got[str(m.topic)] = json.loads(m.payload)
+                if len(got) == 3:
+                    return
+        await asyncio.wait_for(listen(), 5)
+        assert got[t("event", "sub")]["cmd"] == "DEVICE_START_EVENT"
+        assert got[t("service", "sub")]["cmd"] == "ATTR_GET_SERVICE"
+        assert got[t("ntp", "sub")]["cmd"] == "NTP"
+        await dev.publish(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=1900, waterStopSwitch=0))
+        assert await _eventually(lambda: svc.devices[SERIAL].readings.get("water_grams") == 1900.0)
+    assert svc.devices[SERIAL].software == "0.0.34"
+    # it reconnects with the learned credentials, and not with others
+    async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="pw"):
+        pass
+    with pytest.raises(aiomqtt.MqttError):
+        async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="wrong"):
+            pass
+
+
+async def test_a_device_that_was_not_enrolled_cannot_connect(stack):
+    aiomqtt = pytest.importorskip("aiomqtt")
+    _, port, _ = stack
+    with pytest.raises(aiomqtt.MqttError):
+        async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="pw"):
+            pass
+
+
+async def test_one_device_cannot_read_another_devices_commands_or_publish_as_it(stack):
+    aiomqtt = pytest.importorskip("aiomqtt")
+    policy, port, svc = stack
+    other = "WF03XYZ9999BA0002"
+    policy.open_enrolment(SERIAL)
+    async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="a", password="a"):
+        pass
+    policy.open_enrolment(other)
+    async with aiomqtt.Client("127.0.0.1", port, identifier=other, username="b", password="b") as evil:
+        # publishing as the first device is dropped by the broker; the service never sees it
+        await evil.publish(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=1))
+        await asyncio.sleep(0.5)
+        assert SERIAL not in svc.devices
+
+
+async def test_the_petlibro_broker_runs_beside_the_petkit_one_and_stops_alone():
+    """Two amqtt instances in one process (ADR-0013): each answers its own clients, the Petlibro one refuses
+    the PetKit bridge's id, stopping it leaves the PetKit broker serving, and cycling both leaks no task."""
+    aiomqtt = pytest.importorskip("aiomqtt")
+    from localpaw.mqtt.broker import start_broker as start_petkit
+
+    async def cycle():
+        pk_port, pl_port = _free_port(), _free_port()
+        policy = Policy()
+        pk = await start_petkit(port=pk_port)
+        pl = await petlibro_broker.start_broker(pl_port, policy, bind="127.0.0.1")
+        async with aiomqtt.Client("127.0.0.1", pk_port, identifier="localpaw-bridge") as c:
+            await c.publish("x/y", b"1")
+        async with aiomqtt.Client("127.0.0.1", pl_port, identifier="localpaw-petlibro-service",
+                                  username="localpaw", password=policy.internal_password) as c:
+            await c.publish("dl/x/y", b"1")
+        with pytest.raises(aiomqtt.MqttError):
+            async with aiomqtt.Client("127.0.0.1", pl_port, identifier="localpaw-bridge"):
+                pass
+        await pl.shutdown()
+        async with aiomqtt.Client("127.0.0.1", pk_port, identifier="localpaw-bridge") as c:
+            await c.publish("x/y", b"2")
+        await pk.shutdown()
+
+    await cycle()
+    await asyncio.sleep(0.3)
+    before = len(asyncio.all_tasks())
+    for _ in range(5):
+        await cycle()
+    await asyncio.sleep(0.5)
+    assert len(asyncio.all_tasks()) <= before
+
+
+async def test_without_a_policy_the_broker_refuses_everyone():
+    plugin = petlibro_broker.PetlibroPlugin.__new__(petlibro_broker.PetlibroPlugin)
+    plugin._policy = None
+
+    class S:
+        client_id, username, password = "x", "u", "p"
+    assert await plugin.authenticate(session=S()) is False
+    assert await plugin.topic_filtering(session=S(), topic="dl/a/b/device/c/post", action="publish") is False
