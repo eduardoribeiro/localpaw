@@ -19,7 +19,7 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     """The readings in an attribute report (`ATTR_PUSH_EVENT` or the reply to `ATTR_GET_SERVICE`).
 
     Keys: `water_grams` (the scale), `pump_on` (`waterStopSwitch` is inverted: 0 is on), `light_on`,
-    `filter_due_ms` (the replacement date), `battery_percent` (cordless only), `low_water`. Unknown
+    `filter_due_ms` (the replacement date), `battery_percent` (cordless only), `low_water_below_g` (the level, in grams). Unknown
     attributes are ignored, not guessed at.
     """
     out: dict[str, Any] = {}
@@ -33,9 +33,20 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
         out["filter_due_ms"] = due
     if (battery := to_int(attrs.get("electricQuantity"), None)) is not None and 0 <= battery <= 100:
         out["battery_percent"] = battery
-    if isinstance(attrs.get("lowWater"), (bool, int)):
-        out["low_water"] = bool(attrs["lowWater"])
+    # Seen on a Dockstream 2 Cordless (2026-12-07): `lowWater` is 750 while the scale reads 2746, so it is a level
+    # in grams, not a flag. Reading it as a flag called a full reservoir low. Whether "low" is below it is inferred.
+    low = attrs.get("lowWater")
+    if isinstance(low, int) and not isinstance(low, bool) and low > 0:
+        out["low_water_below_g"] = low
     return out
+
+
+def low_water(readings: dict[str, Any]) -> bool | None:
+    """Is the water below the device's own low level? `None` when either number is unknown (inferred, not confirmed)."""
+    grams, level = readings.get("water_grams"), readings.get("low_water_below_g")
+    if isinstance(grams, (int, float)) and isinstance(level, int):
+        return grams < level
+    return None
 
 
 def decode_water_cap(event: dict[str, Any]) -> dict[str, Any]:

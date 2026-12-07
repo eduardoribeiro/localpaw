@@ -112,3 +112,12 @@ scheduled, 2 feed now, 3 the button), `WAREHOUSE_DOOR_EVENT`, `PET_IDENTIFY_EVEN
 Dockstream 2 only (the owner has one): connect and authenticate, `DEVICE_START_EVENT` and `NTP` answered,
 `ATTR_GET_SERVICE` reply, `currentWeight` and filter fields, pump and light writes with their echo in
 `ATTR_PUSH_EVENT`, reconnect after a LocalPaw restart without the device rebooting.
+
+## Seen on a real device (2026-12-07, Dockstream 2 Cordless, firmware 0.3.61, hardware 1.0.0)
+
+Graded `confirmed` here, because LocalPaw saw it.
+
+- **Connect:** MQTT 3.1 (`MQIsdp`), through a source-based router redirect of port 1883; the device reconnects by itself after the broker restarts, and keeps its learned login.
+- **`DEVICE_START_EVENT`** carries `channelPlanNum` and `success`; **heartbeat** carries `count`, `rssi` and `wifiType`.
+- **`ATTR_PUSH_EVENT`** and the reply to **`ATTR_GET_SERVICE`** (which arrives on the **event** channel, attributes at the top level, with `code`): `electricQuantity` (battery %), `lightSwitch` (a boolean), `enableLight`, `lightAgingType`, `filterLedSwitch`, `filterNextReplacementTimestamp`, `powerType` (3 on mains), `radarGain`, `radarSensingThreshold`, `sensingWaterDuration`, `useWaterType`, `waterStopSwitch` (0, which is the pump on), and **`lowWater` = 750, a level in grams** (a full reservoir read 2746 g).
+- **Water** comes from `WATER_CAP_EVENT` samples (`weight` in grams, `weightPercent`, `radarDetected`); this model sent no `currentWeight`.

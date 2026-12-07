@@ -124,11 +124,14 @@ class Service:
             st.hardware = str(msg.get("hardwareVersion") or st.hardware)
             ask = protocol.topic(ref.model, ref.serial, "service", SUB), protocol.attr_get(self._msg_id())
             return True, [(sub, protocol.ack("DEVICE_START_EVENT", msg)), ask]
-        if cmd == "ATTR_PUSH_EVENT":
+        if cmd in ("ATTR_PUSH_EVENT", "ATTR_GET_SERVICE"):
+            # The reply to our state request arrives on the event channel, attributes at the top level (seen on
+            # a Dockstream 2 Cordless, 2026-12-07).
             return self._attributes(st, msg), []
         if cmd == "WATER_CAP_EVENT":
             fresh = dockstream.decode_water_cap(msg)
             st.readings.update(fresh)
+            self._derive(st)
             return bool(fresh), []
         return False, []
 
@@ -144,7 +147,14 @@ class Service:
             attrs.update(msg["data"])
         fresh = dockstream.decode_attributes(attrs) if st.model in protocol.FOUNTAIN_MODELS else {}
         st.readings.update(fresh)
+        Service._derive(st)
         return bool(fresh)
+
+    @staticmethod
+    def _derive(st: DeviceState) -> None:
+        low = dockstream.low_water(st.readings)
+        if low is not None:
+            st.readings["low_water"] = low
 
 
 async def run(service: Service, host: str, port: int, policy: Policy) -> None:
