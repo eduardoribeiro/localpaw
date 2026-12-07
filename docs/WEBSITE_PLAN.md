@@ -1,8 +1,21 @@
 # Website and documentation plan
 
-Status: **proposed** (2026-12-07, at the owner's request). Nothing here is built. The site today is one
+Status: **decided in outline** (2026-12-07; the owner answered the open questions, see "Decisions"). Nothing here is built. The site today is one
 static page in `website/` (deployed to GitHub Pages by `.github/workflows/pages.yml` whenever `website/**`
 changes). The owner has registered `localpaw.casa` and `localpaw.eu`; neither is wired up yet.
+
+## Decisions (owner, 2026-12-07)
+
+- **Technology:** either a generator that reads Markdown, or a Vite + React project that outputs a static
+  site; anything that deploys to GitHub Pages. Recommendation below.
+- **Language:** English only to start; more languages later (structure the content so a translation can be
+  added without moving files).
+- **Roadmap:** curated from `TODO.md` and the plans, not a raw dump.
+- **`docs/LocalPaw_Interactive.html` stays private:** it is a plan drawn from the architecture the owner
+  wants to build, not a description of the product, and must not be published as one.
+- **Pages may be missing on purpose:** a page for something not built yet does not exist until the feature
+  lands. **Each release updates the website** with what it added (see "Release rule").
+- **The owner connects the domains** to GitHub Pages (see "Connecting the domains").
 
 ## Goal
 
@@ -99,14 +112,35 @@ backlog grouped by theme (devices, Bluetooth, panel, history, other manufacturer
 migration as a long-term direction). Distinguish **implemented**, **verified on hardware** and
 **planned**, the way `TODO.md` does.
 
+## Release rule
+
+Once the site exists, **a release that adds or changes something users can see also updates the site in the
+same PR**: the changelog page (generated), the docs page for the feature, and the device or brand page if a
+model's status changed. A feature that is not in a release has no page (or a page marked `planned`, only on
+the roadmap). The PR checklist gets one line for it, and the release-publishing workflow does not wait for
+the site: the site deploys on its own path from `main`, so a docs-only change never forces a release (and a
+release is never blocked by the site).
+
+To keep that honest, every content page declares a status in its front matter:
+`live` (shipped, in a released version, stated on the page), `preview` (merged, unreleased) or `planned`
+(roadmap only, never a page of its own). CI fails if a page claims `live` for a version that has no tag.
+
 ## Technology
 
-Recommendation, to be confirmed by the owner before anything is built:
+Recommendation: **Astro with Starlight.** It reads the Markdown already in this repository, outputs plain
+static files for GitHub Pages, and gives search, navigation, dark mode and accessibility without writing
+them. It is not a trade against React: Astro runs React components inside pages ("islands") where they
+help (the device table's filtering, a roadmap view), and the existing landing page can stay as it is.
 
-- **A static documentation generator that reads Markdown from this repository**: Astro Starlight or MkDocs
-  Material are the two candidates. Both give search, navigation, dark mode and good accessibility without
-  a server. Decision criteria: no runtime third-party requests, Markdown-first (the existing docs need no
-  rewrite), build time, and how easy a contributor can add a page.
+Why not a bare Vite + React project: it works on GitHub Pages too, but then the documentation shell
+(sidebar, search, per-page navigation, Markdown rendering, link checking, a 404 that behaves under a
+sub-path) is ours to build and maintain, for no gain in what readers see. It becomes the better choice only
+if the site turns into an application (for example an in-browser configurator), which this plan does not
+include. MkDocs Material is the Python-side alternative; it fits the repository's language but gives less
+room for interactive pieces.
+
+Decision criteria that apply to any of them: no runtime third-party requests, Markdown-first (the existing
+docs need no rewrite), build time, and how easy a contributor can add a page.
 - The existing `website/index.html` stays the landing page (moved or linked, not rewritten) so the current
   look is kept; the generator themes the rest to match (`docs/brand/`, colours from `DESIGN.md`).
 - **Search:** client-side index built at deploy time (no external search service).
@@ -130,19 +164,49 @@ bump or release (the add-on image does not contain the website).
 3. **Devices and brands.** Generate the device pages and table from the compatibility catalogue; photos;
    honest grades; "planned" brands.
 4. **Features and roadmap.** Write the feature pages; generate the roadmap from TODO and the master spec.
-5. **Domain.** Point `localpaw.casa` (primary) and `localpaw.eu` (redirect) at the site, HTTPS, canonical
-   URLs. Owner's action and decision.
+5. **Domain.** Connect the domains (see below), HTTPS, canonical URLs. Owner's action; the site must build
+   with a configurable base path so it works both at `/localpaw/` and at a domain root.
 6. **Polish.** Screenshots refreshed (the README ones are outdated), a short demo, `community` and `about`
    pages, a 404 that helps, accessibility and link audits.
 
-## Open questions for the owner
+## Connecting the domains
 
-- Which generator (Starlight or MkDocs Material), or another?
-- Primary domain: `localpaw.casa` or `localpaw.eu`; should the other redirect?
-- Should the interactive prototype (`docs/LocalPaw_Interactive.html`) or a screenshot tour be public?
-- Languages: English only to start, or plan for Portuguese early?
-- Is a public roadmap page acceptable as generated from `TODO.md`, or should it be a curated subset?
-- Any pages that must not exist yet (for example other brands) until their adapters do?
+GitHub Pages serves **one custom domain per site**, so the two domains play different roles. This is the
+owner's to do at the registrar and in the repository's settings; the steps are recorded here so nothing is
+guessed. GitHub's own documentation ("Managing a custom domain for your GitHub Pages site") is the
+authority and lists the current addresses; check it when doing this.
+
+Today the site is `https://eduardoribeiro.github.io/localpaw/` (workflow-built, HTTPS enforced, no custom
+domain).
+
+1. **Pick the primary domain** (`localpaw.casa` or `localpaw.eu`).
+2. **Verify the domain with GitHub first** (account Settings, Pages, Add a domain: a TXT record). This stops
+   anyone else claiming it if the site is ever unpublished, and is worth doing before pointing anything.
+3. **DNS at the registrar for the primary domain:**
+   - the apex (`localpaw.casa`): the four GitHub Pages `A` records (and the matching `AAAA` records) from
+     GitHub's documentation;
+   - `www`: a `CNAME` to `eduardoribeiro.github.io`.
+4. **In the repository:** Settings, Pages, Custom domain = the primary domain, then tick **Enforce HTTPS**
+   once the certificate is issued (can take up to about an hour, sometimes longer). The site build must
+   also output a `CNAME` file containing the domain, or the setting is lost on the next deploy.
+5. **The other domain** cannot be a second Pages domain. Make it a redirect to the primary: the registrar's
+   URL forwarding (permanent, 301, preserving the path if offered) is simplest; the alternative is a tiny
+   separate repository whose only job is to redirect.
+6. **Afterwards:** set the canonical URL in the site, update the `homepage` links in the repository and the
+   README, and keep the `github.io` address working (it redirects to the custom domain automatically).
+
+Order matters: verify, then DNS, then the setting, then HTTPS. Pointing DNS before the setting leaves the
+domain answering with a GitHub 404 for a while.
+
+## Open questions
+
+Answered 2026-12-07 (see "Decisions"): technology family, language, roadmap curation, the interactive
+prototype, missing pages. Still open:
+
+- **Primary domain:** `localpaw.casa` or `localpaw.eu`, and which one redirects.
+- **Generator:** the owner has not yet confirmed Astro Starlight over the alternatives.
+- **Curation:** which TODO themes appear on the public roadmap, and in what words (drafted in phase 4, reviewed
+  by the owner before publishing).
 
 ## Not in scope here
 
