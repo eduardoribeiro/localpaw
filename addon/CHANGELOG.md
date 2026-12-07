@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.9.0
+
+- **Petlibro devices, experimental and reading only.** Turn on `petlibro_enabled` and LocalPaw runs a second,
+  separate MQTT broker for them (it never touches the PetKit broker or your Mosquitto), answers what a
+  Petlibro device expects of its cloud, and shows what it reports on the Devices page. **Add device, Petlibro**
+  walks through redirecting the device at your router, enrolling its serial for two minutes, and watching it
+  connect. The device's own login is learned once, kept private and never overwritten; only the serial you
+  named can enrol. Written from another project's published notes and **not yet verified on a real device**;
+  only the Dockstream 2 fountain is covered, and there are no controls, Home Assistant entities or history yet.
+  See *Petlibro devices (experimental)* in `DOCS.md`.
+- New options: `petlibro_enabled` (off), `petlibro_port` (1884), `petlibro_timezone`. New unmapped port 1884.
+- The devices' clock follows, in order, `petlibro_timezone`, Home Assistant's own time zone (asked of the
+  Supervisor), the container's `TZ`, then UTC, and the log says which. A time zone database (`tzdata`) is now
+  a dependency, because the Alpine image has none and a named zone would otherwise silently fall back to UTC.
+- Petlibro never takes a port LocalPaw already uses, and a failure in it (a busy port, a message it cannot handle)
+  stops only Petlibro, never PetKit.
+
 ## 3.8.1
 
 - **The secret check now follows the reference handshake.** Before the secret, LocalPaw asks the accessory for

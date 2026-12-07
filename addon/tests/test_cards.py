@@ -134,10 +134,11 @@ def _wizard_js() -> str:
             / "wizard.js").read_text()
 
 
-def test_wizard_offers_brands_first_and_only_petkit_is_available():
+def test_wizard_offers_brands_first_and_tuya_is_still_coming():
     js = _wizard_js()
     assert "{ id: 'petkit', name: 'PetKit' }" in js
-    assert "id: 'petlibro', name: 'Petlibro', disabled:" in js
+    # Petlibro is on offer, labelled experimental, since the dedicated broker exists (ADR-0013)
+    assert "id: 'petlibro', name: 'Petlibro', tag: 'Experimental'" in js
     assert "id: 'tuya', name: 'Tuya', disabled:" in js
     # the first step is the brand, the second the method, then the method's own steps
     assert "brandStep,\n  ...(W.brand ? [methodStep] : [])" in js

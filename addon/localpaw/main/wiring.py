@@ -22,6 +22,7 @@ from localpaw.devices.ble import BLERegistry
 from localpaw.devices.ble.direct import DirectBLE
 from localpaw.devices.ble.esphome import ESPHomeBackend
 from localpaw.devices.ble.proxies import ProxySet
+from localpaw.manufacturers.petlibro.runtime import PetlibroRuntime
 from localpaw.devices.registry import DeviceRegistry
 from localpaw.events.store import EventStore
 from localpaw.main.migrate import import_legacy_data
@@ -60,6 +61,7 @@ class Services:
     registry: DeviceRegistry
     ble_registry: BLERegistry
     direct_ble: DirectBLE
+    petlibro: PetlibroRuntime
     hub: EventHub
     event_store: EventStore
     retention_config: RetentionConfig
@@ -260,6 +262,14 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     if ha_publisher:
         ha_publisher.set_direct_ble(direct_ble)
 
+    # Petlibro devices (ADR-0013): always built, so the panel can say it is off; it runs its own broker only
+    # when `petlibro_enabled` is set, and never touches the PetKit broker.
+    petlibro = PetlibroRuntime(
+        config.data_dir, config.petlibro_port, config.petlibro_enabled, config.petlibro_timezone,
+        reserved_ports={config.mqtt_port: "the PetKit MQTT listener", config.mqtt_tls_port: "the PetKit MQTT TLS listener",
+                        config.http_port: "the device API", config.bucket_port: "the media bucket",
+                        config.web_port: "the web panel", 8554: "the camera stream"})
+
     app = create_app(registry, app_config)
     app["ble_registry"] = ble_registry
     app["direct_ble"] = direct_ble
@@ -288,6 +298,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
         registry=registry,
         ble_registry=ble_registry,
         direct_ble=direct_ble,
+        petlibro=petlibro,
         hub=hub,
         event_store=event_store,
         retention_config=retention_config,

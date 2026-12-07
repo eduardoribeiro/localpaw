@@ -57,6 +57,7 @@ class Service:
         st = self.devices.get(ref.serial)
         if st is None:
             st = self.devices[ref.serial] = DeviceState(ref.serial, ref.model)
+            log.info("Petlibro device %s (%s) is talking to LocalPaw", ref.serial, ref.model)
         st.online, st.last_seen = True, self._clock()
         return st
 
@@ -142,15 +143,27 @@ async def run(service: Service, host: str, port: int, policy: Policy) -> None:
                 poller = asyncio.create_task(_poll(service, client))
                 try:
                     async for message in client.messages:
-                        for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
-                            await client.publish(topic, body)
+                        await _serve_one(service, client, message)
                 finally:
                     poller.cancel()
         except asyncio.CancelledError:
             raise
-        except aiomqtt.MqttError as exc:
+        except Exception as exc:  # noqa: BLE001 - the broker stays up, so this loop must too, or devices
+            #                       would connect and nobody would answer them
             log.warning("Petlibro service lost its broker (%s); retrying", exc)
             await asyncio.sleep(2)
+
+
+async def _serve_one(service: Service, client: Any, message: Any) -> None:
+    """One device message: answer it. A failure here (a bad message, a callback that raised) is logged and
+    skipped; it never ends the service."""
+    try:
+        for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
+            await client.publish(topic, body)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001
+        log.exception("Petlibro service could not handle a message on %s", message.topic)
 
 
 async def _poll(service: Service, client: Any) -> None:

@@ -77,7 +77,9 @@ async function loadDevices() {
   ACCESSORIES = (bleResp && bleResp.accessories) || [];
   if (!box) return;
 
-  if (!ds.length) {
+  // Petlibro devices come with the cards (they have no row in /api/devices), one drawer panel each.
+  const plCards = (cardList || []).filter(c => c.kind === 'petlibro');
+  if (!ds.length && !plCards.length) {
     box.innerHTML = '';
     applySelection();
     return;
@@ -112,10 +114,18 @@ async function loadDevices() {
   for (const a of ACCESSORIES.filter(a => !ds.some(d => d.id === a.link_with)))
     order.push({ kind: 'ble', a });
 
+  for (const c of plCards) order.push({ kind: 'pl', c });
+
   const rendered = [...box.querySelectorAll('[data-panel-key]')].map(p => p.dataset.panelKey);
-  const wanted = order.map(o => (o.kind === 'dev' ? 'd' + o.d.id : 'a' + o.a.petkit_id));
+  const wanted = order.map(o =>
+    o.kind === 'dev' ? 'd' + o.d.id : o.kind === 'pl' ? 'p' + o.c.id : 'a' + o.a.petkit_id,
+  );
   if (rendered.join(',') !== wanted.join(',')) {
-    box.innerHTML = order.map(o => (o.kind === 'dev' ? panelShell(o.d) : accShell(o.a))).join('');
+    box.innerHTML = order
+      .map(o =>
+        o.kind === 'dev' ? panelShell(o.d) : o.kind === 'pl' ? plShell(o.c) : accShell(o.a),
+      )
+      .join('');
     // The drawer shows one panel at a time; the rest stay closed and hidden.
     applySelection();
   }
@@ -127,6 +137,12 @@ async function loadDevices() {
       if (DEV_DETAIL.has(d.id)) paintPanelBody(d.id);
       else scheduleDetail(d.id);
     }
+  }
+  for (const c of plCards) {
+    const panel = document.querySelector('.plpanel[data-id="' + CSS.escape(String(c.id)) + '"]');
+    if (!panel) continue;
+    panel.querySelector('summary').innerHTML = plSummary(c);
+    panel.querySelector('.devbody').innerHTML = plBody(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -185,6 +201,63 @@ const READINGS_ONLY_NOTE =
   'but it cannot pass on a command: the fountain’s controls stay unavailable here and in ' +
   'Home Assistant. To control it, reach it through a Bluetooth proxy instead: set the proxy ' +
   'address in the add-on’s Configuration, then Add device, Bluetooth proxy.';
+
+// A Petlibro device (experimental, ADR-0013). Everything comes with its card; there is no lazy fetch.
+function plShell(c) {
+  return `<details class="devpanel plpanel" data-panel-key="p${esc(c.id)}" data-id="${esc(c.id)}" data-sec="panel" hidden><summary class="dh"></summary><div class="devbody"></div></details>`;
+}
+function plSummary(c) {
+  return `<span class="dot ${c.online ? 'on' : 'off'}"></span>
+    <b class="dp-name" title="${esc(c.name)}">${esc(c.name)}</b>
+    <span class="chip">${esc(c.type.toUpperCase())}</span>
+    <span class="badge">${c.online ? 'online' : 'offline'}</span><span class="badge">experimental</span>
+    <span class="grow"></span>
+    <span class="mut dp-meta">${esc(c.last_seen ? relTime(c.last_seen) : 'never connected')}</span>`;
+}
+function plBody(c) {
+  const p = c.petlibro || {};
+  const rows = [
+    ['Serial', c.id],
+    ['Firmware', p.software || '—'],
+    ['Hardware', p.hardware || '—'],
+    ['Signal', p.rssi === null || p.rssi === undefined ? '—' : p.rssi + ' dBm'],
+    ['Last heard', c.last_seen ? relTime(c.last_seen) : 'never'],
+  ];
+  const readings = Object.entries(p.readings || {});
+  return `<div class="card notice">Petlibro support is experimental: the protocol comes from another project's
+    notes and has not yet been checked against a device of ours. Reading only for now; controls come later.</div>
+    <table class="kv"><tbody>${rows
+      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+      .join('')}</tbody></table>
+    <h4>What it reported</h4>
+    ${
+      readings.length
+        ? `<table class="kv"><tbody>${readings
+            .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+            .join('')}</tbody></table>`
+        : '<p class="mut">Nothing yet. It reports a few seconds after it connects.</p>'
+    }
+    <div class="dactions"><button class="act ghost danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>
+    <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>`;
+}
+onAction('petlibro-forget', async el => {
+  const serial = el.dataset.serial;
+  if (
+    !confirm(
+      'Forget ' +
+        serial +
+        '? LocalPaw drops its saved login, so the device is refused until you add it again.',
+    )
+  )
+    return;
+  const r = await api('petlibro/forget', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serial }),
+  });
+  toast(r && r.ok ? 'Forgotten' : 'Error: ' + ((r && r.error) || 'it was not there'));
+  loadDevices();
+});
 
 function accSummary(a) {
   const seen = a.last_seen ? relTime(a.last_seen) : 'never reported';

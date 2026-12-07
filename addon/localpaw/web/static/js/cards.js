@@ -25,7 +25,7 @@ let CARDS = [];
 let LAST_JSON = '';
 let SELECTED = null;
 
-const keyOf = c => (c.kind === 'device' ? 'd' : 'a') + c.id;
+const keyOf = c => (c.kind === 'device' ? 'd' : c.kind === 'petlibro' ? 'p' : 'a') + c.id;
 
 function cardHtml(c) {
   const key = keyOf(c);
@@ -132,9 +132,9 @@ document.addEventListener('keydown', ev => {
 });
 const selectedKey = () => SELECTED;
 
-// A link like `#d3` (or `#a7` for an accessory) opens that device's drawer; `#d3/advanced` opens a tab.
+// A link like `#d3` (or `#a7` for an accessory, `#p<serial>` for a Petlibro device) opens that device's drawer; `#d3/advanced` opens a tab.
 {
-  const m = /^#([da]\d+)(?:\/\w+)?$/.exec(location.hash);
+  const m = /^#([da]\d+|p\w+)(?:\/\w+)?$/.exec(location.hash);
   if (m) SELECTED = m[1];
 }
 

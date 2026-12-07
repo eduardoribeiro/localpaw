@@ -15,7 +15,7 @@ def test_the_proxy_method_has_find_secret_test_and_done_steps_and_is_gated_by_th
     assert "steps: [proxyFindStep, proxySecretStep, proxyTestStep, proxyDoneStep]" in js
     # switched off, with the reason, until a proxy is configured and reachable
     assert "if (!PROXY.configured)" in js and "if (!PROXY.connected)" in js
-    assert "await refreshProxy();" in js
+    assert "refreshProxy()" in js and "refreshPetlibro()" in js
     assert "disabled: 'Coming'" not in js
 
 

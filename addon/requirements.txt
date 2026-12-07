@@ -8,3 +8,6 @@ aiosqlite>=0.19
 Jinja2>=3.1
 aiohttp-jinja2>=1.6
 aioesphomeapi>=40,<47
+# The add-on image is Alpine, which ships no time zone database: without this `ZoneInfo("Europe/Lisbon")` fails
+# there and a Petlibro device's clock would silently follow UTC.
+tzdata>=2024.1

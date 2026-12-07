@@ -236,3 +236,30 @@ async def test_without_a_policy_the_broker_refuses_everyone():
         client_id, username, password = "x", "u", "p"
     assert await plugin.authenticate(session=S()) is False
     assert await plugin.topic_filtering(session=S(), topic="dl/a/b/device/c/post", action="publish") is False
+
+
+async def test_one_failing_message_does_not_end_the_service_while_the_broker_stays_up():
+    aiomqtt = pytest.importorskip("aiomqtt")
+    policy = Policy()
+    port = _free_port()
+    broker = await petlibro_broker.start_broker(port, policy, bind="127.0.0.1")
+    calls = []
+
+    async def flaky(st):
+        calls.append(st.readings.copy())
+        if len(calls) == 1:
+            raise RuntimeError("a callback that blew up")
+    svc = Service(timezone.utc, flaky)
+    task = asyncio.create_task(run(svc, "127.0.0.1", port, policy))
+    await asyncio.sleep(0.3)
+    try:
+        policy.open_enrolment(SERIAL)
+        async with aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="d", password="p") as dev:
+            await dev.publish(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=1))
+            await dev.publish(t("event"), body(cmd="ATTR_PUSH_EVENT", currentWeight=2))
+            assert await _eventually(lambda: SERIAL in svc.devices and svc.devices[SERIAL].readings.get("water_grams") == 2.0)
+        assert not task.done(), "the service must outlive a failing callback"
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await broker.shutdown()

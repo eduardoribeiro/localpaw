@@ -70,6 +70,22 @@ configuration:
       Further ESPHome Bluetooth proxies, each with its address and, if its API is encrypted, its key. Use
       them when one proxy has too few free connection slots, or is out of range of some accessories:
       LocalPaw reaches each accessory through the proxy that hears it best and falls back to the others.
+  petlibro_enabled:
+    name: Petlibro devices (experimental)
+    description: >-
+      Turn on support for Petlibro fountains and feeders. LocalPaw then runs a second, separate MQTT broker
+      for them. Also map the Petlibro port below and redirect the device's traffic to it at your router; the
+      documentation explains how. Off by default.
+  petlibro_port:
+    name: Petlibro broker port
+    description: >-
+      The port of that broker inside the add-on (1884 unless it clashes). Map the same number under Network.
+      It must not be a port LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554).
+  petlibro_timezone:
+    name: Petlibro time zone
+    description: >-
+      The time zone Petlibro devices set their clocks to, as an IANA name such as Europe/Lisbon. Leave empty
+      to use Home Assistant's own time zone.
   ble_proxy_port:
     name: Bluetooth proxy port
     description: The ESPHome API port of that proxy. 6053 unless you changed it.

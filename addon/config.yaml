@@ -1,6 +1,6 @@
 name: "LocalPaw"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
-version: "3.8.1"
+version: "3.9.0"
 slug: "localpaw"
 url: "https://github.com/eduardoribeiro/localpaw"
 # Pull a published image rather than building on the user's machine. One
@@ -36,6 +36,7 @@ ports:
   80/tcp: 80
   443/tcp: 443
   1883/tcp: null
+  1884/tcp: null
   8099/tcp: null
   8554/tcp: null
   9000/tcp: 9000
@@ -43,6 +44,7 @@ ports_description:
   80/tcp: "PetKit device API (plain HTTP). A remap is honoured — the host port is put in the address devices are handed — but prefer host 80 anyway: a device redirected by DNS dials 80 with nowhere to tell it otherwise, and an ESP32 model provisioned with another port reaches Wi-Fi and then fails to reach the server."
   443/tcp: "PetKit device MQTT over TLS. Port is inferred from localkit; change mqtt_tls_port + this mapping if your device dials a different one (e.g. 1883)."
   1883/tcp: "Optional: expose the plain MQTT listener (internal by default; map a host port only if a device connects plaintext)."
+  1884/tcp: "Petlibro devices (experimental, needs petlibro_enabled). The broker LocalPaw runs for them, plain MQTT. Map a host port, then redirect the device's port-1883 traffic to it at your router; never expose it to the internet."
   8099/tcp: "Optional: expose the web panel directly on the LAN (no HA auth) for debugging/curl. Leave unmapped to use auth-only Ingress."
   8554/tcp: "Camera RTSP, from the bundled go2rtc. Home Assistant reaches this over the internal network without a host port, so leave it unmapped unless you want the stream on your LAN. Mapping it to 8554 would clash with the go2rtc add-on."
   9000/tcp: "Local S3/OSS bucket — device uploads photos/videos/events here instead of PetKit cloud. Files appear in HA media browser."
@@ -103,6 +105,13 @@ options:
   # More proxies, if one has too few free connection slots or cannot hear every accessory:
   # [{host: 192.168.0.81, key: "..."}]. An accessory is reached through whichever proxy hears it.
   ble_extra_proxies: []
+  # Petlibro devices (EXPERIMENTAL, off by default). On, LocalPaw runs a second MQTT broker for them on
+  # `petlibro_port`; map that port (below) and redirect the device's port-1883 traffic to it at your router.
+  # `petlibro_timezone` is an IANA name (Europe/Lisbon); empty uses Home Assistant's time zone, then TZ, then UTC.
+  # `petlibro_port` must not be a port LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554).
+  petlibro_enabled: false
+  petlibro_port: 1884
+  petlibro_timezone: ""
   # NOTE: proxy mode and payload capture are deliberately NOT options here.
   # Both are debugging switches you flip while watching a device, so they live
   # in the panel's Setup -> Settings and persist to
@@ -131,5 +140,8 @@ schema:
       port: port?
       key: password?
       password: password?
+  petlibro_enabled: bool?
+  petlibro_port: port?
+  petlibro_timezone: str?
 startup: application
 boot: auto
