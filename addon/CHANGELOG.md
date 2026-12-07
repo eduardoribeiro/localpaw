@@ -1,14 +1,5 @@
 # Changelog
 
-## 3.8.2
-
-- **The direct Bluetooth path is hardware-verified.** A CTW3 was reached through a real ESPHome Bluetooth
-  proxy (one of two proxies timed out and the other connected): it connects, reads state and accepts a write
-  with no PetKit device relaying. The documentation says so now, and explains the one thing that tripped the
-  test: a fountain already set up by another integration (such as Home Assistant's PetKit BLE one) holds that
-  integration's own secret, not the PetKit account's, and LocalPaw cannot read a secret back from the
-  accessory. See *Reading and controlling an accessory directly* in `DOCS.md`.
-
 ## 3.8.1
 
 - **The secret check now follows the reference handshake.** Before the secret, LocalPaw asks the accessory for
