@@ -258,7 +258,10 @@ class ESPHomeBackend:
                 info, flags = await asyncio.wait_for(open_api(), API_CONNECT_TIMEOUT)
             except Exception as exc:  # noqa: BLE001
                 await _quiet_disconnect(client)
-                self.last_error = explain(exc)
+                text = explain(exc)
+                if text != self.last_error:  # a polling panel must not repeat the same line
+                    log.warning("Cannot reach the Bluetooth proxy %s:%d: %s", self.host, self.port, text)
+                self.last_error = text
                 raise LinkError(self.last_error) from exc
             if not flags & FEATURE_ACTIVE_CONNECTIONS:
                 await _quiet_disconnect(client)
@@ -273,6 +276,11 @@ class ESPHomeBackend:
                 raise LinkError(self.last_error)
             self._client, self._flags, self._proxy_name = client, flags, info.name or self.host
             self.last_error = ""
+            log.info("Connected to Bluetooth proxy %s at %s:%d (ESPHome %s, active connections, "
+                     "%s advertisements, up to %s connections)", self._proxy_name, self.host, self.port,
+                     getattr(info, "esphome_version", "?"),
+                     "raw" if flags & FEATURE_RAW_ADVERTISEMENTS else "parsed",
+                     getattr(info, "bluetooth_proxy_slots", None) or "?")
             return client
 
     def _drop_client(self) -> None:
@@ -362,6 +370,9 @@ class ESPHomeBackend:
         # here even though the accessory is in range. The connection does not need the advert, only the
         # address type, so without one both are tried.
         types = [learned] if learned is not None else list(ADDRESS_TYPES)
+        log.info("Connecting to %s through %s (%s)", mac, self._proxy_name,
+                 f"heard it, address type {learned}" if learned is not None
+                 else "did not hear it advertise, trying both address types")
         failures = []
         for addr_type in types:
             try:
@@ -371,6 +382,7 @@ class ESPHomeBackend:
                 failures.append(str(exc))
                 if self._client is None:  # the API connection itself went away: nothing more to try
                     break
+        log.warning("Could not connect to %s through %s: %s", mac, self._proxy_name, failures[-1])
         if learned is None:
             raise LinkError(f"the proxy {self._proxy_name} did not hear {mac} and could not connect to it "
                             f"blind either ({failures[-1]}). Bring the proxy closer, check the accessory "
@@ -412,6 +424,8 @@ class ESPHomeBackend:
             link._unsub_state = unsub
             holder["link"] = link
             await link.start()
+            log.info("Connected to %s through %s (address type %d, MTU %d)", mac, self._proxy_name,
+                     addr_type, holder["mtu"])
             return link
         except BaseException as exc:
             # However it ended (an error, or a cancellation), the slot must not stay held.

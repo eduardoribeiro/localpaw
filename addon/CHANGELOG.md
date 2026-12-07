@@ -12,6 +12,9 @@
   which Home Assistant usually holds. The scan now asks for raw advertisements (reading the name itself), and a
   connection no longer needs to have heard the accessory first: with no advert it tries both address types.
   The scan says how many devices the proxy heard, and the log records it.
+- **Proxy logs.** The add-on log now records reaching a proxy (name, ESPHome version, slots), each connection
+  attempt and its result, the secret check, a wizard test's outcome, and why anything failed. Debug level adds
+  every frame.
 - Product photo for the Feeder D3.
 
 ## 3.7.0

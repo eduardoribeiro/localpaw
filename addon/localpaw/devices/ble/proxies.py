@@ -92,7 +92,7 @@ class ProxySet:
                 link = await backend.connect(mac, timeout)
             except LinkError as exc:
                 failures.append((self._label(backend), str(exc)))
-                log.info("Proxy %s could not connect to %s: %s", self._label(backend), mac, exc)
+                log.debug("Proxy %s could not connect to %s: %s", self._label(backend), mac, exc)
                 continue
             if self._worked.get(mac) != i:
                 log.info("%s is reached through proxy %s", mac, self._label(backend))
