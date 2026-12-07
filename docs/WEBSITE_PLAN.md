@@ -1,13 +1,16 @@
 # Website and documentation plan
 
-Status: **decided in outline** (2026-12-07; the owner answered the open questions, see "Decisions"). Nothing here is built. The site today is one
+Status: **decided, not scheduled** (2026-12-07; the owner answered the open questions, see "Decisions"). Nothing here is built, and it waits: other work comes first. The site today is one
 static page in `website/` (deployed to GitHub Pages by `.github/workflows/pages.yml` whenever `website/**`
 changes). The owner has registered `localpaw.casa` and `localpaw.eu`; neither is wired up yet.
 
 ## Decisions (owner, 2026-12-07)
 
-- **Technology:** either a generator that reads Markdown, or a Vite + React project that outputs a static
-  site; anything that deploys to GitHub Pages. Recommendation below.
+- **Technology:** Astro with Starlight (confirmed), reading the Markdown in this repository and deploying to
+  GitHub Pages. See "Technology" for why.
+- **Domains:** `localpaw.casa` is the primary; `localpaw.eu` redirects to it.
+- **Timing:** not now. The owner has more important work first; this plan is recorded so it can start later
+  without re-deciding anything.
 - **Language:** English only to start; more languages later (structure the content so a translation can be
   added without moving files).
 - **Roadmap:** curated from `TODO.md` and the plans, not a raw dump.
@@ -127,7 +130,7 @@ To keep that honest, every content page declares a status in its front matter:
 
 ## Technology
 
-Recommendation: **Astro with Starlight.** It reads the Markdown already in this repository, outputs plain
+Decision: **Astro with Starlight.** It reads the Markdown already in this repository, outputs plain
 static files for GitHub Pages, and gives search, navigation, dark mode and accessibility without writing
 them. It is not a trade against React: Astro runs React components inside pages ("islands") where they
 help (the device table's filtering, a roadmap view), and the existing landing page can stay as it is.
@@ -164,7 +167,7 @@ bump or release (the add-on image does not contain the website).
 3. **Devices and brands.** Generate the device pages and table from the compatibility catalogue; photos;
    honest grades; "planned" brands.
 4. **Features and roadmap.** Write the feature pages; generate the roadmap from TODO and the master spec.
-5. **Domain.** Connect the domains (see below), HTTPS, canonical URLs. Owner's action; the site must build
+5. **Domain.** Connect `localpaw.casa` and redirect `localpaw.eu` (see below), HTTPS, canonical URLs. Owner's action; the site must build
    with a configurable base path so it works both at `/localpaw/` and at a domain root.
 6. **Polish.** Screenshots refreshed (the README ones are outdated), a short demo, `community` and `about`
    pages, a 404 that helps, accessibility and link audits.
@@ -179,7 +182,7 @@ authority and lists the current addresses; check it when doing this.
 Today the site is `https://eduardoribeiro.github.io/localpaw/` (workflow-built, HTTPS enforced, no custom
 domain).
 
-1. **Pick the primary domain** (`localpaw.casa` or `localpaw.eu`).
+1. **Primary domain: `localpaw.casa`**; `localpaw.eu` redirects to it (decided 2026-12-07).
 2. **Verify the domain with GitHub first** (account Settings, Pages, Add a domain: a TXT record). This stops
    anyone else claiming it if the site is ever unpublished, and is worth doing before pointing anything.
 3. **DNS at the registrar for the primary domain:**
@@ -200,11 +203,10 @@ domain answering with a GitHub 404 for a while.
 
 ## Open questions
 
-Answered 2026-12-07 (see "Decisions"): technology family, language, roadmap curation, the interactive
-prototype, missing pages. Still open:
+Answered 2026-12-07 (see "Decisions"): technology (Astro Starlight), primary domain (`localpaw.casa`, with
+`localpaw.eu` redirecting), language, roadmap curation, the interactive prototype, missing pages. Still open,
+to settle when the work starts:
 
-- **Primary domain:** `localpaw.casa` or `localpaw.eu`, and which one redirects.
-- **Generator:** the owner has not yet confirmed Astro Starlight over the alternatives.
 - **Curation:** which TODO themes appear on the public roadmap, and in what words (drafted in phase 4, reviewed
   by the owner before publishing).
 
