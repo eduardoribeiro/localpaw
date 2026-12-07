@@ -67,7 +67,7 @@ def test_no_secret_means_a_factory_fresh_accessory():
 def test_a_full_secret_is_one_candidate_and_a_short_one_is_padded_both_ways():
     assert secret_candidates("0011223344556677") == [bytes.fromhex("0011223344556677")]
     assert secret_candidates("aabbccddeeff") == [bytes.fromhex("aabbccddeeff0000"),
-                                                  bytes.fromhex("0000aabbccddeeff")]
+                                                  bytes.fromhex("0000aabbccddeeff"), b"aabbccdd"]
 
 
 @pytest.mark.parametrize("bad", ["zz", "0011223344556677aa", "abc"])

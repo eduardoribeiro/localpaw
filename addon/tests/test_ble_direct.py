@@ -18,6 +18,8 @@ MAC = "A4:C1:38:E6:2B:9E"
 def quick_listen(monkeypatch):
     # a CTW3 is listened to for 1.5 s after connecting; the fakes answer at once
     monkeypatch.setattr("localpaw.devices.ble.direct.CTW3_LISTEN_SECONDS", 0.05)
+    monkeypatch.setattr("localpaw.devices.ble.direct.STEP_DELAY", 0)
+    monkeypatch.setattr("localpaw.devices.ble.direct.INFO_TIMEOUT", 0.02)
 
 
 def frame(cmd, data=b"", seq=0):
@@ -130,7 +132,7 @@ async def test_a_write_sends_the_frame_then_reads_the_state_back_in_the_same_lin
     direct, backend, dev, updates = setup(ctw3({RIGHT}))
     assert await direct.write(dev, 220, b"\x01\x01\x01") is True
     cmds = [w[3] for w in backend.links[0].written]
-    assert cmds == [CMD_VERIFY, CMD_TIME_SYNC, 220, 210] and backend.connects == 1
+    assert cmds == [213, CMD_VERIFY, CMD_TIME_SYNC, 220, 210] and backend.connects == 1
     assert updates == [900001], "the confirmation read is what updates the state"
 
 
@@ -218,7 +220,36 @@ async def test_the_connection_and_secret_check_are_logged(caplog):
     direct, _, dev, _ = setup(ctw3({RIGHT}))
     await direct.read(dev)
     text = caplog.text
-    assert "rejected secret form 1 of 2" not in text and "accepted secret form 0 of 2" in text
+    assert "rejected secret form 1 of 3" not in text and "accepted secret form 0 of 3" in text
     bad, _, bdev, _ = setup(ctw3({b"\x09" * 8}))
     await bad.probe("ctw3", MAC, "aabbccddeeff")
-    assert "rejected secret form 0 of 2" in caplog.text and "Testing" in caplog.text and "failed" in caplog.text
+    assert "rejected secret form 0 of 3" in caplog.text and "device id (no answer)" in caplog.text and "Testing" in caplog.text and "failed" in caplog.text
+
+
+async def test_a_factory_fresh_accessory_is_verified_with_the_zero_secret():
+    seen = []
+
+    def respond(w):
+        cmd, seq, payload = w[3], w[5], w[8:-1]
+        if cmd == 213:
+            return [frame(213, bytes(8), seq=seq)]
+        if cmd == CMD_VERIFY:
+            seen.append(bytes(payload))
+            return [frame(86, b"\x01" if payload == bytes(8) else b"\x00", seq=seq)]
+        return ctw3({bytes(8)})(w)
+    direct, _, dev, _ = setup(respond)
+    assert await direct.read(dev) is True and seen == [bytes(8)]
+
+
+async def test_the_next_proxy_gets_a_short_wait_when_the_first_cannot_connect():
+    import localpaw.devices.ble.proxies as mod
+    from tests.test_ble_proxies import Fake
+    waits = []
+
+    class Slow(Fake):
+        async def connect(self, mac, timeout=20.0):
+            waits.append(timeout)
+            return await super().connect(mac, timeout)
+    a, b = Slow("a", connect_error="no"), Slow("b")
+    await mod.ProxySet([a, b]).connect(MAC)
+    assert waits == [mod.FALLBACK_TIMEOUT, 20.0]

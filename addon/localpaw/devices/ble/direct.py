@@ -50,6 +50,9 @@ MIN_POLL_SECONDS = 60
 BACKOFF_CAP_SECONDS = 900
 #: A CTW3 pushes its extended status (CMD 230) by itself shortly after connecting.
 CTW3_LISTEN_SECONDS = 1.5
+#: The reference pauses between handshake steps; so do we. CMD 213's reply is not waited for long.
+STEP_DELAY = 0.3
+INFO_TIMEOUT = 3.0
 #: A CTW3 does not answer CMD 211 to a direct client (firmware 111), and each ask would cost a timeout.
 SKIP_CONFIG = {"ctw3"}
 
@@ -138,7 +141,13 @@ class DirectBLE:
                 link = await self._backend.connect(mac)
                 session = GattSession(link)
                 try:
-                    await session.verify(candidates[idx])
+                    device_id = await session.device_info(INFO_TIMEOUT)
+                    log.info("%s: device id %s", mac,
+                             "(no answer)" if device_id is None else
+                             "0, factory-fresh" if device_id == 0 else f"{device_id}, set up already")
+                    await asyncio.sleep(STEP_DELAY)
+                    await session.verify(bytes(8) if device_id == 0 else candidates[idx])
+                    await asyncio.sleep(STEP_DELAY)
                 except AuthRejected as exc:
                     rejected = exc
                     log.info("%s rejected secret form %d of %d", mac, idx, len(candidates))

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.8.1
+
+- **The secret check now follows the reference handshake.** Before the secret, LocalPaw asks the accessory for
+  its device id (CMD 213) and pauses between steps, as the reference integration does; the log says whether the
+  accessory is factory-fresh (id 0, which accepts a blank secret) or already set up, and what it answered when
+  it refused a secret. A third form of the secret is tried last: the first eight characters of the account's
+  secret as text. A wizard test that found the accessory but not the secret now says which.
+- A proxy that cannot reach the accessory waits 10 s, not 20 s, before the next proxy is tried.
+- **Note:** if another integration (the Home Assistant PetKit BLE one) has set the fountain up with a secret of
+  its own, the account's secret no longer opens it; use the 16 hex digits that integration stores.
+
 ## 3.8.0
 
 - **Several Bluetooth proxies.** A proxy has only a few connection slots and may not reach every accessory, so
