@@ -413,6 +413,113 @@ def test_redact_walks_nested_values_and_leaves_plain_ones():
     assert got == {"a": 1, "data": {"ssid": "***", "list": [{"token": "***", "n": 2}]}, "firmwareUrl": "***"}
 
 
+# ---- LPW-110: the device's clock against ours ----------------------------------------------------------------
+
+FEEDER = "AF06ABC1234BD0001"
+FEEDER_MODEL = "PLAF301"
+NOW = 1_800_000_000.0  # seconds; a real-looking epoch
+
+
+def beat(offset, serial=SERIAL, model=MODEL):
+    return t("heart", serial=serial, model=model), body(cmd="HEARTBEAT", rssi=-50, ts=int((NOW + offset) * 1000))
+
+
+async def test_a_heartbeat_gives_the_clock_offset_for_any_model_and_sends_nothing_to_a_fountain():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    out = await svc.handle(*beat(-400))
+    assert out == [], "a fountain is never sent an unasked time answer"
+    assert svc.devices[SERIAL].readings["clock_offset_s"] == -400
+    assert "only observed" in svc.devices[SERIAL].clock_note
+
+
+async def test_a_ts_that_is_not_a_time_is_not_an_offset():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    await svc.handle(t("heart"), body(cmd="HEARTBEAT", ts=1))
+    await svc.handle(t("heart"), body(cmd="HEARTBEAT", ts="soon"))
+    assert "clock_offset_s" not in svc.devices[SERIAL].readings
+
+
+async def test_a_small_offset_is_left_alone_on_a_feeder():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.feeds_between = lambda *a: False
+    assert await svc.handle(*beat(12, FEEDER, FEEDER_MODEL)) == []
+    assert svc.devices[FEEDER].clock_note == ""
+
+
+async def test_a_feeder_with_no_known_schedule_is_measured_but_not_set():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
+    st = svc.devices[FEEDER]
+    assert st.readings["clock_offset_s"] == -300 and "schedule is not known" in st.clock_note
+
+
+async def test_a_feeder_is_held_when_a_meal_lies_between_its_clock_and_the_truth():
+    asked = []
+
+    def feeds(serial, a, b):
+        asked.append((serial, a, b))
+        return True
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.feeds_between = feeds
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
+    assert "scheduled feed lies in between" in svc.devices[FEEDER].clock_note
+    assert asked == [(FEEDER, NOW - 300 - 60, NOW + 60)], "asked about the stretch from its clock up to ours, with a margin"
+
+
+async def test_the_stretch_a_jump_crosses_runs_between_the_device_clock_and_ours_with_a_margin():
+    from localpaw.manufacturers.petlibro import clock
+    assert clock.crossed_window(-300, NOW) == (NOW - 300 - 60, NOW + 60)
+    assert clock.crossed_window(+300, NOW) == (NOW - 60, NOW + 300 + 60)
+
+
+async def test_a_feeder_with_no_meal_between_is_set_once_then_left_for_ten_minutes():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.feeds_between = lambda *a: False
+    out = await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))
+    assert [topic for topic, _ in out] == [t("ntp", "sub", FEEDER, FEEDER_MODEL)]
+    answer = json.loads(out[0][1])
+    assert answer["cmd"] == "NTP" and answer["code"] == 0 and abs(answer["ts"] - NOW * 1000) < 5000
+    now[0] = NOW + 120
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == [], "no second correction within ten minutes"
+    now[0] = NOW + 700
+    out = await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))
+    assert len(out) == 1, "still wrong after ten minutes: try again"
+
+
+def test_decide_is_ok_under_thirty_seconds_and_holds_when_it_cannot_prove_a_jump_safe():
+    from localpaw.manufacturers.petlibro.clock import decide
+    assert decide(29.9, None).action == "ok" and decide(-29.9, True).action == "ok"
+    assert decide(31, False).action == "correct" and decide(-31, False).action == "correct"
+    assert decide(31, True).action == "hold" and decide(31, None).action == "hold"
+    assert decide(500, False, correctable=False).action == "hold"
+
+
+async def test_a_nan_or_infinite_ts_is_not_a_time_and_never_raises():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    for raw in (b'{"cmd":"HEARTBEAT","ts":NaN}', b'{"cmd":"HEARTBEAT","ts":Infinity}', b'{"cmd":"HEARTBEAT","ts":-Infinity}'):
+        assert await svc.handle(t("heart"), raw) == []
+    assert "clock_offset_s" not in svc.devices[SERIAL].readings
+
+
+async def test_the_hold_is_logged_when_its_reason_changes_not_each_time_the_seconds_do(caplog):
+    import logging
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    with caplog.at_level(logging.INFO):
+        for off in (-300, -301, -303, -305):
+            await svc.handle(*beat(off, FEEDER, FEEDER_MODEL))
+    assert len([r for r in caplog.records if "schedule is not known" in r.getMessage()]) == 1
+
+
+async def test_a_wall_clock_that_stepped_back_does_not_wedge_the_ten_minute_wait():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.feeds_between = lambda *a: False
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1
+    now[0] = NOW - 3600  # this host's clock was stepped back an hour
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1
+
+
 # ---- LPW-101: flow mode (reported, unverified on a device) ----------------------------------------------------
 
 async def _report(svc, **attrs):

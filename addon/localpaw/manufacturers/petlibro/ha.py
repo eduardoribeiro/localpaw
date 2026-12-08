@@ -33,6 +33,8 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
+    "clock_offset_s": ("sensor", "Clock offset", {"unit_of_measurement": "s", "entity_category": "diagnostic",
+                                                  "state_class": "measurement", "icon": "mdi:clock-outline"}),
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
@@ -51,7 +53,7 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     """The one state document the entities read."""
     readings = dev.get("readings") or {}
     out: dict[str, Any] = {k: readings[k] for k in ("water_grams", "water_percent", "battery_percent",
-                                                      "pump_on", "light_on", "low_water",
+                                                      "pump_on", "light_on", "low_water", "clock_offset_s",
                                                       "flow_mode", "light_scheduled") if k in readings}
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
         out["flow_on_min"], out["flow_off_min"] = readings.get("flow_on_min"), readings.get("flow_off_min")

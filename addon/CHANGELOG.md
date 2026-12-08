@@ -14,6 +14,18 @@
   Reported, not yet seen on hardware: the owner's fountain reported continuous flow and a plain light, and nothing
   was written to it. The limits on the minutes are per model and unknown; 1 to 1440 only keeps an absurd value out.
 
+## 3.13.0
+
+- **Petlibro: the device's clock against LocalPaw's (LPW-110).** Every heartbeat carries the device's own time, so
+  each Petlibro device now has a **Clock offset** diagnostic sensor in Home Assistant (seconds; positive means the
+  device is ahead). A feeder that reboots can come back minutes behind, or behind a meal it already fed, and then
+  feed again. For a **feeder** only, LocalPaw now sets the clock right when it is more than 30 seconds out, with
+  these guards: it never does so when a scheduled feed lies between the device's clock and the true time, and it
+  holds when it does not know the feeding schedule (it does not keep one yet, so today a feeder's offset is shown
+  and the reason it was not set is logged), and it tries at most once in ten minutes. A fountain is only observed,
+  nothing is ever sent to it for this. That a device accepts a time answer it did not ask for is inferred, not
+  confirmed, and no feeder has been tested.
+
 ## 3.12.0
 
 - **Petlibro: pump and light switches in the device drawer (LPW-86).** Open a fountain's Details and there is a

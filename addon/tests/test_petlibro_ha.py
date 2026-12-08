@@ -133,6 +133,18 @@ async def test_only_on_and_off_are_obeyed_and_a_refusal_never_raises():
     await ha.handle_command(f"{base}/pump", b"ON", refuses)
 
 
+async def test_the_clock_offset_is_a_diagnostic_sensor_only_once_the_device_has_one():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    await ha.sync([dev()])
+    assert not any("clock_offset_s" in t for t in pub.topics())
+    await ha.sync([dev(readings={"water_grams": 2746, "clock_offset_s": -4})])
+    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
+    clock = configs[f"homeassistant/sensor/petlibro_{SERIAL}_clock_offset_s/config"]
+    assert clock["entity_category"] == "diagnostic" and clock["unit_of_measurement"] == "s"
+    assert json.loads(dict(pub.sent)[f"localpaw/petlibro/{SERIAL}/state"])["clock_offset_s"] == -4
+
+
 async def test_flow_entities_appear_once_the_mode_is_reported_and_write_back_to_their_own_topics():
     pub = FakePublisher()
     ha = plha.PetlibroHA(pub)
