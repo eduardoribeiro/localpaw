@@ -31,7 +31,13 @@ def _remaining_length(n: int) -> bytes:
 
 
 def upgrade_connect(packet: bytes) -> tuple[bytes, str, str]:
-    """Rewrite an MQTT 3.1 CONNECT as 3.1.1. Returns `(packet, protocol, client_id)`.
+    """Rewrite an MQTT 3.1 CONNECT as 3.1.1 and ask for a clean session. Returns `(packet, protocol, client_id)`.
+
+    The clean session is deliberate. The Dockstream 2 Cordless connects with a persistent session and reconnects
+    while its old connection is still open; amqtt's takeover of a persistent session then stops delivering to
+    the new connection, so commands were published and never arrived. A fresh session per connection (the
+    broker subscribes the device on its behalf, see `broker.py`) also means a command queued while a device was
+    away is never delivered later, which is what an actuator needs.
 
     `packet` is a whole first packet, fixed header included. A packet that is not a 3.1 CONNECT (or is malformed)
     comes back unchanged, with an empty protocol, so the real broker decides what to do with it.
@@ -59,10 +65,14 @@ def upgrade_connect(packet: bytes) -> tuple[bytes, str, str]:
         # rest: connect flags (1), keep alive (2), then the client id as a length-prefixed string
         cid_len = int.from_bytes(rest[3:5], "big")
         client_id = rest[5:5 + cid_len].decode("utf-8", "replace")
+        clean = bytes([rest[0] | 0x02]) + rest[1:]
         if name == b"MQIsdp" and level == 3:
-            new_body = b"\x00\x04MQTT\x04" + rest
+            new_body = b"\x00\x04MQTT\x04" + clean
             return bytes([CONNECT]) + _remaining_length(len(new_body)) + new_body, "3.1", client_id
-        return packet, "3.1.1" if name == b"MQTT" else "", client_id
+        if name == b"MQTT":
+            new_body = body[:3 + name_len] + clean
+            return bytes([CONNECT]) + _remaining_length(len(new_body)) + new_body, "3.1.1", client_id
+        return packet, "", client_id
     except (IndexError, ValueError):
         return packet, "", ""
 

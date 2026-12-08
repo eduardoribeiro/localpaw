@@ -11,6 +11,7 @@ from amqtt.broker import Broker, BrokerConfig
 from amqtt.contexts import Action, ListenerConfig
 from amqtt.plugins.base import BaseAuthPlugin, BaseTopicPlugin
 
+from localpaw.manufacturers.petlibro import protocol
 from localpaw.manufacturers.petlibro.policy import Policy
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,36 @@ class PetlibroPlugin(BaseAuthPlugin, BaseTopicPlugin):
     def __init__(self, context) -> None:
         super().__init__(context)
         self._policy: Policy | None = None
+        self._broker: Broker | None = None
+
+    def set_broker(self, broker: Broker) -> None:
+        """The broker this plugin runs in, to subscribe a device on its behalf (amqtt's context hides it)."""
+        self._broker = broker
+
+    async def on_broker_client_connected(self, client_id: str, client_session=None) -> None:
+        """Subscribe a Petlibro device to its own command topics, whether or not it does so itself.
+
+        The Dockstream 2 Cordless connects with a persistent session (clean session off), the way it does to
+        Mosquitto, which keeps its subscriptions across a reconnect. amqtt does not carry them over a takeover,
+        so a device that reconnects and does not subscribe again would receive nothing: its commands would be
+        published and never arrive (found on the first hardware test of the pump and light). QoS 0, the same
+        as everything we publish to these devices. Subscribing twice to one filter delivers once.
+        """
+        if self._broker is None or client_session is None or self._policy is None:
+            return
+        model = protocol.model_for_serial(client_id or "")
+        if model is None or self._policy.is_internal(client_id):
+            return
+        topic_filter = f"dl/{model}/{client_id}/device/+/{protocol.SUB}"
+        try:
+            code = await self._broker.add_subscription((topic_filter, 0), client_session)
+        except Exception:  # noqa: BLE001 - a device that cannot be subscribed is bad, a broker that fails is worse
+            log.exception("Could not subscribe %s to its command topics", client_id)
+            return
+        if code == 0x80:
+            log.warning("Petlibro broker refused the command subscription for %s", client_id)
+            return
+        log.info("Petlibro broker: %s is subscribed to its command topics", client_id)
 
     def set_policy(self, policy: Policy) -> None:
         self._policy = policy
@@ -58,6 +89,7 @@ async def start_broker(port: int, policy: Policy, bind: str = "0.0.0.0") -> Brok
         obj = getattr(wrapper, "plugin_object", wrapper)
         if isinstance(obj, PetlibroPlugin):
             obj.set_policy(policy)
+            obj.set_broker(broker)
             break
     else:
         await broker.shutdown()
