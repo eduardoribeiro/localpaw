@@ -95,6 +95,8 @@ Topology options: dedicated LAN IP on 1883; separate container LAN IP; source-sp
 
 Some Petlibro firmware caches cloud IPs or uses fallback DNS (8.8.4.4); One RFID hw4/fw2.0.47 reportedly bypasses DNS entirely. Wizard must explain device-specific DNAT and firewall isolation, not silently change router settings. Verify actual local connection before blocking WAN; test after reboot with WAN blocked. Avoid broad LAN-wide interception. Keep device schedules and manual fallback available during migration.
 
+**DNS redirection (ADR-0014, proposed 2026-12-08, epic LPW-118).** LocalPaw runs its own small DNS server whose rules come from the devices added and apply only to those devices; the owner's one step is pointing the router's DHCP DNS at it, and the wizard checks the device's query arrives. An existing AdGuard Home or Pi-hole can be set automatically through its API instead, and lists remain for any other DNS server. DNS cannot change a port (Petlibro's 1883 is Mosquitto's on HA OS) or catch a device with a fixed resolver; LocalPaw never changes a router.
+
 ## 8. Onboarding and credential security
 Unified wizard: manufacturer → model/automatic identification → connection method → diagnostics → explicit enrollment → verify telemetry → review local operation. PetKit path delegates to existing BLE/patch workflow. Petlibro path requires official Wi-Fi setup, DNS/DNAT or existing broker, then bounded credential capture. Support manual cancel, timeout, retry and rollback.
 
