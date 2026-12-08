@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.11.2
+
+- **Petlibro: commands now reach a fountain that has reconnected (LPW-99).** The first hardware test of the pump
+  and light switches published the commands and the Dockstream 2 Cordless never saw them. It connects with a
+  persistent MQTT session, as it does to Mosquitto, and reconnects while its old connection is still open;
+  LocalPaw's broker then stopped delivering to the new connection, and the fountain does not subscribe again.
+  Two changes, each tested against that case (and each shown to matter by removing it):
+  - the Petlibro port asks the broker for a **clean session** on every device connection, so a command queued
+    while a device was away is never delivered later;
+  - the broker **subscribes the device to its own command topics** when it connects, whether or not the device
+    does (`Petlibro broker: <serial> is subscribed to its command topics`).
+  This is the likely cause of the switches flipping back, not a confirmed one: try the light again and send the log.
+
 ## 3.11.1
 
 - **Petlibro: see what happens to a command.** First hardware test of the pump and light switches (a Dockstream 2

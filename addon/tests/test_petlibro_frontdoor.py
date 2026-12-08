@@ -16,8 +16,8 @@ def s(text):
     return len(raw).to_bytes(2, "big") + raw
 
 
-def connect(name=b"MQIsdp", level=3, client=SERIAL, user="dev", pw="pw", keepalive=60):
-    body = len(name).to_bytes(2, "big") + name + bytes([level]) + bytes([0xC2]) + keepalive.to_bytes(2, "big")
+def connect(name=b"MQIsdp", level=3, client=SERIAL, user="dev", pw="pw", keepalive=60, flags=0xC2):
+    body = len(name).to_bytes(2, "big") + name + bytes([level]) + bytes([flags]) + keepalive.to_bytes(2, "big")
     body += s(client) + s(user) + s(pw)
     assert len(body) < 128
     return bytes([0x10, len(body)]) + body
@@ -102,3 +102,64 @@ async def test_a_stranger_that_sends_nothing_is_not_held_forever(door, monkeypat
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     assert await asyncio.wait_for(reader.read(1), 3) == b""
     writer.close()
+
+
+def test_a_persistent_session_is_turned_into_a_clean_one_in_both_versions():
+    """What the Dockstream 2 Cordless sends is `0xC0` (user, password, clean session OFF)."""
+    up, version, _ = upgrade_connect(connect(flags=0xC0))
+    assert version == "3.1" and up == connect(name=b"MQTT", level=4, flags=0xC2)
+    up, version, _ = upgrade_connect(connect(name=b"MQTT", level=4, flags=0xC0))
+    assert version == "3.1.1" and up == connect(name=b"MQTT", level=4, flags=0xC2)
+
+
+def test_the_other_connect_flags_are_left_alone():
+    up, _, _ = upgrade_connect(connect(flags=0xC4 | 0x20))  # will flag and will retain: only the clean bit is added
+    assert up == connect(name=b"MQTT", level=4, flags=0xC4 | 0x20 | 0x02)
+
+
+async def test_a_device_that_reconnects_without_subscribing_still_gets_its_commands(door):
+    """The failure of the first hardware test: a persistent-session device takes over its own old connection
+    (still open on our side) and does not subscribe again. Commands must reach the new connection, once."""
+    aiomqtt = pytest.importorskip("aiomqtt")
+    policy, port = door
+    policy.open_enrolment(SERIAL, 60)
+    topic = f"dl/PLWF116/{SERIAL}/device/service/sub"
+
+    def device():
+        return aiomqtt.Client("127.0.0.1", port, identifier=SERIAL, username="dev", password="pw",
+                              protocol=aiomqtt.ProtocolVersion.V31, clean_session=False)
+
+    async def command():
+        s = aiomqtt.Client("127.0.0.1", port, identifier="localpaw-petlibro-service", username="localpaw",
+                           password=policy.internal_password)
+        async with s:
+            await s.publish(topic, b"cmd")
+            await asyncio.sleep(0.4)
+
+    async def receive(c):
+        got = []
+
+        async def read():
+            async for m in c.messages:
+                got.append(bytes(m.payload))
+        task = asyncio.create_task(read())
+        await command()
+        await asyncio.sleep(0.4)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return got
+
+    first = device()
+    await first.__aenter__()
+    await first.subscribe(f"dl/PLWF116/{SERIAL}/device/+/sub")
+    assert await receive(first) == [b"cmd"], "delivered once, not twice, to a device that subscribed itself"
+    second = device()  # the old connection is still open: a takeover
+    await second.__aenter__()
+    try:
+        assert await receive(second) == [b"cmd"], "the new connection never subscribed and still gets it"
+    finally:
+        for c in (first, second):
+            try:
+                await c.__aexit__(None, None, None)
+            except Exception:  # noqa: BLE001
+                pass
