@@ -10,6 +10,7 @@ import json
 
 from aiohttp import web
 
+from localpaw.manufacturers.petlibro import families
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -57,12 +58,14 @@ async def api_petlibro_command(request: web.Request) -> web.Response:
     body = await _body(request)
     if runtime is None or not runtime.enabled:
         return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    spec = families.control_named(str(body.get("control"))) if body else None
+    switch = spec is not None and spec.kind == "switch"
     control = body.get("control") if body else None
-    switch = control in ("pump", "light")
-    if body is None or control not in ("pump", "light", "flow_mode", "flow_on_min", "flow_off_min") \
-            or (switch and not isinstance(body.get("on"), bool)) or (not switch and "value" not in body):
-        return web.json_response({"error": "expected {serial, control: pump|light, on: true|false} or "
-                                           "{serial, control: flow_mode|flow_on_min|flow_off_min, value}"}, status=400)
+    if body is None or spec is None or (switch and not isinstance(body.get("on"), bool)) \
+            or (not switch and "value" not in body):
+        return web.json_response({"error": "expected {serial, control, on: true|false} for a switch (pump, light) "
+                                           "or {serial, control, value} for the others (flow_mode, flow_on_min, "
+                                           "flow_off_min)"}, status=400)
     try:
         return web.json_response(await runtime.command(str(body.get("serial") or "").strip(), control,
                                                        body["on"] if switch else body["value"]))

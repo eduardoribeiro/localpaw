@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, dockstream, protocol
+from localpaw.manufacturers.petlibro import clock, families, protocol
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -34,19 +34,6 @@ STATE_POLL_SECONDS = 300.0
 SCHEDULE_FIELDS = ("lightingStartTime", "lightingEndTime", "lightingStartTimeUtc", "lightingEndTimeUtc", "lightingTimes")
 #: A command with no evidence after this long is recorded `unknown`, never resent.
 COMMAND_EVIDENCE_SECONDS = 90.0
-
-#: What a panel or Home Assistant may ask for: name -> (capability id, readings key, builder).
-#: The builder takes the value, the message id and the readings the device last reported, and raises `Refused`
-#: (a `ValueError`) for a value that must not be sent. A switch's value is a bool; the flow controls take a mode
-#: name or minutes.
-CONTROLS: dict[str, tuple[str, str, Callable[[Any, str, dict[str, Any]], bytes]]] = {
-    "pump": ("x-petlibro.pump", "pump_on", lambda v, i, r: dockstream.set_pump(bool(v), i)),
-    "light": ("x-petlibro.light", "light_on", lambda v, i, r: dockstream.set_light(bool(v), i)),
-    "flow_mode": ("x-petlibro.flow-mode", "flow_mode", dockstream.set_flow_mode),
-    "flow_on_min": ("x-petlibro.flow-on-minutes", "flow_on_min", dockstream.set_flow_on_minutes),
-    "flow_off_min": ("x-petlibro.flow-off-minutes", "flow_off_min", dockstream.set_flow_off_minutes),
-}
-
 
 @dataclass
 class _Pending:
@@ -130,8 +117,11 @@ class Service:
         the device's reply makes it `acknowledged` and the report showing the new value `confirmed`.
         """
         now = self._clock()
-        capability, key, build = CONTROLS.get(control, ("x-petlibro.unknown", "", None))
-        request = CommandRequest(device=DeviceIdentity("petlibro", serial), capability=capability,
+        st = self.devices.get(serial)
+        family = families.family_of(st.model) if st else None
+        spec = family.controls.get(control) if family else None
+        request = CommandRequest(device=DeviceIdentity("petlibro", serial),
+                                 capability=spec.capability if spec else "x-petlibro.unknown",
                                  action=f"{control}:{('on' if on else 'off') if isinstance(on, bool) else on}",
                                  arguments={"on": on} if isinstance(on, bool) else {"value": on}, issued_at=now)
         receipt = CommandReceipt.for_request(request)
@@ -142,27 +132,27 @@ class Service:
             _advance(receipt, CommandState.REJECTED, at=now, detail=why)
             return receipt
 
-        st = self.devices.get(serial)
-        if build is None:
-            return refuse(f"unknown control {control!r}")
-        if st is None or st.model not in protocol.FOUNTAIN_MODELS:
-            return refuse("not a connected Petlibro fountain")
+        if st is None or family is None:
+            return refuse("not a connected Petlibro device")
+        if spec is None:
+            known = families.control_named(control) is not None
+            return refuse(f"this {family.name} has no {control!r} control" if known else f"unknown control {control!r}")
         if not st.online or now - st.last_seen > 300:
             return refuse("the device has not been heard from in the last five minutes")
         if self._publish is None:
             return refuse("LocalPaw's Petlibro broker is not connected")
         msg_id = self._msg_id()
         try:
-            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), build(on, msg_id, st.readings)
+            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), spec.build(on, msg_id, st.readings)
             self._debug_out(out_topic, out_body)
             await self._publish(out_topic, out_body)
-        except dockstream.Refused as exc:
+        except protocol.Refused as exc:
             return refuse(str(exc))
         except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
             _advance(receipt, CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
             return receipt
         _advance(receipt, CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
-        self._pending[msg_id] = _Pending(receipt, serial, key, on, now)
+        self._pending[msg_id] = _Pending(receipt, serial, spec.key, on, now)
         return receipt
 
     def _settle(self, msg: dict[str, Any], st: DeviceState | None, fresh: set[str]) -> list[Reply]:
@@ -270,7 +260,8 @@ class Service:
         if st.readings.get("clock_offset_s") != rounded:
             st.readings["clock_offset_s"] = rounded
             changed = True
-        feeder = st.model in protocol.FEEDER_MODELS
+        family = families.family_of(st.model)
+        feeder = bool(family and family.sets_clock)
         start, end = clock.crossed_window(offset, now)
         verdict = clock.decide(offset, self.feeds_between(st.serial, start, end) if feeder else None,
                                correctable=feeder)
@@ -314,8 +305,9 @@ class Service:
             # The reply to our state request arrives on the event channel, attributes at the top level (seen on
             # a Dockstream 2 Cordless, 2026-12-07).
             return self._attributes(st, msg), []
-        if cmd == "WATER_CAP_EVENT":
-            fresh = dockstream.decode_water_cap(msg)
+        family = families.family_of(st.model)
+        if family is not None and isinstance(cmd, str) and cmd in family.events:
+            fresh = family.events[cmd](msg)
             st.readings.update(fresh)
             self._derive(st)
             return bool(fresh), []
@@ -337,17 +329,18 @@ class Service:
             st.seen_keys.update(f"schedule.{k}" for k in schedule)
             log.info("Petlibro %s reports its light schedule fields: %s", st.serial,
                      ", ".join(f"{k}={str(v)[:40]!r}" for k, v in sorted(schedule.items())))
-        fresh = dockstream.decode_attributes(attrs) if st.model in protocol.FOUNTAIN_MODELS else {}
+        family = families.family_of(st.model)
+        fresh = family.decode_attributes(attrs) if family else {}
         st.readings.update(fresh)
         self._fresh |= set(fresh)
-        Service._derive(st)
+        self._derive(st)
         return bool(fresh)
 
     @staticmethod
     def _derive(st: DeviceState) -> None:
-        low = dockstream.low_water(st.readings)
-        if low is not None:
-            st.readings["low_water"] = low
+        family = families.family_of(st.model)
+        if family is not None:
+            st.readings.update(family.derive(st.readings))
 
 
 async def run(service: Service, host: str, port: int, policy: Policy) -> None:

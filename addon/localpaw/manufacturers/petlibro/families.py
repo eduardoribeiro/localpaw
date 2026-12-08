@@ -1,0 +1,106 @@
+"""What differs between Petlibro's device families, declared in one place (LPW-117).
+
+A fountain, the One RFID feeder and the Polar report different attributes, take different commands and are
+exposed differently, but they share the broker, the envelope, the receipts and the Home Assistant machinery. A
+`Family` is the difference as data: which models belong to it, how its reports decode, which controls it
+accepts and whether its clock may be set. `Service`, the Home Assistant exporter, the cards and the command API
+look a device's family up here and never name a model or a fountain. A new family is a new `Family` value
+and a module of decoders and builders; none of the shared code changes.
+
+Only the fountain has decoders and controls today. The feeder family exists so a feeder is recognised as one (its
+clock is watched, its card says "feeder"), and gets its readings and controls with LPW-104; until then it decodes
+nothing and accepts no command, which is what "answered and shown, never driven" means.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from localpaw.manufacturers.petlibro import dockstream, protocol
+
+Decoder = Callable[[dict[str, Any]], dict[str, Any]]
+Builder = Callable[[Any, str, dict[str, Any]], bytes]
+
+
+@dataclass(frozen=True)
+class Control:
+    """One thing a user may set. `build(value, msg_id, readings)` makes the message and raises `Refused` for a
+    value that must not be sent; `parse(text)` turns a Home Assistant payload into a value, or None for junk;
+    `kind` says what the value is (`switch` is a bool, `value` anything else, in the command API's `value`)."""
+    capability: str
+    key: str
+    build: Builder
+    parse: Callable[[str], Any]
+    kind: str = "value"
+
+
+def _parse_switch(text: str) -> Any:
+    word = text.strip().upper()
+    return None if word not in ("ON", "OFF") else word == "ON"
+
+
+def _parse_mode(text: str) -> Any:
+    word = text.strip().lower()
+    return word if word in dockstream.FLOW_MODES else None
+
+
+def _parse_minutes(text: str) -> Any:
+    try:
+        number = float(text.strip())
+    except ValueError:
+        return None
+    return int(number) if abs(number) < 1e6 and number == int(number) else None
+
+
+@dataclass(frozen=True)
+class Family:
+    name: str                   # "fountain"
+    category: str               # what the panel calls it: "fountain" or "feeder"
+    models: frozenset[str]
+    decode_attributes: Decoder  # an attribute report (`ATTR_PUSH_EVENT`, the reply to `ATTR_GET_SERVICE`)
+    events: Mapping[str, Decoder] = field(default_factory=dict)  # other events, by `cmd`
+    derive: Decoder = lambda readings: {}  # readings worth deriving from the readings so far
+    controls: Mapping[str, Control] = field(default_factory=dict)
+    #: May LocalPaw set this device's clock (LPW-110)? Only a feeder: what it feeds depends on its clock.
+    sets_clock: bool = False
+
+
+def _derive_fountain(readings: dict[str, Any]) -> dict[str, Any]:
+    low = dockstream.low_water(readings)
+    return {} if low is None else {"low_water": low}
+
+
+FOUNTAIN = Family(
+    "fountain", "fountain", protocol.FOUNTAIN_MODELS,
+    decode_attributes=dockstream.decode_attributes,
+    events={"WATER_CAP_EVENT": dockstream.decode_water_cap},
+    derive=_derive_fountain,
+    controls={
+        "pump": Control("x-petlibro.pump", "pump_on", lambda v, i, r: dockstream.set_pump(bool(v), i),
+                        _parse_switch, "switch"),
+        "light": Control("x-petlibro.light", "light_on", lambda v, i, r: dockstream.set_light(bool(v), i),
+                         _parse_switch, "switch"),
+        "flow_mode": Control("x-petlibro.flow-mode", "flow_mode", dockstream.set_flow_mode, _parse_mode),
+        "flow_on_min": Control("x-petlibro.flow-on-minutes", "flow_on_min", dockstream.set_flow_on_minutes,
+                               _parse_minutes),
+        "flow_off_min": Control("x-petlibro.flow-off-minutes", "flow_off_min", dockstream.set_flow_off_minutes,
+                                _parse_minutes),
+    },
+)
+
+FEEDER = Family("feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=lambda attrs: {}, sets_clock=True)
+
+FAMILIES: tuple[Family, ...] = (FOUNTAIN, FEEDER)
+
+
+def family_of(model: str | None) -> Family | None:
+    """The family a model code belongs to, or None for a model nobody has described."""
+    return next((f for f in FAMILIES if model in f.models), None)
+
+
+def control_named(name: str) -> Control | None:
+    """A control by name from any family (names are unique across families), for a caller that has no device yet."""
+    return next((f.controls[name] for f in FAMILIES if name in f.controls), None)
+
+

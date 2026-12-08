@@ -11,10 +11,22 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from localpaw.manufacturers.petlibro import families
+
 log = logging.getLogger(__name__)
 
 #: key in the readings -> (component, name, extra discovery fields). A key the device never sent gets no entity.
-ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
+#: The first group is what every Petlibro device gets; each family adds its own below, in the order they are announced.
+Entity = tuple[str, str, dict[str, Any]]
+_CLOCK: dict[str, Entity] = {
+    "clock_offset_s": ("sensor", "Clock offset", {"unit_of_measurement": "s", "entity_category": "diagnostic",
+                                                  "state_class": "measurement", "icon": "mdi:clock-outline"}),
+}
+_SIGNAL: dict[str, Entity] = {
+    "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
+                                   "entity_category": "diagnostic", "state_class": "measurement"}),
+}
+FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "water_grams": ("sensor", "Water", {"device_class": "weight", "unit_of_measurement": "g",
                                          "state_class": "measurement", "icon": "mdi:water"}),
     "water_percent": ("sensor", "Water level", {"unit_of_measurement": "%", "state_class": "measurement",
@@ -33,10 +45,18 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
-    "clock_offset_s": ("sensor", "Clock offset", {"unit_of_measurement": "s", "entity_category": "diagnostic",
-                                                  "state_class": "measurement", "icon": "mdi:clock-outline"}),
-    "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
-                                   "entity_category": "diagnostic", "state_class": "measurement"}),
+    **_CLOCK, **_SIGNAL,
+}
+#: Family name -> its entities. A family with none still gets the clock offset and the signal.
+FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
+    "fountain": FOUNTAIN_ENTITIES,
+    "feeder": {**_CLOCK, **_SIGNAL},
+}
+#: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
+FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
+    "fountain": ("water_grams", "water_percent", "battery_percent", "pump_on", "light_on", "low_water",
+                 "clock_offset_s", "flow_mode", "light_scheduled"),
+    "feeder": ("clock_offset_s",),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
@@ -46,15 +66,23 @@ WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_mi
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on")
 
+
+def entities_for(model: str) -> dict[str, Entity]:
+    """The entity table of a model's family (the fountain's for a model nobody has described, the shape every
+    device had before there were families)."""
+    family = families.family_of(model)
+    return FAMILY_ENTITIES.get(family.name if family else "fountain", FOUNTAIN_ENTITIES)
+
+
 NAMES = {"PLWF106": "Dockstream 2", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID"}
 
 
 def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     """The one state document the entities read."""
     readings = dev.get("readings") or {}
-    out: dict[str, Any] = {k: readings[k] for k in ("water_grams", "water_percent", "battery_percent",
-                                                      "pump_on", "light_on", "low_water", "clock_offset_s",
-                                                      "flow_mode", "light_scheduled") if k in readings}
+    family = families.family_of(dev.get("model", ""))
+    out: dict[str, Any] = {k: readings[k] for k in FAMILY_STATE_KEYS.get(family.name if family else "fountain", ())
+                           if k in readings}
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
         out["flow_on_min"], out["flow_off_min"] = readings.get("flow_on_min"), readings.get("flow_off_min")
     if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:
@@ -77,9 +105,10 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
         device["sw_version"] = dev["software"]
     if dev.get("hardware"):
         device["hw_version"] = dev["hardware"]
+    table = entities_for(model)
     out = []
     for key in keys:
-        component, name, extra = ENTITIES[key]
+        component, name, extra = table[key]
         uid = f"petlibro_{serial}_{key}"
         payload: dict[str, Any] = {
             "name": name, "unique_id": uid, "object_id": uid, "device": device,
@@ -111,15 +140,6 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
     return out
 
 
-def _whole_number(word: str) -> int | None:
-    """`5` or `5.0` as 5; anything else (text, a fraction, a huge value) as None."""
-    try:
-        number = float(word)
-    except ValueError:
-        return None
-    return int(number) if number == number and abs(number) < 1e6 and number == int(number) else None
-
-
 class PetlibroHA:
     """Publishes Petlibro devices through the existing Home Assistant publisher's MQTT connection, and carries
     the pump and light switches' commands back (`handle_command`)."""
@@ -135,7 +155,8 @@ class PetlibroHA:
     async def handle_command(self, topic: str, payload: bytes, command: Any) -> None:
         """One message on `localpaw/petlibro/<serial>/cmd/<control>`. `command(serial, control, on)` does it.
 
-        Only the exact payloads `ON` and `OFF` are obeyed; anything else is logged and dropped. A refusal is
+        Only a payload the control's own parser accepts is obeyed (`ON`/`OFF`, a mode name, whole minutes); anything
+        else is logged and dropped. A refusal is
         logged with its reason (the receipt keeps it), because from Home Assistant it only looks like a switch
         that flips back.
         """
@@ -143,15 +164,10 @@ class PetlibroHA:
         if len(parts) != 5 or parts[:2] != ["localpaw", "petlibro"] or parts[3] != "cmd":
             return
         serial, control = parts[2], parts[4]
-        word = payload.decode("utf-8", "replace").strip().upper() if isinstance(payload, (bytes, bytearray)) else ""
-        value: Any
-        if control in ("pump", "light") and word in ("ON", "OFF"):
-            value = word == "ON"
-        elif control == "flow_mode" and word.lower() in ("continuous", "intermittent"):
-            value = word.lower()
-        elif control in ("flow_on_min", "flow_off_min") and (value := _whole_number(word)) is not None:
-            pass
-        else:
+        word = payload.decode("utf-8", "replace").strip() if isinstance(payload, (bytes, bytearray)) else ""
+        spec = families.control_named(control)
+        value = spec.parse(word) if spec else None
+        if value is None:  # not a control of any family, or a payload that is not one of its values
             log.warning("Petlibro: ignored command %r on %s", word[:20], topic)
             return
         try:
@@ -184,7 +200,7 @@ class PetlibroHA:
         serial = dev["serial"]
         root = f"localpaw/petlibro/{serial}"
         doc = state_document(dev)
-        keys = [k for k in ENTITIES if k in doc]
+        keys = [k for k in entities_for(dev.get("model", "")) if k in doc]
         if keys and keys != self._announced.get(serial):
             if serial not in self._cleared:
                 # 3.10.0 published the pump and light as binary sensors; an empty retained config removes them.
