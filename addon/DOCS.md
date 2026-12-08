@@ -275,9 +275,10 @@ What to know:
 
 ## Petlibro devices (experimental)
 
-Off by default, reading only, and **not yet verified on a real device**: the protocol is taken from the
-published notes of another project (see `THIRD_PARTY.md`), and only the Dockstream 2 fountain is covered. It is
-here so it can be tried and so problems can be reported, not because it is known to work.
+Off by default and **checked on one device so far**, a Dockstream 2 Cordless: connecting, readings, the Home
+Assistant entities and the pump and light switches work there. The protocol is taken from the published notes of
+another project (see `THIRD_PARTY.md`), so every other Petlibro model is untried. It is here so it can be tried and
+so problems can be reported.
 
 A Petlibro device dials `mqtt.us.petlibro.com` on plain MQTT port **1883**, and on Home Assistant OS that port is
 the Mosquitto add-on's. So LocalPaw runs its own broker for Petlibro on a separate port (`petlibro_port`,
@@ -311,7 +312,7 @@ PetKit topic, and the reverse.
 
 What works now: connecting (including the MQTT 3.1 hello the Cordless sends), answering the device's time request and
 start event, showing what it reports on the Devices page, and Home Assistant entities (water, battery, low water, filter date, signal, and the pump and light as switches,
-which are **not yet verified on a real device**; each switch leaves a receipt under *Commands*). What does not: history, a proxy to Petlibro's cloud, and every model
+which work on the Dockstream 2 Cordless; each switch leaves a receipt under *Commands*). What does not: history, a proxy to Petlibro's cloud, and every model
 other than the Dockstream 2 family (checked on a Dockstream 2 Cordless only). Please report what your device does, with the log.
 
 ### The redirect on a UniFi gateway

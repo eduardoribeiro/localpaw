@@ -1,11 +1,12 @@
 # Petlibro device protocol (working notes)
 
-Status: **reported, not verified here** (2026-12-07). Everything below comes from the MIT-licensed
+Status: **reported, and confirmed on one device** (a Dockstream 2 Cordless, 2026-12-07 and 2026-12-08, see the last
+section). Everything else below comes from the MIT-licensed
 [smcneece/petlibro-local](https://github.com/smcneece/petlibro-local) project's published notes
 (`docs/mqtt-protocol.md`, `docs/networking.md`, `docs/devices.md` at the pinned commit in
 [THIRD_PARTY.md](../../THIRD_PARTY.md)), which in turn cite captures of the real Petlibro cloud and other
-projects' work. It is rewritten here in our own words. LocalPaw has not yet seen a Petlibro device, so every
-row is graded the way `events/codes.py` grades PetKit codes, and none is a claim that a model works.
+projects' work. It is rewritten here in our own words. Every row is graded the way `events/codes.py` grades
+PetKit codes, and none is a claim that a model other than the one checked works.
 
 | Grade | Meaning here |
 |---|---|
@@ -121,3 +122,21 @@ Graded `confirmed` here, because LocalPaw saw it.
 - **`DEVICE_START_EVENT`** carries `channelPlanNum` and `success`; **heartbeat** carries `count`, `rssi` and `wifiType`.
 - **`ATTR_PUSH_EVENT`** and the reply to **`ATTR_GET_SERVICE`** (which arrives on the **event** channel, attributes at the top level, with `code`): `electricQuantity` (battery %), `lightSwitch` (a boolean), `enableLight`, `lightAgingType`, `filterLedSwitch`, `filterNextReplacementTimestamp`, `powerType` (3 on mains), `radarGain`, `radarSensingThreshold`, `sensingWaterDuration`, `useWaterType`, `waterStopSwitch` (0, which is the pump on), and **`lowWater` = 750, a level in grams** (a full reservoir read 2746 g).
 - **Water** comes from `WATER_CAP_EVENT` samples (`weight` in grams, `weightPercent`, `radarDetected`); this model sent no `currentWeight`.
+
+### Writes and the connection, seen on the same device (2026-12-08, LocalPaw 3.11.2)
+
+- **Pump and light work with a single field** (`confirmed`): `ATTR_SET_SERVICE` with only `waterStopSwitch`
+  (0 runs the pump) or only `lightSwitch` (1 or 0), on `service/sub`, with a `msgId` of our own (`lp1`, `lp2`, ...).
+  No `linkId` and no whole group of settings are needed on this model. Four commands (light off and on, pump off
+  and on) each went the full way.
+- **The reply** is `ATTR_SET_SERVICE` on `service/post` with the same `msgId` and `code` 0, about 0.1 to 0.25 s
+  after the command, and then an `ATTR_PUSH_EVENT` on `event/post` (about 0.1 s later) that carries the new value.
+  The state request is answered differently: `ATTR_GET_SERVICE` is replied to on the **event** channel.
+- **A push after a write can carry other fields**: one carried `MaxContinuousDuration` 300, `coolingEnable` 1 and
+  `coolingIntervalTime` 60 (the pump's duty cycle, meaning not confirmed) without the switch itself.
+- **The device connects with a persistent session** (clean-session flag off), **twice, about 20 s apart**, with the
+  same client id, and does **not** subscribe again on the second connection. A broker that does not carry the
+  subscriptions across that takeover delivers the device nothing: commands were published and never arrived (3.11.0,
+  3.11.1). LocalPaw's broker therefore gives every device connection a clean session and subscribes the device to
+  `dl/<model>/<serial>/device/+/sub` itself (3.11.2).
+- **`lowWater`** is a level in grams (750 here), not a flag; the card derives "low water" from the scale and it.
