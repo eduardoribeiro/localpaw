@@ -96,6 +96,8 @@ Events: `GRAIN_OUTPUT_EVENT` (`finished` with a positive `actualGrainNum` is a c
 scheduled, 2 feed now, 3 the button), `WAREHOUSE_DOOR_EVENT`, `PET_IDENTIFY_EVENT` (a tag near or leaving),
 `ERROR_EVENT`, `ATTR_PUSH_EVENT`. A feeder keeps its schedule but loses its clock on reboot.
 
+LocalPaw (3.15.0, LPW-104 first slice) acknowledges `GRAIN_OUTPUT_EVENT` and `WET_GRAIN_OUTPUT_EVENT` repeating `execStep`, and keeps `finished`, `actualGrainNum` and `type` as the last meal; no feeder attribute name is read, because none is confirmed. Nothing that moves food is sent yet. All of it is `reported` and unseen on a feeder.
+
 **Clock (`inferred`, LPW-110).** Every message carries `ts`, the sender's clock in milliseconds; LocalPaw reads it
 from heartbeats as the device's offset (shown as a diagnostic, for every model). A feeder more than 30 s out is
 sent the time answer unasked, unless a scheduled feed lies between its clock and the true time (a jump would skip

@@ -621,3 +621,42 @@ def test_every_model_belongs_to_exactly_one_family_and_control_names_are_unique(
     assert len(names) == len(set(names)), "control_named() relies on it"
     assert families.family_of("PLWF116").name == "fountain" and families.family_of("PLAF109").name == "feeder"
     assert families.family_of("PLXX000") is None and families.family_of(None) is None
+
+
+# ---- LPW-104 (first slice): a feeder's dispense event is acknowledged and recorded --------------------------
+
+def feeder_event(**kw):
+    return t("event", serial=FEEDER, model=FEEDER_MODEL), body(cmd="GRAIN_OUTPUT_EVENT", msgId="g1", execStep=3, **kw)
+
+
+async def test_a_dispense_event_is_acknowledged_with_its_exec_step_and_recorded_as_a_meal():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    out = await svc.handle(*feeder_event(finished=True, actualGrainNum=4, type=1))
+    assert [topic for topic, _ in out] == [t("event", "sub", FEEDER, FEEDER_MODEL)]
+    ack = json.loads(out[0][1])
+    assert ack["cmd"] == "GRAIN_OUTPUT_EVENT" and ack["msgId"] == "g1" and ack["code"] == 0 and ack["execStep"] == 3
+    r = svc.devices[FEEDER].readings
+    assert r["last_feed_result"] == "completed" and r["last_feed_portions"] == 4 and r["last_feed_source"] == "scheduled"
+    assert r["last_fed_at"] == NOW, "our own clock, not the device's"
+    assert "feed_completed" not in r
+
+
+async def test_an_unfinished_or_empty_dispense_is_acknowledged_but_is_not_a_meal():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    for kw in ({"finished": False, "actualGrainNum": 2}, {"finished": True, "actualGrainNum": 0}, {"finished": True}):
+        out = await svc.handle(*feeder_event(**kw))
+        assert len(out) == 1, "still acknowledged, or the device repeats it"
+        assert svc.devices[FEEDER].readings["last_feed_result"] == "not completed", kw
+    assert "last_fed_at" not in svc.devices[FEEDER].readings
+
+
+async def test_a_dispense_event_that_carries_a_link_id_is_never_answered():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    assert await svc.handle(*feeder_event(finished=True, actualGrainNum=1, linkId="x")) == []
+
+
+async def test_a_fountain_is_not_acknowledged_for_a_feeders_event_and_junk_values_never_raise():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    assert await svc.handle(t("event"), body(cmd="GRAIN_OUTPUT_EVENT", msgId="g", execStep=1)) == []
+    out = await svc.handle(*feeder_event(finished="yes", actualGrainNum="lots", type=[1]))
+    assert len(out) == 1 and svc.devices[FEEDER].readings["last_feed_result"] == "not completed"

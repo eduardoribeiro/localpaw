@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from localpaw.manufacturers.petlibro import dockstream, protocol
+from localpaw.manufacturers.petlibro import dockstream, feeder, protocol
 
 Decoder = Callable[[dict[str, Any]], dict[str, Any]]
 Builder = Callable[[Any, str, dict[str, Any]], bytes]
@@ -62,6 +62,8 @@ class Family:
     events: Mapping[str, Decoder] = field(default_factory=dict)  # other events, by `cmd`
     derive: Decoder = lambda readings: {}  # readings worth deriving from the readings so far
     controls: Mapping[str, Control] = field(default_factory=dict)
+    #: Events the device expects answered: `cmd` -> the fields the acknowledgement repeats.
+    acks: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     #: May LocalPaw set this device's clock (LPW-110)? Only a feeder: what it feeds depends on its clock.
     sets_clock: bool = False
 
@@ -89,7 +91,11 @@ FOUNTAIN = Family(
     },
 )
 
-FEEDER = Family("feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=lambda attrs: {}, sets_clock=True)
+FEEDER = Family(
+    "feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=feeder.decode_attributes,
+    events={cmd: feeder.decode_grain_output for cmd in feeder.ACKED_EVENTS},
+    acks=feeder.ACKED_EVENTS, sets_clock=True,
+)
 
 FAMILIES: tuple[Family, ...] = (FOUNTAIN, FEEDER)
 

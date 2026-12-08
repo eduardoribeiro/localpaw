@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.15.0
+
+- **Petlibro feeders: LocalPaw now answers a feeder and records what it fed (LPW-104, first slice).** A feeder
+  sends a `GRAIN_OUTPUT_EVENT` every time it dispenses and expects the cloud to acknowledge it, repeating its
+  `execStep`; until now nothing did, so a feeder would have repeated the event. LocalPaw acknowledges it (and the wet
+  food feeder's equivalent), never one that carries a `linkId`, and keeps the result: Home Assistant gets
+  **Last fed** (when LocalPaw heard a finished dispense), **Last feed portions**, **Last feed result** (completed or
+  not completed) and **Last feed source** (scheduled, feed now or the button) for a feeder. Only a finished
+  dispense with a positive portion count counts as a meal. **Not in this release:** Feed Now, the feeding plan, skip
+  and pause, or any control; a feeder still cannot be driven. Everything here is reported by the reference notes and
+  has not been seen on a feeder (none is on hand), so it stays hardware-gated.
+
 ## 3.14.1
 
 - **Petlibro: the shared code no longer assumes a fountain (LPW-117).** What differs between Petlibro's device

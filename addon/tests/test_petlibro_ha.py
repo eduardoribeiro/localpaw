@@ -176,3 +176,19 @@ async def test_flow_commands_are_parsed_and_junk_is_dropped():
                            (f"{base}/flow_mode", b"ON")):
         await ha.handle_command(topic, payload, command)
     assert calls == [("flow_mode", "intermittent"), ("flow_on_min", 15), ("flow_off_min", 20)]
+
+
+async def test_a_feeder_gets_its_own_entities_and_a_last_fed_timestamp_and_no_fountain_ones():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    feeder = dev(serial="AF06ABC1234BD0001", model="PLAF301", readings={
+        "last_feed_result": "completed", "last_feed_portions": 4, "last_feed_source": "scheduled",
+        "last_fed_at": 1_800_000_000.0, "clock_offset_s": 2})
+    await ha.sync([feeder])
+    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
+    names = {t.split("/")[-2] for t in configs}
+    assert {"petlibro_AF06ABC1234BD0001_last_fed", "petlibro_AF06ABC1234BD0001_last_feed_result",
+            "petlibro_AF06ABC1234BD0001_clock_offset_s"} <= names
+    assert not any("water" in n or "pump" in n or "flow" in n for n in names)
+    state = json.loads(dict(pub.sent)["localpaw/petlibro/AF06ABC1234BD0001/state"])
+    assert state["last_fed"].startswith("2027-01-15") and state["last_feed_portions"] == 4
