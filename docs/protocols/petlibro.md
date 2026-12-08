@@ -78,7 +78,7 @@ Commands go on `service/sub` as `ATTR_SET_SERVICE` carrying the attributes to ch
 | `waterStopSwitch` | Pump. **0 is on, 1 is off** (inverted). |
 | `lightSwitch` | Ring light, 1 or 0. |
 | `lightAgingType` (1 static, 2 scheduled), `lightingStartTime`/`lightingEndTime` and their `...Utc` twins, `lightingTimes` | Light schedule. To end a schedule the times must be resent with type 1; the flag alone does nothing. |
-| `useWaterType`, `useWaterDuration`, `useWaterInterval` | Type 1 is the intermittent mode, in minutes. |
+| `useWaterType`, `useWaterDuration`, `useWaterInterval` | Type 0 is continuous flow (seen on a Dockstream 2 Cordless, 2026-12-07), type 1 the intermittent mode; the duration is the minutes it runs and the interval the minutes it rests (`reported`; which is which is `inferred`). LocalPaw sends type 1 together with both minutes, and never when the device has not reported them. Writes are unverified: none has been sent to a device. |
 | `filterLedSwitch`, `filterNextReplacementTimestamp` (ms) | Filter reminder light and due date. |
 | `WEIGHT_CLR_SERVICE` with `threshold` | Zero the scale; replies use codes 3001, 3003, 3007 (one example each). |
 

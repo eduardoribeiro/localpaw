@@ -30,13 +30,21 @@ log = logging.getLogger(__name__)
 Reply = tuple[str, bytes]
 #: How often a connected device is asked for its attributes again.
 STATE_POLL_SECONDS = 300.0
+#: The light schedule's attributes, logged once each when a device first reports them.
+SCHEDULE_FIELDS = ("lightingStartTime", "lightingEndTime", "lightingStartTimeUtc", "lightingEndTimeUtc", "lightingTimes")
 #: A command with no evidence after this long is recorded `unknown`, never resent.
 COMMAND_EVIDENCE_SECONDS = 90.0
 
 #: What a panel or Home Assistant may ask for: name -> (capability id, readings key, builder).
-CONTROLS: dict[str, tuple[str, str, Callable[[bool, str], bytes]]] = {
-    "pump": ("x-petlibro.pump", "pump_on", dockstream.set_pump),
-    "light": ("x-petlibro.light", "light_on", dockstream.set_light),
+#: The builder takes the value, the message id and the readings the device last reported, and raises `Refused`
+#: (a `ValueError`) for a value that must not be sent. A switch's value is a bool; the flow controls take a mode
+#: name or minutes.
+CONTROLS: dict[str, tuple[str, str, Callable[[Any, str, dict[str, Any]], bytes]]] = {
+    "pump": ("x-petlibro.pump", "pump_on", lambda v, i, r: dockstream.set_pump(bool(v), i)),
+    "light": ("x-petlibro.light", "light_on", lambda v, i, r: dockstream.set_light(bool(v), i)),
+    "flow_mode": ("x-petlibro.flow-mode", "flow_mode", dockstream.set_flow_mode),
+    "flow_on_min": ("x-petlibro.flow-on-minutes", "flow_on_min", dockstream.set_flow_on_minutes),
+    "flow_off_min": ("x-petlibro.flow-off-minutes", "flow_off_min", dockstream.set_flow_off_minutes),
 }
 
 
@@ -45,7 +53,7 @@ class _Pending:
     receipt: CommandReceipt
     serial: str
     key: str
-    expected: bool
+    expected: Any
     sent_at: float
 
 
@@ -64,6 +72,11 @@ class DeviceState:
     clock_note: str = ""
     clock_corrected_at: float = 0.0
     clock_code: str = ""
+
+
+def _same(reported: Any, expected: Any) -> bool:
+    """A report matches what was asked only if it is the same value of the same kind (True is not 1)."""
+    return type(reported) is type(expected) and reported == expected
 
 
 def _advance(receipt: CommandReceipt, state: CommandState, **kw: Any) -> None:
@@ -108,8 +121,9 @@ class Service:
         """The broker connection `run` holds (None while it is down), so a command can go out."""
         self._publish = publish
 
-    async def command(self, serial: str, control: str, on: bool) -> CommandReceipt:
-        """Turn a control on or off. Always returns a receipt; never raises, never retries.
+    async def command(self, serial: str, control: str, on: Any) -> CommandReceipt:
+        """Set a control: a switch on or off (`on` a bool), or a flow control (a mode name or minutes). Always
+        returns a receipt; never raises, never retries.
 
         Refused before anything is sent when the device is unknown, silent, not a fountain, or the broker link is
         down: a command left for later could fire at a moment nobody chose. `sent` is the most a publish proves;
@@ -118,7 +132,8 @@ class Service:
         now = self._clock()
         capability, key, build = CONTROLS.get(control, ("x-petlibro.unknown", "", None))
         request = CommandRequest(device=DeviceIdentity("petlibro", serial), capability=capability,
-                                 action=f"{control}:{'on' if on else 'off'}", arguments={"on": bool(on)}, issued_at=now)
+                                 action=f"{control}:{('on' if on else 'off') if isinstance(on, bool) else on}",
+                                 arguments={"on": on} if isinstance(on, bool) else {"value": on}, issued_at=now)
         receipt = CommandReceipt.for_request(request)
         if self.command_log is not None:
             self.command_log.record(receipt)
@@ -138,14 +153,16 @@ class Service:
             return refuse("LocalPaw's Petlibro broker is not connected")
         msg_id = self._msg_id()
         try:
-            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), build(bool(on), msg_id)
+            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), build(on, msg_id, st.readings)
             self._debug_out(out_topic, out_body)
             await self._publish(out_topic, out_body)
+        except dockstream.Refused as exc:
+            return refuse(str(exc))
         except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
             _advance(receipt, CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
             return receipt
         _advance(receipt, CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
-        self._pending[msg_id] = _Pending(receipt, serial, key, bool(on), now)
+        self._pending[msg_id] = _Pending(receipt, serial, key, on, now)
         return receipt
 
     def _settle(self, msg: dict[str, Any], st: DeviceState | None, fresh: set[str]) -> list[Reply]:
@@ -172,7 +189,7 @@ class Service:
         if st is not None and fresh:
             for mid, p in list(self._pending.items()):
                 if p.serial == st.serial and not p.receipt.is_terminal and p.key in fresh \
-                        and st.readings.get(p.key) is p.expected:
+                        and _same(st.readings.get(p.key), p.expected):
                     _advance(p.receipt, CommandState.CONFIRMED, at=now, detail="the device reports the new value")
                     del self._pending[mid]
         return out
@@ -313,6 +330,13 @@ class Service:
         attrs = dict(msg)
         if isinstance(msg.get("data"), dict):
             attrs.update(msg["data"])
+        schedule = {k: attrs[k] for k in SCHEDULE_FIELDS if k in attrs and f"schedule.{k}" not in st.seen_keys}
+        if schedule:
+            # The schedule's time format has not been seen on a device (LPW-116); a time of day is not private, so the
+            # first value of each field is logged and the format can be read from there.
+            st.seen_keys.update(f"schedule.{k}" for k in schedule)
+            log.info("Petlibro %s reports its light schedule fields: %s", st.serial,
+                     ", ".join(f"{k}={str(v)[:40]!r}" for k, v in sorted(schedule.items())))
         fresh = dockstream.decode_attributes(attrs) if st.model in protocol.FOUNTAIN_MODELS else {}
         st.readings.update(fresh)
         self._fresh |= set(fresh)

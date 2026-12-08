@@ -143,3 +143,36 @@ async def test_the_clock_offset_is_a_diagnostic_sensor_only_once_the_device_has_
     clock = configs[f"homeassistant/sensor/petlibro_{SERIAL}_clock_offset_s/config"]
     assert clock["entity_category"] == "diagnostic" and clock["unit_of_measurement"] == "s"
     assert json.loads(dict(pub.sent)[f"localpaw/petlibro/{SERIAL}/state"])["clock_offset_s"] == -4
+
+
+async def test_flow_entities_appear_once_the_mode_is_reported_and_write_back_to_their_own_topics():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    await ha.sync([dev()])
+    assert not any("flow" in t for t in pub.topics())
+    await ha.sync([dev(readings={"water_grams": 1, "flow_mode": "continuous"})])
+    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
+    mode = configs[f"homeassistant/select/petlibro_{SERIAL}_flow_mode/config"]
+    assert mode["options"] == ["continuous", "intermittent"] and mode["command_topic"].endswith("/cmd/flow_mode")
+    on = configs[f"homeassistant/number/petlibro_{SERIAL}_flow_on_min/config"]
+    assert on["command_topic"].endswith("/cmd/flow_on_min") and on["min"] == 1 and on["max"] == 1440
+    state = json.loads(dict(pub.sent)[f"localpaw/petlibro/{SERIAL}/state"])
+    assert state["flow_mode"] == "continuous" and state["flow_on_min"] is None, "unknown until the device reports it"
+
+
+async def test_flow_commands_are_parsed_and_junk_is_dropped():
+    ha = plha.PetlibroHA(FakePublisher())
+    calls = []
+
+    async def command(serial, control, value):
+        calls.append((control, value))
+        return {"state": "sent", "detail": ""}
+    base = f"localpaw/petlibro/{SERIAL}/cmd"
+    await ha.handle_command(f"{base}/flow_mode", b"Intermittent", command)
+    await ha.handle_command(f"{base}/flow_on_min", b"15.0", command)
+    await ha.handle_command(f"{base}/flow_off_min", b"20", command)
+    for topic, payload in ((f"{base}/flow_mode", b"pulse"), (f"{base}/flow_on_min", b"2.5"),
+                           (f"{base}/flow_on_min", b"nan"), (f"{base}/flow_on_min", b"inf"), (f"{base}/flow_off_min", b"x"),
+                           (f"{base}/flow_mode", b"ON")):
+        await ha.handle_command(topic, payload, command)
+    assert calls == [("flow_mode", "intermittent"), ("flow_on_min", 15), ("flow_off_min", 20)]

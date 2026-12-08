@@ -11,6 +11,13 @@ from localpaw.manufacturers.petlibro import protocol
 from localpaw.utils.coerce import to_float, to_int
 
 
+FLOW_MODE_NAMES = {0: "continuous", 1: "intermittent"}
+FLOW_MODES = {name: code for code, name in FLOW_MODE_NAMES.items()}
+#: The intermittent mode's minutes. The real limits are per model and unknown (`inferred`), so this is wide enough to
+#: be no restriction in practice and still keeps an absurd number from ever being sent.
+FLOW_MINUTES = range(1, 1441)
+
+
 class Refused(ValueError):
     """A write that must not be sent, with the reason in words."""
 
@@ -35,6 +42,17 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
         out["battery_percent"] = battery
     # Seen on a Dockstream 2 Cordless (2026-12-07): `lowWater` is 750 while the scale reads 2746, so it is a level
     # in grams, not a flag. Reading it as a flag called a full reservoir low. Whether "low" is below it is inferred.
+    # Flow mode (`reported`, LPW-101): `useWaterType` 0 is the continuous flow (seen on a Dockstream 2 Cordless), 1 the
+    # intermittent mode, whose on and off minutes are `useWaterDuration` and `useWaterInterval` (inferred names).
+    if (kind := to_int(attrs.get("useWaterType"), None)) in FLOW_MODE_NAMES:
+        out["flow_mode"] = FLOW_MODE_NAMES[kind]
+    for attr, key in (("useWaterDuration", "flow_on_min"), ("useWaterInterval", "flow_off_min")):
+        if (minutes := to_int(attrs.get(attr), None)) is not None and minutes > 0:
+            out[key] = minutes
+    # `lightAgingType` 1 is a plain light and 2 a scheduled one; only read here (the schedule's time format has not
+    # been seen on a device, so it is not written).
+    if (aging := to_int(attrs.get("lightAgingType"), None)) in (1, 2):
+        out["light_scheduled"] = aging == 2
     low = attrs.get("lowWater")
     if isinstance(low, int) and not isinstance(low, bool) and low > 0:
         out["low_water_below_g"] = low
@@ -85,3 +103,37 @@ def set_light(on: bool, msg_id: str) -> bytes:
     """The ring light on or off. Ending a scheduled light needs the schedule resent with `lightAgingType` 1;
     this sets only the switch, which is all a plain on or off needs."""
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, lightSwitch=1 if on else 0)
+
+
+def set_flow_mode(mode: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Continuous flow, or the intermittent mode (`reported`, unverified on a device).
+
+    Intermittent is sent with its on and off minutes in the same message, taken from what the device last reported,
+    so it never starts an intermittent cycle on minutes nobody chose; when either is unknown it is refused and the
+    minutes are set first."""
+    if not isinstance(mode, str) or mode not in FLOW_MODES:
+        raise Refused("the flow mode is continuous or intermittent")
+    if mode == "continuous":
+        return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterType=0)
+    on, off = readings.get("flow_on_min"), readings.get("flow_off_min")
+    if not isinstance(on, int) or not isinstance(off, int):
+        raise Refused("set the on and off minutes first: the fountain has not reported them")
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterType=1, useWaterDuration=on,
+                            useWaterInterval=off)
+
+
+def _minutes(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value \
+            or int(value) not in FLOW_MINUTES:
+        raise Refused(f"minutes must be a whole number from {FLOW_MINUTES[0]} to {FLOW_MINUTES[-1]}")
+    return int(value)
+
+
+def set_flow_on_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """How long the pump runs in the intermittent mode, in minutes."""
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterDuration=_minutes(value))
+
+
+def set_flow_off_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """How long the pump rests in the intermittent mode, in minutes."""
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterInterval=_minutes(value))
