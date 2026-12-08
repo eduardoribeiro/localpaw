@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -61,6 +62,15 @@ class DeviceState:
     seen_keys: set[str] = field(default_factory=set)
 
 
+def _advance(receipt: CommandReceipt, state: CommandState, **kw: Any) -> None:
+    """Move a receipt on and say so in the log: a hardware test is read from it (the receipt itself is only
+    reachable through the panel API)."""
+    before = receipt.state
+    receipt.advance(state, **kw)
+    log.info("Petlibro command %s %s: %s -> %s (%s)", receipt.request_id[:8],
+             receipt.device.native_id, before.value, state.value, kw.get("detail", ""))
+
+
 class Service:
     def __init__(self, tz: tzinfo, on_update: Callable[[DeviceState], Awaitable[None]] | None = None,
                  clock: Callable[[], float] = time.time) -> None:
@@ -107,7 +117,7 @@ class Service:
             self.command_log.record(receipt)
 
         def refuse(why: str) -> CommandReceipt:
-            receipt.advance(CommandState.REJECTED, at=now, detail=why)
+            _advance(receipt, CommandState.REJECTED, at=now, detail=why)
             return receipt
 
         st = self.devices.get(serial)
@@ -121,11 +131,13 @@ class Service:
             return refuse("LocalPaw's Petlibro broker is not connected")
         msg_id = self._msg_id()
         try:
-            await self._publish(protocol.topic(st.model, serial, "service", SUB), build(bool(on), msg_id))
+            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), build(bool(on), msg_id)
+            self._debug_out(out_topic, out_body)
+            await self._publish(out_topic, out_body)
         except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
-            receipt.advance(CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
+            _advance(receipt, CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
             return receipt
-        receipt.advance(CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
+        _advance(receipt, CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
         self._pending[msg_id] = _Pending(receipt, serial, key, bool(on), now)
         return receipt
 
@@ -144,17 +156,17 @@ class Service:
         if pending is not None and isinstance(msg.get("code"), int) and not isinstance(msg.get("code"), bool):
             code = msg["code"]
             if code == 0 and pending.receipt.state == CommandState.SENT:
-                pending.receipt.advance(CommandState.ACKNOWLEDGED, at=now, detail="the device accepted it (code 0)")
+                _advance(pending.receipt, CommandState.ACKNOWLEDGED, at=now, detail="the device accepted it (code 0)")
                 if (ask := self.request_state(pending.serial)) is not None:
                     out.append(ask)  # the quickest evidence of the effect is the device's own report
             elif code != 0 and not pending.receipt.is_terminal:
-                pending.receipt.advance(CommandState.FAILED, at=now, detail=f"the device refused it (code {code})")
+                _advance(pending.receipt, CommandState.FAILED, at=now, detail=f"the device refused it (code {code})")
                 del self._pending[msg_id]
         if st is not None and fresh:
             for mid, p in list(self._pending.items()):
                 if p.serial == st.serial and not p.receipt.is_terminal and p.key in fresh \
                         and st.readings.get(p.key) is p.expected:
-                    p.receipt.advance(CommandState.CONFIRMED, at=now, detail="the device reports the new value")
+                    _advance(p.receipt, CommandState.CONFIRMED, at=now, detail="the device reports the new value")
                     del self._pending[mid]
         return out
 
@@ -164,9 +176,14 @@ class Service:
         for mid, p in list(self._pending.items()):
             if now - p.sent_at > COMMAND_EVIDENCE_SECONDS:
                 if not p.receipt.is_terminal and p.receipt.state != CommandState.UNKNOWN:
-                    p.receipt.advance(CommandState.UNKNOWN, at=now, detail="no reply or report within 90 s")
+                    _advance(p.receipt, CommandState.UNKNOWN, at=now, detail="no reply or report within 90 s")
                 if now - p.sent_at > 4 * COMMAND_EVIDENCE_SECONDS:
                     del self._pending[mid]
+
+    @staticmethod
+    def _debug_out(topic: str, body: bytes) -> None:
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("Petlibro -> %s %s", topic, body.decode("utf-8", "replace")[:600])
 
     def request_state(self, serial: str) -> Reply | None:
         st = self.devices.get(serial)
@@ -190,6 +207,8 @@ class Service:
             return []  # echoing one made a Polar repeat a command for ever
         st = self._state(ref)
         cmd = msg.get("cmd")
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("Petlibro <- %s %s", topic, json.dumps(protocol.redact(msg), separators=(",", ":"))[:600])
         self._note_fields(st, ref.channel, cmd, msg)
         out: list[Reply] = []
         changed = False
@@ -295,6 +314,7 @@ async def _serve_one(service: Service, client: Any, message: Any) -> None:
     skipped; it never ends the service."""
     try:
         for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
+            service._debug_out(topic, body)  # noqa: SLF001
             await client.publish(topic, body)
     except asyncio.CancelledError:
         raise
@@ -314,4 +334,5 @@ async def _poll(service: Service, client: Any) -> None:
         waited = 0.0
         for serial, st in list(service.devices.items()):
             if st.online and (reply := service.request_state(serial)):
+                service._debug_out(*reply)  # noqa: SLF001
                 await client.publish(*reply)
