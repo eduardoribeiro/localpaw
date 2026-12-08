@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import dockstream, protocol
+from localpaw.manufacturers.petlibro import clock, dockstream, protocol
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -60,6 +60,9 @@ class DeviceState:
     hardware: str = ""
     readings: dict[str, Any] = field(default_factory=dict)
     seen_keys: set[str] = field(default_factory=set)
+    #: What was decided about this device's clock last (words), and when a correction was last sent.
+    clock_note: str = ""
+    clock_corrected_at: float = 0.0
 
 
 def _advance(receipt: CommandReceipt, state: CommandState, **kw: Any) -> None:
@@ -85,6 +88,9 @@ class Service:
         self._pending: dict[str, _Pending] = {}
         #: The reading keys the message being handled carried (a report's evidence, see `_settle`).
         self._fresh: set[str] = set()
+        #: `(serial, from_s, to_s) -> bool | None`: is a scheduled feed inside that stretch of true time? None means
+        #: the schedule is not known, which holds every correction (no feeder plan is kept here yet).
+        self.feeds_between: Callable[[str, float, float], bool | None] = lambda serial, a, b: None
 
     def _msg_id(self) -> str:
         return f"lp{next(self._ids)}"
@@ -216,7 +222,7 @@ class Service:
         if ref.channel == "heart" and cmd == "HEARTBEAT":
             rssi = msg.get("rssi")
             st.rssi = rssi if isinstance(rssi, int) and not isinstance(rssi, bool) else st.rssi
-            changed = True
+            changed, out = self._check_clock(ref, st, msg, True)
         elif ref.channel == "ntp" and cmd == "NTP":
             out.append((protocol.topic(ref.model, ref.serial, "ntp", SUB),
                         protocol.ntp_answer(self._tz, msg_id=msg.get("msgId"))))
@@ -228,6 +234,37 @@ class Service:
         if changed and self._on_update is not None:
             await self._on_update(st)
         return out
+
+    def _check_clock(self, ref: protocol.TopicRef, st: DeviceState, msg: dict[str, Any],
+                     changed: bool) -> tuple[bool, list[Reply]]:
+        """Measure the device's clock from a heartbeat's `ts` and, for a feeder only, set it right when that is safe.
+
+        The offset is shown for every model (a diagnostic, read only). A correction is the time answer sent without
+        being asked (`inferred`: that a device accepts it unasked is not confirmed), and goes only to a feeder, only
+        past 30 s, only when no scheduled feed lies in between, and at most once in ten minutes. A fountain is never
+        sent one: nothing is sent to it unasked.
+        """
+        now = self._clock()
+        offset = clock.offset_seconds(msg.get("ts"), now)
+        if offset is None:
+            return changed, []
+        rounded = round(offset)
+        if st.readings.get("clock_offset_s") != rounded:
+            st.readings["clock_offset_s"] = rounded
+            changed = True
+        feeder = st.model in protocol.FEEDER_MODELS
+        start, end = clock.crossed_window(offset, now)
+        verdict = clock.decide(offset, self.feeds_between(st.serial, start, end) if feeder else None,
+                               correctable=feeder)
+        if verdict.reason != st.clock_note:
+            st.clock_note = verdict.reason
+            if verdict.reason:
+                log.info("Petlibro %s: %s", st.serial, verdict.reason)
+        if verdict.action != "correct" or now - st.clock_corrected_at < clock.MIN_BETWEEN_CORRECTIONS:
+            return changed, []
+        st.clock_corrected_at = now
+        log.info("Petlibro %s: setting its clock (%s)", st.serial, verdict.reason)
+        return changed, [(protocol.topic(ref.model, ref.serial, "ntp", SUB), protocol.ntp_answer(self._tz, now_ms=int(now * 1000)))]
 
     @staticmethod
     def _note_fields(st: DeviceState, channel: str, cmd: Any, msg: dict[str, Any]) -> None:

@@ -170,6 +170,7 @@ class PetlibroRuntime:
                 "last_seen": seen or None, "rssi": st.rssi if st else None,
                 "software": st.software if st else "", "hardware": st.hardware if st else "",
                 "readings": dict(st.readings) if st else {},
+                "clock_note": st.clock_note if st else "",
             })
         return out
 

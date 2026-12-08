@@ -96,6 +96,13 @@ Events: `GRAIN_OUTPUT_EVENT` (`finished` with a positive `actualGrainNum` is a c
 scheduled, 2 feed now, 3 the button), `WAREHOUSE_DOOR_EVENT`, `PET_IDENTIFY_EVENT` (a tag near or leaving),
 `ERROR_EVENT`, `ATTR_PUSH_EVENT`. A feeder keeps its schedule but loses its clock on reboot.
 
+**Clock (`inferred`, LPW-110).** Every message carries `ts`, the sender's clock in milliseconds; LocalPaw reads it
+from heartbeats as the device's offset (shown as a diagnostic, for every model). A feeder more than 30 s out is
+sent the time answer unasked, unless a scheduled feed lies between its clock and the true time (a jump would skip
+or repeat it), or the schedule is not known (it is not kept yet), and at most once in ten minutes. That a device
+accepts an unasked time answer is not confirmed, and `ts` as the device's own clock is checked only by the
+Clock offset a fountain now reports. Nothing is sent to a fountain for this.
+
 ## Behaviour that shapes our design (`reported`)
 
 - **Restarting the broker reboots the devices**, and a feeder can come back with a clock minutes behind, or

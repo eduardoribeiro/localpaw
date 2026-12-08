@@ -24,6 +24,7 @@ MODELS: dict[str, str] = {
     "AF04": "PLAF108",                          # Air feeder (beta)
 }
 FOUNTAIN_MODELS = frozenset({"PLWF106", "PLWF116", "PLWF305"})
+FEEDER_MODELS = frozenset({"PLAF301", "PLAF103", "PLAF109", "PLAF203", "PLAF108"})
 
 CHANNELS = frozenset({"heart", "event", "service", "ntp", "config", "system", "ota"})
 #: `post` is the device speaking, `sub` is the server speaking.
