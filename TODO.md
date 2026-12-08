@@ -283,6 +283,19 @@ Owner's next manufacturer (2026-12-07): replace the second add-on they run for a
 - [ ] **Existing-broker mode**, then history integration. Never restart a broker a device is connected to.
 - Not planned yet: the other models (opt-in, `reported` only) and Polar unattended feeding (never).
 
+## DNS redirection (ADR-0014)
+
+Owner's idea (2026-12-08): let LocalPaw carry the names each integration needs redirected or blocked, publish them for the owner's DNS server, and optionally answer DNS itself, so that pointing a device here does not need a router that can do NAT rules. Decision and corrections to the draft in [ADR-0014](docs/adr/0014-dns-redirection.md); epic LPW-118. **Proposed, nothing built.**
+
+- [ ] **ADR-0014 and this plan** (LPW-119, documentation only, no release).
+- [ ] **Rule registry** (LPW-120): per-integration rules with the port the device dials and a grade; a redirect is withheld when LocalPaw does not serve that port on the advertised address.
+- [ ] **Advertised address** (LPW-122): from the existing LAN detection, shown and overridable, never guessed.
+- [ ] **List exports** (LPW-121): hosts, AdGuard Home and dnsmasq formats with ETags, on a LAN-reachable path with nothing private; a panel page to copy them.
+- [ ] **Optional DNS responder** (LPW-123): off by default, owner-named upstreams only, private sources only, port 53 unmapped by default, non-fatal bind; **TCP** after it (LPW-124).
+- [ ] **Diagnostics** (LPW-125): per-rule hits and clients behind the panel, and a hint when an online device never asks.
+- [ ] **Guides** (LPW-126): Pi-hole, AdGuard Home, UniFi, OpenWrt, an IoT network, conditional forwarding, and what DNS cannot do.
+- [ ] **Hardware checks** (LPW-127, hardware-gated) and **which names to block**, graded with evidence (LPW-128).
+
 ## Pets and identity
 
 - [ ] **Inventory what already exists before building:** local pet CRUD, face photos, manual cloud import, ID alias resolution, timeline attribution and HA MQTT-discovered per-pet virtual devices already exist. Current [pet sensors](addon/localpaw/ha/entities/pet.py) include last visit, visits today, last weight/duration and last device used. Determine why the user's pets are not visible in their own installation: registration, MQTT discovery, availability, events, IDs and actual HA device/entity names. Compare [Jezza's pet entities](https://github.com/Jezza34000/homeassistant_petkit/blob/3add88e8bb51875828a430d96cfc70d6d001a5ac/custom_components/petkit/sensor.py), then add genuinely missing profile/health/statistics features only when their data exists locally.
