@@ -309,9 +309,10 @@ Another device, or the same one with a different login, is refused: an enrolled 
 **Forget this device** (in the device's drawer) is the only way to change it. A Petlibro device never sees a
 PetKit topic, and the reverse.
 
-What works now: connecting, answering the device's time request and start event, and showing what it reports on
-the Devices page. What does not: controls, Home Assistant entities, history, a proxy to Petlibro's cloud, and every
-model other than the Dockstream 2. Please report what your device does, with the log.
+What works now: connecting (including the MQTT 3.1 hello the Cordless sends), answering the device's time request and
+start event, showing what it reports on the Devices page, and read-only Home Assistant entities (water, battery, pump,
+light, low water, filter date, signal). What does not: controls, history, a proxy to Petlibro's cloud, and every model
+other than the Dockstream 2 family (checked on a Dockstream 2 Cordless only). Please report what your device does, with the log.
 
 ### The redirect on a UniFi gateway
 

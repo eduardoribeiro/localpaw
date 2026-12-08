@@ -317,3 +317,10 @@ def test_the_option_text_says_an_existing_proxy_works():
     root = pathlib.Path(__file__).resolve().parents[1]
     for f in ("DOCS.md", "config.yaml", "translations/en.yaml"):
         assert "free connection slot" in (root / f).read_text()
+
+
+def test_the_connect_log_names_the_signal_strength_the_proxy_heard():
+    import inspect
+    from localpaw.devices.ble import esphome
+    src = inspect.getsource(esphome.ESPHomeBackend.connect)
+    assert "dBm" in src and "self._rssi" in src

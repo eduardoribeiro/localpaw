@@ -313,3 +313,53 @@ def test_the_petlibro_port_is_mapped_in_the_addon_and_clashes_with_no_other_decl
     assert "18830" in ports and ports["18830"] == "null", "declared, unpublished until the owner maps it"
     assert len(ports) == len(set(ports)), "no container port is declared twice"
     assert re.search(r"^  petlibro_port: 18830$", text, re.M)
+
+
+async def test_an_update_from_a_device_reaches_home_assistant_and_a_reconnect_replays_it(tmp_path):
+    from localpaw.manufacturers.petlibro import ha as plha
+    from localpaw.manufacturers.petlibro.service import DeviceState
+
+    sent = []
+
+    class Pub:
+        connected = True
+
+        async def publish_raw(self, topic, payload, *, retain=True):
+            sent.append(topic)
+            return True
+
+    rt = runtime(tmp_path)
+    hooks = []
+    pub = Pub()
+    pub.add_replay_hook = hooks.append
+    rt.attach_ha(plha.PetlibroHA(pub), pub)
+    rt.policy.open_enrolment(SERIAL, 30)
+    rt.policy._devices[SERIAL] = {"username": "u", "password": "p"}
+    st = DeviceState(SERIAL, "PLWF106", online=True, last_seen=time.time(), readings={"water_grams": 5})
+    rt.service.devices[SERIAL] = st
+    await rt._updated(st)
+    assert any(t.endswith("/config") for t in sent) and any(t.endswith("/state") for t in sent)
+    sent.clear()
+    await hooks[0]()
+    assert any(t.endswith("/config") for t in sent), "a reconnect announces everything again"
+
+
+async def test_the_home_assistant_publisher_runs_every_replay_hook_and_survives_a_failing_one():
+    from localpaw.ha.publisher import HAPublisher
+    pub = HAPublisher(_EmptyRegistry(), {})
+    ran = []
+
+    async def bad():
+        raise RuntimeError("boom")
+
+    async def good():
+        ran.append(1)
+    pub.add_replay_hook(bad)
+    pub.add_replay_hook(good)
+    await pub._publish_all_discovery()
+    assert ran == [1]
+
+
+class _EmptyRegistry:
+    def all(self):
+        return []

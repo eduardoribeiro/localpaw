@@ -100,6 +100,7 @@ class HAPublisher:
                 offline. Optional so the publisher works headless.
         """
         self._registry = registry
+        self._replay_hooks: list[Any] = []
         self._ble_registry = ble_registry
         self._hub = hub
         #: The camera sidecar, assigned by `main.py` once both exist. Public and
@@ -224,6 +225,11 @@ class HAPublisher:
             for ble_dev in self._ble_registry.all():
                 await self.publish_ble_discovery(ble_dev)
                 await self.publish_ble_state(ble_dev)
+        for hook in self._replay_hooks:
+            try:
+                await hook()
+            except Exception as exc:  # noqa: BLE001 - one manufacturer's entities must not break the others'
+                log.warning("A replay hook failed: %s", exc)
 
     async def availability_watchdog(self, timeout: int, interval: float | None = None) -> None:
         """Periodically flip stale devices to offline in HA. Runs forever.
@@ -314,6 +320,15 @@ class HAPublisher:
 
         log.info("Unpublished %d discovery configs for %s (id=%d)",
                  len(entities), device.device_type, device.petkit_id)
+
+    async def publish_raw(self, topic: str, payload: Any, *, retain: bool = True) -> bool:
+        """Publish one message for another manufacturer's entities. Never raises; says whether it went out."""
+        return await self._emit(topic, payload, retain=retain)
+
+    def add_replay_hook(self, hook: Any) -> None:
+        """Call `hook()` (a coroutine function) after every (re)connect, once discovery is replayed, so other
+        manufacturers' entities are announced again when Home Assistant drops its registry."""
+        self._replay_hooks.append(hook)
 
     async def _emit(self, topic: str, payload: Any, *, retain: bool = True) -> bool:
         """Publish one message, never raising. Returns whether it went out.
