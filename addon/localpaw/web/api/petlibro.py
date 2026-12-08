@@ -47,7 +47,8 @@ async def api_petlibro_enrol(request: web.Request) -> web.Response:
 
 
 async def api_petlibro_command(request: web.Request) -> web.Response:
-    """`POST /api/petlibro/command {serial, control: "pump"|"light", on: true|false}` -> the receipt.
+    """`POST /api/petlibro/command {serial, control: "pump"|"light", on: true|false}` -> the receipt; the flow
+    controls (`flow_mode`, `flow_on_min`, `flow_off_min`) take `value` (a mode name, or minutes) instead of `on`.
 
     Answers 200 with the receipt whatever it says (a refusal is a `rejected` receipt, so a caller reads one
     shape); 400 only for a malformed request. Follow it at `GET /api/commands/{request_id}`.
@@ -56,11 +57,15 @@ async def api_petlibro_command(request: web.Request) -> web.Response:
     body = await _body(request)
     if runtime is None or not runtime.enabled:
         return web.json_response({"error": "Petlibro is not turned on"}, status=409)
-    if body is None or not isinstance(body.get("on"), bool) or body.get("control") not in ("pump", "light"):
-        return web.json_response({"error": "expected {serial, control: pump|light, on: true|false}"}, status=400)
+    control = body.get("control") if body else None
+    switch = control in ("pump", "light")
+    if body is None or control not in ("pump", "light", "flow_mode", "flow_on_min", "flow_off_min") \
+            or (switch and not isinstance(body.get("on"), bool)) or (not switch and "value" not in body):
+        return web.json_response({"error": "expected {serial, control: pump|light, on: true|false} or "
+                                           "{serial, control: flow_mode|flow_on_min|flow_off_min, value}"}, status=400)
     try:
-        return web.json_response(await runtime.command(str(body.get("serial") or "").strip(), body["control"],
-                                                       body["on"]))
+        return web.json_response(await runtime.command(str(body.get("serial") or "").strip(), control,
+                                                       body["on"] if switch else body["value"]))
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 

@@ -184,8 +184,8 @@ class PetlibroRuntime:
         granted = self.policy.open_enrolment(serial, seconds)
         return {"ok": True, "seconds": granted, "enrolment": self.policy.enrolment()}
 
-    async def command(self, serial: str, control: str, on: bool) -> dict[str, Any]:
-        """Switch `control` (`pump` or `light`) of an enrolled device. Returns the receipt as plain data."""
+    async def command(self, serial: str, control: str, on: Any) -> dict[str, Any]:
+        """Set `control` (a switch, the flow mode or its minutes) of an enrolled device. Returns the receipt as plain data."""
         if not self.enabled:
             raise ValueError("Petlibro is not turned on (petlibro_enabled)")
         if not self.policy.is_enrolled(serial):

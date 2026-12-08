@@ -23,6 +23,13 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
                                                "state_class": "measurement"}),
     "pump_on": ("switch", "Pump", {"icon": "mdi:pump"}),
     "light_on": ("switch", "Light", {"icon": "mdi:led-on"}),
+    "flow_mode": ("select", "Flow mode", {"options": ["continuous", "intermittent"], "icon": "mdi:water-sync"}),
+    "flow_on_min": ("number", "Flow on minutes", {"min": 1, "max": 1440, "step": 1, "mode": "box",
+                                                  "unit_of_measurement": "min", "icon": "mdi:timer-play-outline"}),
+    "flow_off_min": ("number", "Flow off minutes", {"min": 1, "max": 1440, "step": 1, "mode": "box",
+                                                    "unit_of_measurement": "min", "icon": "mdi:timer-pause-outline"}),
+    "light_scheduled": ("binary_sensor", "Light on a schedule", {"entity_category": "diagnostic",
+                                                                  "icon": "mdi:lightbulb-clock"}),
     "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
@@ -32,6 +39,8 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
 
 #: The states key a switch is bound to, and the control name its command carries.
 CONTROL_OF = {"pump_on": "pump", "light_on": "light"}
+#: Entities that are written to and are not switches: states key -> control name (the same word).
+WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min"}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on")
 
@@ -42,7 +51,10 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     """The one state document the entities read."""
     readings = dev.get("readings") or {}
     out: dict[str, Any] = {k: readings[k] for k in ("water_grams", "water_percent", "battery_percent",
-                                                      "pump_on", "light_on", "low_water") if k in readings}
+                                                      "pump_on", "light_on", "low_water",
+                                                      "flow_mode", "light_scheduled") if k in readings}
+    if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
+        out["flow_on_min"], out["flow_off_min"] = readings.get("flow_on_min"), readings.get("flow_off_min")
     if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:
         try:
             out["filter_due"] = datetime.fromtimestamp(readings["filter_due_ms"] / 1000, timezone.utc).isoformat()
@@ -83,6 +95,11 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["command_topic"] = f"{root}/cmd/{CONTROL_OF[key]}"
             out.append((f"{prefix}/switch/{uid}/config", payload))
             continue
+        if key in WRITABLE:
+            payload["command_topic"] = f"{root}/cmd/{WRITABLE[key]}"
+            payload["value_template"] = f"{{{{ value_json.{key} }}}}"
+            out.append((f"{prefix}/{component}/{uid}/config", payload))
+            continue
         if component == "binary_sensor":
             payload["value_template"] = f"{{{{ 'ON' if value_json.{key} else 'OFF' }}}}"
             payload["payload_on"], payload["payload_off"] = "ON", "OFF"
@@ -90,6 +107,15 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["value_template"] = f"{{{{ value_json.{key} }}}}"
         out.append((f"{prefix}/{component}/{uid}/config", payload))
     return out
+
+
+def _whole_number(word: str) -> int | None:
+    """`5` or `5.0` as 5; anything else (text, a fraction, a huge value) as None."""
+    try:
+        number = float(word)
+    except ValueError:
+        return None
+    return int(number) if number == number and abs(number) < 1e6 and number == int(number) else None
 
 
 class PetlibroHA:
@@ -116,15 +142,22 @@ class PetlibroHA:
             return
         serial, control = parts[2], parts[4]
         word = payload.decode("utf-8", "replace").strip().upper() if isinstance(payload, (bytes, bytearray)) else ""
-        if control not in ("pump", "light") or word not in ("ON", "OFF"):
+        value: Any
+        if control in ("pump", "light") and word in ("ON", "OFF"):
+            value = word == "ON"
+        elif control == "flow_mode" and word.lower() in ("continuous", "intermittent"):
+            value = word.lower()
+        elif control in ("flow_on_min", "flow_off_min") and (value := _whole_number(word)) is not None:
+            pass
+        else:
             log.warning("Petlibro: ignored command %r on %s", word[:20], topic)
             return
         try:
-            receipt = await command(serial, control, word == "ON")
+            receipt = await command(serial, control, value)
         except ValueError as exc:
             log.warning("Petlibro: %s %s refused: %s", serial, control, exc)
             return
-        log.info("Petlibro %s %s %s: %s (%s)", serial, control, word.lower(), receipt["state"], receipt.get("detail", ""))
+        log.info("Petlibro %s %s %s: %s (%s)", serial, control, word.lower()[:20], receipt["state"], receipt.get("detail", ""))
         # The switch shows what the device last reported, so a refused or unanswered command flips back by itself.
 
     def reset(self) -> None:

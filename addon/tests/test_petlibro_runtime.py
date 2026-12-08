@@ -407,6 +407,10 @@ async def test_the_command_api_returns_a_receipt_and_rejects_nonsense(tmp_path):
     assert r.status == 400
     r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "pump", "on": True})
     assert r.status == 400, "not enrolled"
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "flow_mode"})
+    assert r.status == 400, "a flow control needs a value"
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "flow_mode", "value": "continuous"})
+    assert r.status == 400, "well formed, but not enrolled"
     off, _ = await client(tmp_path, enabled=False)
     assert (await off.post("/api/petlibro/command", json={"serial": SERIAL, "control": "pump", "on": True})).status == 409
 

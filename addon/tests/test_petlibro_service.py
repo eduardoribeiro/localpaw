@@ -411,3 +411,77 @@ async def test_raw_traffic_is_logged_at_debug_both_ways_with_private_values_hidd
 def test_redact_walks_nested_values_and_leaves_plain_ones():
     got = protocol.redact({"a": 1, "data": {"ssid": "x", "list": [{"token": "t", "n": 2}]}, "firmwareUrl": "http://x"})
     assert got == {"a": 1, "data": {"ssid": "***", "list": [{"token": "***", "n": 2}]}, "firmwareUrl": "***"}
+
+
+# ---- LPW-101: flow mode (reported, unverified on a device) ----------------------------------------------------
+
+async def _report(svc, **attrs):
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", **attrs))
+
+
+async def test_the_flow_mode_and_its_minutes_are_read_from_a_report():
+    svc, _, _ = await _online_service()
+    await _report(svc, useWaterType=0, lightAgingType=1)
+    r = svc.devices[SERIAL].readings
+    assert r["flow_mode"] == "continuous" and r["light_scheduled"] is False and "flow_on_min" not in r
+    await _report(svc, useWaterType=1, useWaterDuration=15, useWaterInterval=30, lightAgingType=2)
+    r = svc.devices[SERIAL].readings
+    assert (r["flow_mode"], r["flow_on_min"], r["flow_off_min"], r["light_scheduled"]) == ("intermittent", 15, 30, True)
+    await _report(svc, useWaterType=7)
+    assert svc.devices[SERIAL].readings["flow_mode"] == "intermittent", "an unknown type is ignored, not guessed at"
+
+
+async def test_continuous_flow_is_one_attribute_and_is_confirmed_by_the_report():
+    svc, sent, _ = await _online_service()
+    await _report(svc, useWaterType=1, useWaterDuration=15, useWaterInterval=30)
+    receipt = await svc.command(SERIAL, "flow_mode", "continuous")
+    assert receipt.state.value == "sent" and sent[-1][1]["useWaterType"] == 0
+    assert {"useWaterDuration", "useWaterInterval"}.isdisjoint(sent[-1][1])
+    msg_id = sent[-1][1]["msgId"]
+    await svc.handle(t("service"), body(cmd="ATTR_SET_SERVICE", msgId=msg_id, code=0))
+    assert receipt.state.value == "acknowledged"
+    await _report(svc, useWaterType=0)
+    assert receipt.state.value == "confirmed"
+
+
+async def test_intermittent_flow_carries_the_minutes_the_fountain_reported_and_is_refused_without_them():
+    svc, sent, _ = await _online_service()
+    await _report(svc, useWaterType=0)
+    refused = await svc.command(SERIAL, "flow_mode", "intermittent")
+    assert refused.state.value == "rejected" and "minutes first" in refused.detail and sent == []
+    await _report(svc, useWaterDuration=10, useWaterInterval=20)
+    receipt = await svc.command(SERIAL, "flow_mode", "intermittent")
+    assert receipt.state.value == "sent"
+    assert sent[-1][1]["useWaterType"] == 1 and sent[-1][1]["useWaterDuration"] == 10 \
+        and sent[-1][1]["useWaterInterval"] == 20
+
+
+async def test_minutes_are_whole_numbers_in_range_and_a_wrong_kind_of_report_does_not_confirm():
+    svc, sent, _ = await _online_service()
+    for bad in (0, -5, 1441, 2.5, True, "10", None):
+        assert (await svc.command(SERIAL, "flow_on_min", bad)).state.value == "rejected", bad
+    assert sent == []
+    receipt = await svc.command(SERIAL, "flow_on_min", 12)
+    assert receipt.state.value == "sent" and sent[-1][1]["useWaterDuration"] == 12
+    await _report(svc, useWaterDuration=13)
+    assert receipt.state.value == "sent", "another value is not evidence"
+    await _report(svc, useWaterDuration=12)
+    assert receipt.state.value == "confirmed"
+    off = await svc.command(SERIAL, "flow_off_min", 5)
+    assert sent[-1][1]["useWaterInterval"] == 5 and off.state.value == "sent"
+
+
+async def test_a_mode_that_is_not_a_mode_is_refused():
+    svc, sent, _ = await _online_service()
+    assert (await svc.command(SERIAL, "flow_mode", "pulse")).state.value == "rejected"
+    assert (await svc.command(SERIAL, "flow_mode", True)).state.value == "rejected" and sent == []
+
+
+async def test_the_light_schedule_fields_are_logged_once_so_their_format_can_be_read(caplog):
+    import logging
+    svc, _, _ = await _online_service()
+    with caplog.at_level(logging.INFO):
+        await _report(svc, lightAgingType=2, lightingStartTime="19:30", lightingEndTime="06:00", lightingTimes=630)
+        await _report(svc, lightingStartTime="19:30")
+    lines = [r.getMessage() for r in caplog.records if "light schedule fields" in r.getMessage()]
+    assert len(lines) == 1 and "'19:30'" in lines[0] and "lightingTimes=" in lines[0]

@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.14.0
+
+- **Petlibro fountains: flow mode and the light schedule's state (LPW-101).** A Dockstream reports how its pump
+  flows: continuously, or in an intermittent mode that runs for some minutes and rests for some minutes. Home
+  Assistant now gets a **Flow mode** select (continuous or intermittent) and two **Flow on minutes** / **Flow off
+  minutes** numbers, and a **Light on a schedule** diagnostic. Writes go through the same command path as the pump
+  and light, each with its receipt (sent, accepted, confirmed only by the fountain's own report), and the panel's
+  command API takes them as `{control: flow_mode|flow_on_min|flow_off_min, value}`. Intermittent is sent together
+  with the minutes the fountain last reported and is refused when it has not reported them, so a cycle never starts
+  on minutes nobody chose. **Not in this release:** *setting* the light schedule. Its time format has not been seen
+  on a device, and a guess could leave the ring light in a state that is hard to undo, so it waits (LPW-116).
+  Reported, not yet seen on hardware: the owner's fountain reported continuous flow and a plain light, and nothing
+  was written to it. The limits on the minutes are per model and unknown; 1 to 1440 only keeps an absurd value out.
+
 ## 3.12.0
 
 - **Petlibro: pump and light switches in the device drawer (LPW-86).** Open a fountain's Details and there is a
