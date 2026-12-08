@@ -383,3 +383,31 @@ async def test_a_publish_that_raises_is_a_failed_receipt_not_a_crash():
     svc.attach_publisher(boom)
     receipt = await svc.command(SERIAL, "light", True)
     assert receipt.state.value == "failed"
+
+
+async def test_every_receipt_transition_is_logged_with_its_reason(caplog):
+    svc, sent, _ = await _online_service()
+    with caplog.at_level("INFO"):
+        receipt = await svc.command(SERIAL, "light", False)
+        await svc.handle(t("service"), body(cmd="ATTR_SET_SERVICE", msgId=sent[0][1]["msgId"], code=0))
+        await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", lightSwitch=0))
+    lines = [r.getMessage() for r in caplog.records if "Petlibro command" in r.getMessage()]
+    joined = "\n".join(lines)
+    assert "requested -> sent" in joined and "sent -> acknowledged" in joined and "acknowledged -> confirmed" in joined
+    assert receipt.request_id[:8] in joined and SERIAL in joined
+
+
+async def test_raw_traffic_is_logged_at_debug_both_ways_with_private_values_hidden(caplog):
+    svc, sent, _ = await _online_service()
+    with caplog.at_level("DEBUG", logger="localpaw.manufacturers.petlibro.service"):
+        await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", lightSwitch=1, wifiSsid="MyHomeWifi", macAddr="aa"))
+        await svc.command(SERIAL, "pump", True)
+    text = caplog.text
+    assert "Petlibro <- " in text and "lightSwitch" in text, "inbound"
+    assert "Petlibro -> " in text and "waterStopSwitch" in text, "outbound"
+    assert "MyHomeWifi" not in text and '"macAddr":"***"' in text and '"wifiSsid":"***"' in text
+
+
+def test_redact_walks_nested_values_and_leaves_plain_ones():
+    got = protocol.redact({"a": 1, "data": {"ssid": "x", "list": [{"token": "t", "n": 2}]}, "firmwareUrl": "http://x"})
+    assert got == {"a": 1, "data": {"ssid": "***", "list": [{"token": "***", "n": 2}]}, "firmwareUrl": "***"}

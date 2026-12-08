@@ -81,6 +81,19 @@ def message(cmd: str, *, msg_id: str | None = None, ts: int | None = None, **fie
     return json.dumps(body, separators=(",", ":")).encode()
 
 
+_SECRET_KEY = ("ssid", "pwd", "pass", "token", "secret", "key", "auth", "url", "mac")
+
+
+def redact(msg: Any) -> Any:
+    """`msg` with every value whose key names something private (a network name, a credential, an address)
+    replaced, so raw traffic can be logged without leaking them. Nested objects and lists are walked."""
+    if isinstance(msg, dict):
+        return {k: ("***" if any(w in str(k).lower() for w in _SECRET_KEY) else redact(v)) for k, v in msg.items()}
+    if isinstance(msg, list):
+        return [redact(v) for v in msg[:50]]
+    return msg
+
+
 def is_cloud_echo(msg: dict[str, Any]) -> bool:
     """A message carrying `linkId` came from the cloud's side. Echoing one made a Polar repeat a command
     for ever, so anything with it is never answered."""

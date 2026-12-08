@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.11.1
+
+- **Petlibro: see what happens to a command.** First hardware test of the pump and light switches (a Dockstream 2
+  Cordless): LocalPaw published the commands and the fountain neither answered nor changed, so the switches
+  flipped back. This release adds what is needed to find out why, and fixes nothing else:
+  - every receipt transition is logged at INFO (`Petlibro command 1a2b3c4d <serial>: sent -> acknowledged (…)`),
+    so a test can be read from the add-on log instead of the panel API;
+  - at `log_level: debug`, every Petlibro message is logged both ways (`Petlibro <- topic {…}` and
+    `Petlibro -> topic {…}`), with network names, credentials, addresses and keys replaced by `***`.
+  Set `log_level: debug`, flip a switch once, and send the log.
+
 ## 3.11.0
 
 - **Petlibro fountains: pump and light switches.** In Home Assistant the pump and light are now switches (they
