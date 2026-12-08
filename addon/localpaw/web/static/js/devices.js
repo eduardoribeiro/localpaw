@@ -214,6 +214,66 @@ function plSummary(c) {
     <span class="grow"></span>
     <span class="mut dp-meta">${esc(c.last_seen ? relTime(c.last_seen) : 'never connected')}</span>`;
 }
+// What the last command for one control did, kept here because the panel redraws this drawer on every refresh.
+// Keyed `serial:control`. Shown beside the toggle, so a switch that did not move says why.
+const PL_RECEIPTS = new Map();
+const PL_STATES = {
+  sent: 'sent, waiting for the fountain',
+  acknowledged: 'the fountain accepted it, waiting for its report',
+  confirmed: 'done: the fountain reports the new value',
+  failed: 'the fountain refused it',
+  rejected: 'not sent',
+  unknown: 'no answer from the fountain yet',
+  requested: 'sending',
+};
+const PL_CONTROLS = [
+  { key: 'pump', reading: 'pump_on', label: 'Pump', on: 'running', off: 'stopped' },
+  { key: 'light', reading: 'light_on', label: 'Light', on: 'on', off: 'off' },
+];
+function plReceiptText(serial, key) {
+  const r = PL_RECEIPTS.get(serial + ':' + key);
+  if (!r) return '';
+  const base = PL_STATES[r.state] || r.state;
+  const why =
+    r.state === 'rejected' || r.state === 'failed' || r.state === 'unknown' ? r.detail : '';
+  return base + (why ? ' (' + why + ')' : '');
+}
+// Update one control's text and button at once, without waiting for the next full redraw.
+function plPaint(serial, control) {
+  const span = document.querySelector(
+    '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-receipt="' + control + '"]',
+  );
+  if (span) span.textContent = plReceiptText(serial, control);
+  const btn = document.querySelector(
+    '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-control="' + control + '"]',
+  );
+  const r = PL_RECEIPTS.get(serial + ':' + control);
+  if (btn) btn.disabled = !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
+}
+function plControls(c) {
+  const readings = (c.petlibro || {}).readings || {};
+  const rows = PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean');
+  if (!rows.length || c.category !== 'fountain') return '';
+  const offline = !c.online;
+  return `<h4>Controls</h4>
+    <table class="kv"><tbody>${rows
+      .map(k => {
+        const on = readings[k.reading];
+        const pending = PL_RECEIPTS.get(c.id + ':' + k.key);
+        const busy = pending && ['requested', 'sent', 'acknowledged'].includes(pending.state);
+        return `<tr><th>${esc(k.label)}</th><td>
+          <button class="act ghost" role="switch" aria-checked="${on}" data-action="petlibro-control"
+            data-serial="${esc(c.id)}" data-control="${k.key}" data-on="${!on}"${offline || busy ? ' disabled' : ''}>
+            ${esc(on ? k.on : k.off)} — turn ${on ? 'off' : 'on'}</button>
+          <span class="mut" data-receipt="${k.key}">${esc(plReceiptText(c.id, k.key))}</span></td></tr>`;
+      })
+      .join('')}</tbody></table>
+    <p class="mut">${
+      offline
+        ? 'The fountain is not connected, so nothing is sent.'
+        : 'The switch shows what the fountain reports, so it moves a moment after the command is accepted.'
+    }</p>`;
+}
 function plBody(c) {
   const p = c.petlibro || {};
   const rows = [
@@ -225,7 +285,8 @@ function plBody(c) {
   ];
   const readings = Object.entries(p.readings || {});
   return `<div class="card notice">Petlibro support is experimental: written from another project's notes and
-    checked so far on one Dockstream 2 Cordless. The pump and light switches are in Home Assistant.</div>
+    checked so far on one Dockstream 2 Cordless.</div>
+    ${plControls(c)}
     <table class="kv"><tbody>${rows
       .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
       .join('')}</tbody></table>
@@ -240,6 +301,57 @@ function plBody(c) {
     <div class="dactions"><button class="act ghost danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>
     <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>`;
 }
+onAction('petlibro-control', async el => {
+  const { serial, control } = el.dataset;
+  const on = el.dataset.on === 'true';
+  const key = serial + ':' + control;
+  if (
+    control === 'pump' &&
+    !on &&
+    !confirm('Stop the pump? The fountain stops moving water until you turn it back on.')
+  )
+    return;
+  PL_RECEIPTS.set(key, { state: 'requested', detail: '' });
+  plPaint(serial, control);
+  const r = await api('petlibro/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serial, control, on }),
+  });
+  if (!r || r.error || !r.request_id) {
+    PL_RECEIPTS.set(key, {
+      state: 'rejected',
+      detail: (r && r.error) || 'no answer from LocalPaw',
+    });
+    loadDevices();
+    return;
+  }
+  PL_RECEIPTS.set(key, r);
+  plPaint(serial, control);
+  // The receipt moves on by itself (the fountain's reply and report): follow it for a little while.
+  for (let i = 0; i < 12 && !['confirmed', 'failed', 'rejected'].includes(r.state); i++) {
+    await new Promise(done => setTimeout(done, 1000));
+    const latest = await api('commands/' + encodeURIComponent(r.request_id));
+    if (!latest || latest.error) break;
+    r.state = latest.state;
+    r.detail = latest.detail;
+    PL_RECEIPTS.set(key, { ...latest });
+    plPaint(serial, control);
+  }
+  // Still nothing after the wait: say so, and free the switch. The server keeps the receipt open and marks it
+  // `unknown` after 90 s, and a late report still counts, so this is wording, not a verdict.
+  const last = PL_RECEIPTS.get(key);
+  if (last && ['requested', 'sent', 'acknowledged'].includes(last.state)) {
+    PL_RECEIPTS.set(key, {
+      ...last,
+      state: 'unknown',
+      detail: 'it may still apply, so check the fountain',
+    });
+  }
+  plPaint(serial, control);
+  toast(plReceiptText(serial, control));
+  loadDevices();
+});
 onAction('petlibro-forget', async el => {
   const serial = el.dataset.serial;
   if (

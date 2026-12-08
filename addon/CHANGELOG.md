@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.12.0
+
+- **Petlibro: pump and light switches in the device drawer (LPW-86).** Open a fountain's Details and there is a
+  **Controls** block with the two switches. A switch moves only when the fountain's own report shows the new
+  value, and beside it the command's receipt says what happened: *sent*, *the fountain accepted it*, *done: the
+  fountain reports the new value*, or, when it did not move, why (*not sent* with the reason, *the fountain
+  refused it*, *no answer from the fountain yet*). Stopping the pump asks first; nothing is sent to a fountain that
+  is not connected; a switch is disabled while its command is in flight and is free again after 12 seconds.
+  Verified against a simulated fountain that answers as the real one did, in a browser; on the real fountain the
+  same commands were confirmed from Home Assistant in 3.11.2.
+
 ## 3.11.2
 
 - **Petlibro: commands now reach a fountain that has reconnected (LPW-99).** The first hardware test of the pump
