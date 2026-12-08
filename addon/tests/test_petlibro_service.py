@@ -292,3 +292,94 @@ async def test_the_state_reply_on_the_event_channel_and_the_level_in_grams_give_
     assert r.get("water_grams") == 2746 and r["low_water"] is False
     await svc.handle(t("event"), body(cmd="WATER_CAP_EVENT", content=[{"weight": 600, "weightPercent": 20, "ts": 2}]))
     assert svc.devices[SERIAL].readings["low_water"] is True
+
+
+# ---- controls: a command is sent, answered, then shown by the device's own report ----------------------------
+
+class _Log:
+    def __init__(self):
+        self.items = []
+
+    def record(self, receipt):
+        self.items.append(receipt)
+
+
+async def _online_service():
+    clock = [1000.0]
+    svc = Service(timezone.utc, clock=lambda: clock[0])
+    svc.command_log = _Log()
+    await svc.handle(t("heart"), body(cmd="HEARTBEAT", rssi=-50))
+    sent = []
+
+    async def publish(topic, payload):
+        sent.append((topic, json.loads(payload)))
+    svc.attach_publisher(publish)
+    return svc, sent, clock
+
+
+async def test_a_pump_command_is_sent_inverted_then_acknowledged_then_confirmed_by_the_report():
+    svc, sent, _ = await _online_service()
+    receipt = await svc.command(SERIAL, "pump", True)
+    assert receipt.state.value == "sent" and len(sent) == 1
+    topic, msg = sent[0]
+    assert topic == t("service", "sub") and msg["cmd"] == "ATTR_SET_SERVICE" and msg["waterStopSwitch"] == 0
+    assert svc.command_log.items == [receipt]
+    replies = await svc.handle(t("service"), body(cmd="ATTR_SET_SERVICE", msgId=msg["msgId"], code=0))
+    assert receipt.state.value == "acknowledged"
+    assert any("ATTR_GET_SERVICE" in json.loads(b)["cmd"] for _, b in replies), "asks for the state to confirm"
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=0))
+    assert receipt.state.value == "confirmed"
+
+
+async def test_a_light_command_and_the_device_refusing_it():
+    svc, sent, _ = await _online_service()
+    receipt = await svc.command(SERIAL, "light", False)
+    assert sent[0][1]["lightSwitch"] == 0
+    await svc.handle(t("service"), body(cmd="ATTR_SET_SERVICE", msgId=sent[0][1]["msgId"], code=3001))
+    assert receipt.state.value == "failed" and "3001" in receipt.detail
+
+
+async def test_a_heartbeat_or_a_report_without_the_attribute_is_not_confirmation():
+    svc, sent, _ = await _online_service()
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=0))  # already on before we ask
+    receipt = await svc.command(SERIAL, "pump", True)
+    await svc.handle(t("heart"), body(cmd="HEARTBEAT", rssi=-51))
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", electricQuantity=90))
+    assert receipt.state.value == "sent", "an old matching reading is not evidence"
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=0))
+    assert receipt.state.value == "confirmed"
+
+
+async def test_no_evidence_becomes_unknown_and_nothing_is_ever_resent():
+    svc, sent, clock = await _online_service()
+    receipt = await svc.command(SERIAL, "pump", False)
+    clock[0] += 100
+    svc.expire_pending()
+    assert receipt.state.value == "unknown" and len(sent) == 1
+    await svc.handle(t("event"), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=1))
+    assert receipt.state.value == "confirmed", "late evidence still counts"
+    assert len(sent) == 1
+
+
+async def test_a_command_is_refused_before_sending_when_it_cannot_be_trusted_to_arrive():
+    svc = Service(timezone.utc)
+    svc.command_log = _Log()
+    assert (await svc.command(SERIAL, "pump", True)).state.value == "rejected", "unknown device"
+    svc, sent, clock = await _online_service()
+    assert (await svc.command(SERIAL, "nonsense", True)).state.value == "rejected"
+    clock[0] += 400
+    assert (await svc.command(SERIAL, "pump", True)).state.value == "rejected", "silent for over five minutes"
+    svc.attach_publisher(None)
+    clock[0] = 1000.0
+    assert (await svc.command(SERIAL, "pump", True)).state.value == "rejected", "no broker link"
+    assert sent == []
+
+
+async def test_a_publish_that_raises_is_a_failed_receipt_not_a_crash():
+    svc, sent, _ = await _online_service()
+
+    async def boom(topic, payload):
+        raise ConnectionError("gone")
+    svc.attach_publisher(boom)
+    receipt = await svc.command(SERIAL, "light", True)
+    assert receipt.state.value == "failed"

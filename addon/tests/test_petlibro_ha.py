@@ -43,12 +43,14 @@ async def test_each_entity_is_announced_once_with_stable_ids_and_state_follows()
     pub = FakePublisher()
     ha = plha.PetlibroHA(pub)
     await ha.sync([dev()])
-    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config")}
+    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
     assert f"homeassistant/sensor/petlibro_{SERIAL}_water_grams/config" in configs
-    assert f"homeassistant/binary_sensor/petlibro_{SERIAL}_pump_on/config" in configs
-    pump = configs[f"homeassistant/binary_sensor/petlibro_{SERIAL}_pump_on/config"]
-    assert pump["unique_id"] == f"petlibro_{SERIAL}_pump_on" and pump["device"]["identifiers"] == [f"petlibro_{SERIAL}"]
-    assert pump["state_topic"] == f"localpaw/petlibro/{SERIAL}/state" and "command_topic" not in pump
+    assert f"homeassistant/switch/petlibro_{SERIAL}_pump/config" in configs
+    pump = configs[f"homeassistant/switch/petlibro_{SERIAL}_pump/config"]
+    assert pump["unique_id"] == f"petlibro_{SERIAL}_pump" and pump["device"]["identifiers"] == [f"petlibro_{SERIAL}"]
+    assert pump["state_topic"] == f"localpaw/petlibro/{SERIAL}/state"
+    assert pump["command_topic"] == f"localpaw/petlibro/{SERIAL}/cmd/pump", "never under localpaw/+/cmd/+"
+    assert configs[f"homeassistant/switch/petlibro_{SERIAL}_light/config"]["command_topic"].endswith("/cmd/light")
     n = len(pub.sent)
     await ha.sync([dev()])
     assert len(pub.sent) == n, "nothing changed, nothing published"
@@ -60,7 +62,7 @@ async def test_no_entity_for_a_reading_that_was_never_sent_and_none_for_an_unsee
     pub = FakePublisher()
     ha = plha.PetlibroHA(pub)
     await ha.sync([dev(readings={"water_grams": 10}, rssi=None)])
-    assert [t for t in pub.topics() if t.endswith("/config")] == [f"homeassistant/sensor/petlibro_{SERIAL}_water_grams/config"]
+    assert [t for t, p in pub.sent if t.endswith("/config") and p] == [f"homeassistant/sensor/petlibro_{SERIAL}_water_grams/config"]
     pub2 = FakePublisher()
     await plha.PetlibroHA(pub2).sync([dev(readings={}, rssi=None)])
     assert pub2.sent == []
@@ -83,7 +85,7 @@ async def test_reset_replays_everything_and_a_down_broker_publishes_nothing_and_
     first = len(pub.sent)
     ha.reset()
     await ha.sync([dev()])
-    assert len(pub.sent) == 2 * first
+    assert len(pub.sent) == 2 * first - 2, "the 3.10.0 clean-up is not repeated"
     down = FakePublisher(connected=False)
     await plha.PetlibroHA(down).sync([dev()])
     assert down.sent == []
@@ -98,3 +100,34 @@ async def test_a_device_that_is_not_enrolled_is_not_published():
     pub = FakePublisher()
     await plha.PetlibroHA(pub).sync([dev(enrolled=False)])
     assert pub.sent == []
+
+
+async def test_the_read_only_binary_sensors_of_3_10_0_are_cleared_once():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    await ha.sync([dev()])
+    cleared = [t for t, p in pub.sent if p == "" and "/binary_sensor/" in t]
+    assert sorted(cleared) == [f"homeassistant/binary_sensor/petlibro_{SERIAL}_light_on/config",
+                               f"homeassistant/binary_sensor/petlibro_{SERIAL}_pump_on/config"]
+    await ha.sync([dev(readings={**dev()["readings"], "battery_percent": 50})])
+    assert len([t for t, p in pub.sent if p == "" and "/binary_sensor/" in t]) == 2
+
+
+async def test_only_on_and_off_are_obeyed_and_a_refusal_never_raises():
+    ha = plha.PetlibroHA(FakePublisher())
+    calls = []
+
+    async def command(serial, control, on):
+        calls.append((serial, control, on))
+        return {"state": "sent", "detail": ""}
+    base = f"localpaw/petlibro/{SERIAL}/cmd"
+    await ha.handle_command(f"{base}/pump", b"ON", command)
+    await ha.handle_command(f"{base}/light", b" off ", command)
+    for topic, payload in ((f"{base}/pump", b"TOGGLE"), (f"{base}/feed", b"ON"), (f"{base}/pump", b""),
+                           ("localpaw/petlibro/x/cmd", b"ON"), ("localpaw/1234/cmd/pump", b"ON")):
+        await ha.handle_command(topic, payload, command)
+    assert calls == [(SERIAL, "pump", True), (SERIAL, "light", False)]
+
+    async def refuses(*a):
+        raise ValueError("that device is not enrolled")
+    await ha.handle_command(f"{base}/pump", b"ON", refuses)

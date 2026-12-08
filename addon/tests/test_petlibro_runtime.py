@@ -332,6 +332,7 @@ async def test_an_update_from_a_device_reaches_home_assistant_and_a_reconnect_re
     hooks = []
     pub = Pub()
     pub.add_replay_hook = hooks.append
+    pub.add_command_route = lambda *a: None
     rt.attach_ha(plha.PetlibroHA(pub), pub)
     rt.policy.open_enrolment(SERIAL, 30)
     rt.policy._devices[SERIAL] = {"username": "u", "password": "p"}
@@ -363,3 +364,76 @@ async def test_the_home_assistant_publisher_runs_every_replay_hook_and_survives_
 class _EmptyRegistry:
     def all(self):
         return []
+
+
+async def test_a_command_from_a_home_assistant_topic_reaches_the_service_and_other_topics_do_not(tmp_path):
+    from localpaw.manufacturers.petlibro import ha as plha
+
+    class Pub:
+        connected = True
+
+        def __init__(self):
+            self.routes = []
+
+        async def publish_raw(self, *a, **k):
+            return True
+
+        def add_replay_hook(self, hook):
+            pass
+
+        def add_command_route(self, prefix, subscription, handler):
+            self.routes.append((prefix, subscription, handler))
+
+    pub = Pub()
+    rt = runtime(tmp_path)
+    rt.attach_ha(plha.PetlibroHA(pub), pub)
+    (prefix, subscription, handler), = pub.routes
+    assert prefix == "localpaw/petlibro/" and subscription == "localpaw/petlibro/+/cmd/+"
+    seen = []
+
+    async def fake(serial, control, on):
+        seen.append((serial, control, on))
+        return {"state": "sent", "detail": ""}
+    rt.command = fake
+    await handler(f"localpaw/petlibro/{SERIAL}/cmd/pump", b"OFF")
+    assert seen == [(SERIAL, "pump", False)]
+
+
+async def test_the_command_api_returns_a_receipt_and_rejects_nonsense(tmp_path):
+    c, _ = await client(tmp_path)
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "valve", "on": True})
+    assert r.status == 400
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "pump", "on": "yes"})
+    assert r.status == 400
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "pump", "on": True})
+    assert r.status == 400, "not enrolled"
+    off, _ = await client(tmp_path, enabled=False)
+    assert (await off.post("/api/petlibro/command", json={"serial": SERIAL, "control": "pump", "on": True})).status == 409
+
+
+async def test_the_publisher_takes_petlibro_command_topics_out_of_the_petkit_stream():
+    from localpaw.ha.publisher import HAPublisher
+
+    class Msg:
+        def __init__(self, topic, payload=b""):
+            self.topic, self.payload = topic, payload
+
+    async def stream():
+        for m in (Msg("localpaw/petlibro/X/cmd/pump", b"ON"), Msg("localpaw/12/cmd/feed", b"1"),
+                  Msg("localpaw/petlibro/Y/cmd/light", b"OFF")):
+            yield m
+    pub = HAPublisher(_EmptyRegistry(), {})
+    got = []
+
+    async def handler(topic, payload):
+        got.append((topic, payload))
+    pub.add_command_route("localpaw/petlibro/", "localpaw/petlibro/+/cmd/+", handler)
+    passed = [str(m.topic) async for m in pub._routed(stream())]
+    assert passed == ["localpaw/12/cmd/feed"], "PetKit's router never sees a Petlibro topic"
+    assert got == [("localpaw/petlibro/X/cmd/pump", b"ON"), ("localpaw/petlibro/Y/cmd/light", b"OFF")]
+
+    async def broken(topic, payload):
+        raise RuntimeError("bad")
+    pub2 = HAPublisher(_EmptyRegistry(), {})
+    pub2.add_command_route("localpaw/petlibro/", "x", broken)
+    assert [m async for m in pub2._routed(stream())][0].topic == "localpaw/12/cmd/feed", "a bad command is dropped"

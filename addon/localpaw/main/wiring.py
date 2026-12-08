@@ -22,6 +22,7 @@ from localpaw.devices.ble import BLERegistry
 from localpaw.devices.ble.direct import DirectBLE
 from localpaw.devices.ble.esphome import ESPHomeBackend
 from localpaw.devices.ble.proxies import ProxySet
+from localpaw.manufacturers.petkit.delivery import COMMAND_LOG
 from localpaw.manufacturers.petlibro.ha import PetlibroHA
 from localpaw.manufacturers.petlibro.runtime import PetlibroRuntime
 from localpaw.devices.registry import DeviceRegistry
@@ -269,7 +270,8 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
         config.data_dir, config.petlibro_port, config.petlibro_enabled, config.petlibro_timezone,
         reserved_ports={config.mqtt_port: "the PetKit MQTT listener", config.mqtt_tls_port: "the PetKit MQTT TLS listener",
                         config.http_port: "the device API", config.bucket_port: "the media bucket",
-                        config.web_port: "the web panel", 8554: "the camera stream"})
+                        config.web_port: "the web panel", 8554: "the camera stream"},
+        command_log=COMMAND_LOG)
 
     if ha_publisher:
         petlibro.attach_ha(PetlibroHA(ha_publisher, config.ha_discovery_prefix),

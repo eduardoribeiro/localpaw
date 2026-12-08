@@ -66,7 +66,8 @@ def resolve_timezone(name: str = "") -> tuple[tzinfo, str]:
 
 class PetlibroRuntime:
     def __init__(self, data_dir: str, port: int, enabled: bool, timezone_name: str = "",
-                 on_update: Any = None, reserved_ports: dict[int, str] | None = None) -> None:
+                 on_update: Any = None, reserved_ports: dict[int, str] | None = None,
+                 command_log: Any = None) -> None:
         self.enabled = enabled
         self.port = port
         self.policy = Policy(f"{data_dir}/petlibro.json")
@@ -76,6 +77,7 @@ class PetlibroRuntime:
         self._reserved = dict(reserved_ports or {})
         self._extra_update = on_update
         self.service = Service(self.tz, self._updated)
+        self.service.command_log = command_log
         #: Home Assistant entities, when there is a publisher (set by `attach_ha`).
         self.ha: Any = None
         self._broker: Any = None
@@ -90,6 +92,10 @@ class PetlibroRuntime:
                 exporter.reset()
                 await exporter.sync(self.devices())
             publisher.add_replay_hook(replay)
+
+            async def route(topic: str, payload: bytes) -> None:
+                await exporter.handle_command(topic, payload, self.command)
+            publisher.add_command_route("localpaw/petlibro/", "localpaw/petlibro/+/cmd/+", route)
 
     async def _updated(self, st: DeviceState) -> None:
         if self._extra_update is not None:
@@ -177,6 +183,14 @@ class PetlibroRuntime:
             raise ValueError("Petlibro is not turned on (petlibro_enabled)")
         granted = self.policy.open_enrolment(serial, seconds)
         return {"ok": True, "seconds": granted, "enrolment": self.policy.enrolment()}
+
+    async def command(self, serial: str, control: str, on: bool) -> dict[str, Any]:
+        """Switch `control` (`pump` or `light`) of an enrolled device. Returns the receipt as plain data."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        return (await self.service.command(serial, control, on)).to_dict()
 
     def forget(self, serial: str) -> bool:
         self.service.devices.pop(serial, None)

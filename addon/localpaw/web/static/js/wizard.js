@@ -740,7 +740,7 @@ const plRedirectStep = {
           <span class="mut">Replace the two placeholders. Most routers can do this: look for source-based port forwarding or DNAT. On UniFi use a Custom NAT rule (Destination NAT), not Port Forwarding, plus a Masquerade rule if the device and Home Assistant share a network; DOCS.md has the full steps.</span></li>
         <li>Power-cycle the device once the rule is in, so it reconnects (with a backup battery, take the battery out too).</li>
       </ol>
-      <p class="mut wiz-note">Experimental: the protocol is taken from another project's published notes and has not yet been checked against a device of ours. Reading only for now. Timezone the device will follow: ${esc(p.timezone || 'unknown')}.</p>`;
+      <p class="mut wiz-note">Experimental: the protocol is taken from another project's published notes and has been checked on one Dockstream 2 Cordless so far. Readings and the pump and light switches (in Home Assistant) work; more is coming. Timezone the device will follow: ${esc(p.timezone || 'unknown')}.</p>`;
   },
   nav: () => [
     { label: 'Back', action: 'wiz-back' },
@@ -829,7 +829,7 @@ const plDoneStep = {
     return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
       <h3>${esc(dev.model || 'Your Petlibro device')} is talking to LocalPaw</h3>
       ${r ? `<ul class="wiz-sum">${r}</ul>` : '<p class="mut">It has not reported readings yet; they arrive within a few seconds.</p>'}
-      <p class="mut">Experimental, reading only. It appears on the Devices page.</p></div>`;
+      <p class="mut">Experimental. It appears on the Devices page and in Home Assistant.</p></div>`;
   },
   nav: () => [
     { label: 'Close', action: 'wiz-cancel' },
@@ -938,7 +938,7 @@ const METHODS = [
     brand: 'petlibro',
     icon: '🔀',
     title: 'Point it at LocalPaw',
-    desc: 'Redirect the device to LocalPaw at your router, then add it here. Reading only for now.',
+    desc: 'Redirect the device to LocalPaw at your router, then add it here. The pump and light can be switched from Home Assistant.',
     tag: 'Experimental',
     unavailable() {
       if (PL && PL.enabled) return null;

@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from datetime import tzinfo
 from typing import Any
 
+from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
+from localpaw.core.identity import DeviceIdentity
 from localpaw.manufacturers.petlibro import dockstream, protocol
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
@@ -27,6 +29,23 @@ log = logging.getLogger(__name__)
 Reply = tuple[str, bytes]
 #: How often a connected device is asked for its attributes again.
 STATE_POLL_SECONDS = 300.0
+#: A command with no evidence after this long is recorded `unknown`, never resent.
+COMMAND_EVIDENCE_SECONDS = 90.0
+
+#: What a panel or Home Assistant may ask for: name -> (capability id, readings key, builder).
+CONTROLS: dict[str, tuple[str, str, Callable[[bool, str], bytes]]] = {
+    "pump": ("x-petlibro.pump", "pump_on", dockstream.set_pump),
+    "light": ("x-petlibro.light", "light_on", dockstream.set_light),
+}
+
+
+@dataclass
+class _Pending:
+    receipt: CommandReceipt
+    serial: str
+    key: str
+    expected: bool
+    sent_at: float
 
 
 @dataclass
@@ -50,6 +69,12 @@ class Service:
         self._clock = clock
         self._ids = itertools.count(1)
         self.devices: dict[str, DeviceState] = {}
+        #: Where receipts are recorded (anything with `record(receipt)`), and how a message reaches the broker.
+        self.command_log: Any = None
+        self._publish: Callable[[str, bytes], Awaitable[None]] | None = None
+        self._pending: dict[str, _Pending] = {}
+        #: The reading keys the message being handled carried (a report's evidence, see `_settle`).
+        self._fresh: set[str] = set()
 
     def _msg_id(self) -> str:
         return f"lp{next(self._ids)}"
@@ -61,6 +86,87 @@ class Service:
             log.info("Petlibro device %s (%s) is talking to LocalPaw", ref.serial, ref.model)
         st.online, st.last_seen = True, self._clock()
         return st
+
+    def attach_publisher(self, publish: Callable[[str, bytes], Awaitable[None]] | None) -> None:
+        """The broker connection `run` holds (None while it is down), so a command can go out."""
+        self._publish = publish
+
+    async def command(self, serial: str, control: str, on: bool) -> CommandReceipt:
+        """Turn a control on or off. Always returns a receipt; never raises, never retries.
+
+        Refused before anything is sent when the device is unknown, silent, not a fountain, or the broker link is
+        down: a command left for later could fire at a moment nobody chose. `sent` is the most a publish proves;
+        the device's reply makes it `acknowledged` and the report showing the new value `confirmed`.
+        """
+        now = self._clock()
+        capability, key, build = CONTROLS.get(control, ("x-petlibro.unknown", "", None))
+        request = CommandRequest(device=DeviceIdentity("petlibro", serial), capability=capability,
+                                 action=f"{control}:{'on' if on else 'off'}", arguments={"on": bool(on)}, issued_at=now)
+        receipt = CommandReceipt.for_request(request)
+        if self.command_log is not None:
+            self.command_log.record(receipt)
+
+        def refuse(why: str) -> CommandReceipt:
+            receipt.advance(CommandState.REJECTED, at=now, detail=why)
+            return receipt
+
+        st = self.devices.get(serial)
+        if build is None:
+            return refuse(f"unknown control {control!r}")
+        if st is None or st.model not in protocol.FOUNTAIN_MODELS:
+            return refuse("not a connected Petlibro fountain")
+        if not st.online or now - st.last_seen > 300:
+            return refuse("the device has not been heard from in the last five minutes")
+        if self._publish is None:
+            return refuse("LocalPaw's Petlibro broker is not connected")
+        msg_id = self._msg_id()
+        try:
+            await self._publish(protocol.topic(st.model, serial, "service", SUB), build(bool(on), msg_id))
+        except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
+            receipt.advance(CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
+            return receipt
+        receipt.advance(CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
+        self._pending[msg_id] = _Pending(receipt, serial, key, bool(on), now)
+        return receipt
+
+    def _settle(self, msg: dict[str, Any], st: DeviceState | None, fresh: set[str]) -> list[Reply]:
+        """Turn device evidence into receipt states. Returns the replies to publish.
+
+        The device's reply to a command carries its `msgId` and a `code`: 0 makes the receipt `acknowledged`,
+        anything else `failed`. Only a report that *carries the attribute* and shows the value we asked for makes
+        it `confirmed`; a heartbeat, or a report that does not mention the attribute, proves nothing, even if an
+        old reading happens to match.
+        """
+        out: list[Reply] = []
+        now = self._clock()
+        msg_id = msg.get("msgId")
+        pending = self._pending.get(msg_id) if isinstance(msg_id, str) else None
+        if pending is not None and isinstance(msg.get("code"), int) and not isinstance(msg.get("code"), bool):
+            code = msg["code"]
+            if code == 0 and pending.receipt.state == CommandState.SENT:
+                pending.receipt.advance(CommandState.ACKNOWLEDGED, at=now, detail="the device accepted it (code 0)")
+                if (ask := self.request_state(pending.serial)) is not None:
+                    out.append(ask)  # the quickest evidence of the effect is the device's own report
+            elif code != 0 and not pending.receipt.is_terminal:
+                pending.receipt.advance(CommandState.FAILED, at=now, detail=f"the device refused it (code {code})")
+                del self._pending[msg_id]
+        if st is not None and fresh:
+            for mid, p in list(self._pending.items()):
+                if p.serial == st.serial and not p.receipt.is_terminal and p.key in fresh \
+                        and st.readings.get(p.key) is p.expected:
+                    p.receipt.advance(CommandState.CONFIRMED, at=now, detail="the device reports the new value")
+                    del self._pending[mid]
+        return out
+
+    def expire_pending(self) -> None:
+        """Commands that never got evidence become `unknown` (still open to late evidence), then are forgotten."""
+        now = self._clock()
+        for mid, p in list(self._pending.items()):
+            if now - p.sent_at > COMMAND_EVIDENCE_SECONDS:
+                if not p.receipt.is_terminal and p.receipt.state != CommandState.UNKNOWN:
+                    p.receipt.advance(CommandState.UNKNOWN, at=now, detail="no reply or report within 90 s")
+                if now - p.sent_at > 4 * COMMAND_EVIDENCE_SECONDS:
+                    del self._pending[mid]
 
     def request_state(self, serial: str) -> Reply | None:
         st = self.devices.get(serial)
@@ -87,6 +193,7 @@ class Service:
         self._note_fields(st, ref.channel, cmd, msg)
         out: list[Reply] = []
         changed = False
+        self._fresh = set()
         if ref.channel == "heart" and cmd == "HEARTBEAT":
             rssi = msg.get("rssi")
             st.rssi = rssi if isinstance(rssi, int) and not isinstance(rssi, bool) else st.rssi
@@ -98,6 +205,7 @@ class Service:
             changed, out = self._event(ref, st, cmd, msg)
         elif ref.channel == "service":
             changed = self._attributes(st, msg)
+        out.extend(self._settle(msg, st, self._fresh))
         if changed and self._on_update is not None:
             await self._on_update(st)
         return out
@@ -135,8 +243,7 @@ class Service:
             return bool(fresh), []
         return False, []
 
-    @staticmethod
-    def _attributes(st: DeviceState, msg: dict[str, Any]) -> bool:
+    def _attributes(self, st: DeviceState, msg: dict[str, Any]) -> bool:
         """Merge the attributes of a push or of the reply to `ATTR_GET_SERVICE`.
 
         The reply's exact shape is `inferred` (top-level keys, or under `data`); both are read, and an
@@ -147,6 +254,7 @@ class Service:
             attrs.update(msg["data"])
         fresh = dockstream.decode_attributes(attrs) if st.model in protocol.FOUNTAIN_MODELS else {}
         st.readings.update(fresh)
+        self._fresh |= set(fresh)
         Service._derive(st)
         return bool(fresh)
 
@@ -166,11 +274,13 @@ async def run(service: Service, host: str, port: int, policy: Policy) -> None:
             async with aiomqtt.Client(host, port, identifier=INTERNAL_CLIENT_ID, username=INTERNAL_USER,
                                       password=policy.internal_password) as client:
                 await client.subscribe("dl/+/+/device/+/post")
+                service.attach_publisher(client.publish)
                 poller = asyncio.create_task(_poll(service, client))
                 try:
                     async for message in client.messages:
                         await _serve_one(service, client, message)
                 finally:
+                    service.attach_publisher(None)
                     poller.cancel()
         except asyncio.CancelledError:
             raise
@@ -193,8 +303,15 @@ async def _serve_one(service: Service, client: Any, message: Any) -> None:
 
 
 async def _poll(service: Service, client: Any) -> None:
+    """Every 15 s settle commands that got no evidence; every `STATE_POLL_SECONDS` ask each device for its state."""
+    waited = 0.0
     while True:
-        await asyncio.sleep(STATE_POLL_SECONDS)
+        await asyncio.sleep(15)
+        waited += 15
+        service.expire_pending()
+        if waited < STATE_POLL_SECONDS:
+            continue
+        waited = 0.0
         for serial, st in list(service.devices.items()):
             if st.online and (reply := service.request_state(serial)):
                 await client.publish(*reply)

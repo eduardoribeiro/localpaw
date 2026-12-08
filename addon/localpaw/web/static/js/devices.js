@@ -224,8 +224,8 @@ function plBody(c) {
     ['Last heard', c.last_seen ? relTime(c.last_seen) : 'never'],
   ];
   const readings = Object.entries(p.readings || {});
-  return `<div class="card notice">Petlibro support is experimental: the protocol comes from another project's
-    notes and has not yet been checked against a device of ours. Reading only for now; controls come later.</div>
+  return `<div class="card notice">Petlibro support is experimental: written from another project's notes and
+    checked so far on one Dockstream 2 Cordless. The pump and light switches are in Home Assistant.</div>
     <table class="kv"><tbody>${rows
       .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
       .join('')}</tbody></table>

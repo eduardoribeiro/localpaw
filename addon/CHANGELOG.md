@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.11.0
+
+- **Petlibro fountains: pump and light switches.** In Home Assistant the pump and light are now switches (they
+  were read-only in 3.10.0; the old read-only entries are removed, and the new ones have new entity ids:
+  `switch.petlibro_<serial>_pump` and `..._light`). The panel API takes `POST /api/petlibro/command`
+  `{serial, control: "pump"|"light", on}`.
+- **Every command has a receipt**, in the same list as PetKit's (`GET /api/commands`): `sent` when it is
+  published, `acknowledged` when the device answers it with code 0 (`failed` for any other code), `confirmed`
+  only when the device's own report then shows the new value, and `unknown` if nothing comes back in 90 seconds
+  (a late report still counts). Nothing is ever resent. A command is refused up front (`rejected`, with the
+  reason) when the device is unknown, has been silent for five minutes, or LocalPaw's broker link is down, so
+  nothing waits to fire later.
+- **Not verified on hardware yet**: the writes follow another project's notes (the pump switch is inverted on
+  the device, `0` runs it). Try them while watching the fountain.
+
 ## 3.10.0
 
 - **Petlibro devices now appear in Home Assistant**, read-only: water (g and %, when the model reports them),
