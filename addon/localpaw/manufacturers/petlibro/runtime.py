@@ -15,7 +15,7 @@ from datetime import timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import protocol
+from localpaw.manufacturers.petlibro import families, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -71,6 +71,8 @@ class PetlibroRuntime:
         self.enabled = enabled
         self.port = port
         self.policy = Policy(f"{data_dir}/petlibro.json")
+        #: Feeding plans the owner keeps here. Stored and shown only: nothing sends one to a feeder yet.
+        self.plans = plans.PlanStore(f"{data_dir}/petlibro_plans.json")
         # Only an enabled install asks the Supervisor anything.
         self.tz, self.tz_label = resolve_timezone(timezone_name) if enabled else (timezone.utc, "")
         #: Ports the rest of LocalPaw listens on, name by number. Petlibro never takes one of them.
@@ -163,13 +165,16 @@ class PetlibroRuntime:
         for serial in serials:
             st: DeviceState | None = self.service.devices.get(serial)
             seen = st.last_seen if st else 0.0
+            readings = dict(st.readings) if st else {}
+            if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
+                readings["next_meal_at"] = nxt[0]
             out.append({
                 "serial": serial, "model": protocol.model_for_serial(serial) or "",
                 "enrolled": self.policy.is_enrolled(serial),
                 "online": bool(st and st.online and now - seen < ONLINE_SECONDS),
                 "last_seen": seen or None, "rssi": st.rssi if st else None,
                 "software": st.software if st else "", "hardware": st.hardware if st else "",
-                "readings": dict(st.readings) if st else {},
+                "readings": readings,
                 "clock_note": st.clock_note if st else "",
             })
         return out
@@ -195,4 +200,32 @@ class PetlibroRuntime:
 
     def forget(self, serial: str) -> bool:
         self.service.devices.pop(serial, None)
+        self.plans.forget(serial)
         return self.policy.forget(serial)
+
+    def plan(self, serial: str, now: float | None = None) -> dict[str, Any]:
+        """A feeder's stored plan, its next meal in the local zone, and the fact that it is not on the device."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        meals = self.plans.get(serial)
+        nxt = plans.next_meal(meals, self.tz, time.time() if now is None else now) if meals else None
+        return {"serial": serial, "timezone": self.tz_label, "stored": meals is not None,
+                "meals": [m.as_dict() for m in meals or []], "on_device": False,
+                "next_meal_at": nxt[0] if nxt else None, "next_meal_portions": nxt[1].portions if nxt else None,
+                "note": "Stored here and shown only: this plan has not been sent to the feeder, and the feeder runs "
+                        "the plan it already has."}
+
+    def set_plan(self, serial: str, raw: Any) -> dict[str, Any]:
+        """Store a feeder's plan. Raises `ValueError` (a `PlanError` for a bad plan). Nothing is sent to the device."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        model = protocol.model_for_serial(serial) or ""
+        family = families.family_of(model)
+        if family is None or family.category != "feeder":
+            raise plans.PlanError("only a feeder has a feeding plan")
+        self.plans.set(serial, plans.parse_meals(model, raw))
+        return self.plan(serial)

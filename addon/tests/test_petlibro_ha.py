@@ -192,3 +192,14 @@ async def test_a_feeder_gets_its_own_entities_and_a_last_fed_timestamp_and_no_fo
     assert not any("water" in n or "pump" in n or "flow" in n for n in names)
     state = json.loads(dict(pub.sent)["localpaw/petlibro/AF06ABC1234BD0001/state"])
     assert state["last_fed"].startswith("2027-01-15") and state["last_feed_portions"] == 4
+
+
+async def test_a_feeder_with_a_plan_gets_a_next_meal_timestamp():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    serial = "AF06ABC1234BD0001"
+    feeder = dev(serial=serial, model="PLAF301", readings={"next_meal_at": 1_800_000_000.0})
+    await ha.sync([feeder])
+    configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
+    assert configs[f"homeassistant/sensor/petlibro_{serial}_next_meal/config"]["device_class"] == "timestamp"
+    assert json.loads(dict(pub.sent)[f"localpaw/petlibro/{serial}/state"])["next_meal"].startswith("2027-01-15")

@@ -1,0 +1,161 @@
+"""A feeder's feeding plan as LocalPaw keeps it (LPW-104, `reported`, nothing here moves food).
+
+The plan is the owner's: meals at a **local** time on some local weekdays, each a number of portions. It is stored
+and shown (next meal); it is not sent to a feeder yet, so it says `on_device: false` and the clock guard of LPW-110
+does not trust it. The reference notes say a device's plan is in **UTC**, with `repeatDay` as the weekdays *of the UTC
+time*, so a local 00:30 on Monday is a Sunday plan, and the same local time is a different UTC time either side of
+a daylight-saving change. `utc_form` is that conversion, written and tested here so the sender that comes next cannot
+get it wrong, and so a plan sent in winter is known to be an hour out in summer unless it is sent again.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+from typing import Any
+
+from localpaw.utils.jsonio import atomic_write_text
+
+log = logging.getLogger(__name__)
+
+#: Portions a meal may carry, by model, from the reference notes. A model not listed has no known range (the Polar
+#: has plates, not portions), so no plan is stored for it: a number we cannot bound is not one we accept.
+PORTION_LIMITS: dict[str, int] = {"PLAF301": 5, "PLAF103": 12}
+MAX_MEALS = 24
+
+
+class PlanError(ValueError):
+    """A plan that must not be stored, with the reason in words."""
+
+
+@dataclass(frozen=True)
+class Meal:
+    at: str                 # local "HH:MM"
+    days: tuple[int, ...]   # local weekdays, Monday 0 .. Sunday 6
+    portions: int
+    enabled: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"at": self.at, "days": list(self.days), "portions": self.portions, "enabled": self.enabled}
+
+
+def parse_meals(model: str, raw: Any) -> list[Meal]:
+    """Validate a list of meals from the API. Raises `PlanError`; never returns a half-valid plan."""
+    limit = PORTION_LIMITS.get(model)
+    if limit is None:
+        raise PlanError("no feeding plan is kept for this model yet: its portion range is not known")
+    if not isinstance(raw, list) or len(raw) > MAX_MEALS:
+        raise PlanError(f"a plan is a list of at most {MAX_MEALS} meals")
+    meals: list[Meal] = []
+    for i, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise PlanError(f"meal {i} is not an object")
+        at = item.get("at")
+        try:
+            parsed = datetime.strptime(at, "%H:%M") if isinstance(at, str) and len(at) == 5 else None
+        except ValueError:
+            parsed = None
+        if parsed is None:
+            raise PlanError(f"meal {i}: time must be HH:MM, 00:00 to 23:59")
+        days = item.get("days", list(range(7)))
+        if not isinstance(days, list) or not days or any(isinstance(d, bool) or not isinstance(d, int)
+                                                         or not 0 <= d <= 6 for d in days):
+            raise PlanError(f"meal {i}: days are weekdays 0 (Monday) to 6 (Sunday)")
+        portions = item.get("portions")
+        if isinstance(portions, bool) or not isinstance(portions, int) or not 1 <= portions <= limit:
+            raise PlanError(f"meal {i}: portions must be a whole number from 1 to {limit} for this model")
+        enabled = item.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise PlanError(f"meal {i}: enabled must be true or false")
+        meals.append(Meal(at, tuple(sorted(set(days))), portions, enabled))
+    return sorted(meals, key=lambda m: (m.at, m.days))
+
+
+def _local_dt(day: date, at: str, tz: tzinfo) -> datetime:
+    return datetime.combine(day, time(int(at[:2]), int(at[3:])), tzinfo=tz)
+
+
+def occurrences(meals: list[Meal], tz: tzinfo, start_s: float, end_s: float) -> list[tuple[float, Meal]]:
+    """Every enabled meal that falls in `[start_s, end_s]` (epoch seconds), in order. Days are cut at LOCAL midnight
+    and walked one local date at a time, so a window across midnight or a daylight-saving change is right."""
+    if end_s < start_s:
+        return []
+    first = datetime.fromtimestamp(start_s, tz).date() - timedelta(days=1)
+    last = datetime.fromtimestamp(end_s, tz).date() + timedelta(days=1)
+    out: list[tuple[float, Meal]] = []
+    day = first
+    while day <= last:
+        for meal in meals:
+            if meal.enabled and day.weekday() in meal.days:
+                moment = _local_dt(day, meal.at, tz).timestamp()
+                if start_s <= moment <= end_s:
+                    out.append((moment, meal))
+        day += timedelta(days=1)
+    return sorted(out, key=lambda x: x[0])
+
+
+def next_meal(meals: list[Meal], tz: tzinfo, now_s: float) -> tuple[float, Meal] | None:
+    """The next enabled meal after `now_s`, looking a week and a day ahead; None when there is none."""
+    found = occurrences(meals, tz, now_s + 0.001, now_s + 8 * 86400)
+    return found[0] if found else None
+
+
+def utc_form(meal: Meal, tz: tzinfo, reference: date) -> list[tuple[str, tuple[int, ...]]]:
+    """The meal as a device's UTC plan would hold it: `[("HH:MM" in UTC, UTC weekdays)]`, for the week containing
+    `reference`. Local weekdays are converted one by one, so a local time on the far side of UTC midnight lands on
+    the neighbouring weekday. More than one entry means the week crosses a daylight-saving change."""
+    monday = reference - timedelta(days=reference.weekday())
+    by_time: dict[str, set[int]] = {}
+    for weekday in meal.days:
+        moment = _local_dt(monday + timedelta(days=weekday), meal.at, tz).astimezone(timezone.utc)
+        by_time.setdefault(moment.strftime("%H:%M"), set()).add(moment.weekday())
+    return [(t, tuple(sorted(d))) for t, d in sorted(by_time.items())]
+
+
+class PlanStore:
+    """Plans by serial, in one JSON file written atomically. A damaged file starts empty and says so."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._plans: dict[str, list[Meal]] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if not os.path.exists(self._path):
+            return
+        try:
+            with open(self._path, encoding="utf-8") as f:
+                data = json.load(f)
+            for serial, meals in (data.get("plans") or {}).items():
+                self._plans[str(serial)] = [
+                    Meal(m["at"], tuple(m["days"]), int(m["portions"]), bool(m.get("enabled", True))) for m in meals]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            log.warning("Petlibro feeding plans at %s could not be read (%s); starting with none", self._path, exc)
+            self._plans = {}
+
+    def _save(self) -> None:
+        atomic_write_text(self._path, json.dumps(
+            {"plans": {s: [m.as_dict() for m in ms] for s, ms in self._plans.items()}}, indent=1))
+
+    def get(self, serial: str) -> list[Meal] | None:
+        """The stored plan, or None if none was ever stored (an empty plan is a plan: it says no meals)."""
+        return self._plans.get(serial)
+
+    def set(self, serial: str, meals: list[Meal]) -> None:
+        """Store a plan; if it cannot be written, the previous plan is kept and the error raised."""
+        previous = self._plans.get(serial)
+        self._plans[serial] = list(meals)
+        try:
+            self._save()
+        except OSError:
+            if previous is None:
+                self._plans.pop(serial, None)
+            else:
+                self._plans[serial] = previous
+            raise
+
+    def forget(self, serial: str) -> None:
+        if self._plans.pop(serial, None) is not None:
+            self._save()

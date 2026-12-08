@@ -27,6 +27,7 @@ _SIGNAL: dict[str, Entity] = {
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
 _FEEDER: dict[str, Entity] = {
+    "next_meal": ("sensor", "Next meal", {"device_class": "timestamp", "icon": "mdi:clock-start"}),
     "last_fed": ("sensor", "Last fed", {"device_class": "timestamp", "icon": "mdi:food-drumstick"}),
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
     "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
@@ -99,6 +100,11 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     if isinstance(readings.get("last_fed_at"), (int, float)) and not isinstance(readings["last_fed_at"], bool):
         try:
             out["last_fed"] = datetime.fromtimestamp(readings["last_fed_at"], timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            pass
+    if isinstance(readings.get("next_meal_at"), (int, float)) and not isinstance(readings["next_meal_at"], bool):
+        try:
+            out["next_meal"] = datetime.fromtimestamp(readings["next_meal_at"], timezone.utc).isoformat()
         except (OverflowError, OSError, ValueError):
             pass
     if isinstance(dev.get("rssi"), int):

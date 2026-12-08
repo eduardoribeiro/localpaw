@@ -73,6 +73,35 @@ async def api_petlibro_command(request: web.Request) -> web.Response:
         return web.json_response({"error": str(exc)}, status=400)
 
 
+async def api_petlibro_plan_get(request: web.Request) -> web.Response:
+    """`GET /api/petlibro/plan?serial=` -> the stored feeding plan and its next meal (nothing is sent to a device)."""
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    try:
+        return web.json_response(runtime.plan(request.query.get("serial", "").strip()))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
+async def api_petlibro_plan_put(request: web.Request) -> web.Response:
+    """`PUT /api/petlibro/plan {serial, meals: [{at: "HH:MM", days: [0..6], portions, enabled}]}` stores a plan.
+
+    The times are local, in the zone `GET /api/petlibro` reports. It is stored and shown only; it is not sent to the
+    feeder, which keeps running the plan it has.
+    """
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None or "meals" not in body:
+        return web.json_response({"error": "expected {serial, meals: [...]}"}, status=400)
+    try:
+        return web.json_response(runtime.set_plan(str(body.get("serial") or "").strip(), body["meals"]))
+    except (ValueError, OSError) as exc:
+        return web.json_response({"error": str(exc)}, status=400 if isinstance(exc, ValueError) else 500)
+
+
 async def api_petlibro_cancel(request: web.Request) -> web.Response:
     runtime = request.app.get("petlibro")
     if runtime is not None:
