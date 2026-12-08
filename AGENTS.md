@@ -35,6 +35,23 @@ Two rules about placement that the map does not make obvious:
 - `events/codes.py` and `devices/payloads.py` carry almost all the reverse-engineered protocol and
   are deliberately large. Everything below is about not breaking them.
 
+## Work tracking
+
+Work is tracked in the **LPW** project (workspace BluTech, in Plane). A change starts from a ticket of the right
+type: **Feature** (new capability), **Task** (research, verification, documentation, chores), **Bug** (something
+wrong), **Improvements** (something works but should be better), with **Epic** for an area of the plan. The
+epics mirror the sections of `TODO.md`.
+
+- The **commit message**, the **branch name** and the **PR title** carry the ticket number, for example
+  `LPW-97: Document the ticket workflow`, branch `LPW-97-ticket-workflow`.
+- A bug or an improvement found while doing something else is **filed as its own ticket** (Bug or
+  Improvements), not folded silently into the current change. Say in the PR what was filed.
+- Ticket state follows the work: *In Progress* when a branch exists, *Done* when the PR is merged (and, for a
+  release, published). Hardware-gated tickets carry the `hardware-gated` label and stay open until a real
+  device or capture has confirmed the behaviour.
+- The release rules do not change: a releasable PR still carries the changelog and the version bump, and a
+  documentation-only PR releases nothing.
+
 ## Invariants — do not break these
 
 - **All protocol knowledge lives in `events/codes.py`** — seven namespaces, each row graded
