@@ -63,6 +63,7 @@ class DeviceState:
     #: What was decided about this device's clock last (words), and when a correction was last sent.
     clock_note: str = ""
     clock_corrected_at: float = 0.0
+    clock_code: str = ""
 
 
 def _advance(receipt: CommandReceipt, state: CommandState, **kw: Any) -> None:
@@ -256,11 +257,15 @@ class Service:
         start, end = clock.crossed_window(offset, now)
         verdict = clock.decide(offset, self.feeds_between(st.serial, start, end) if feeder else None,
                                correctable=feeder)
-        if verdict.reason != st.clock_note:
-            st.clock_note = verdict.reason
+        st.clock_note = verdict.reason
+        if verdict.code != st.clock_code:  # the line is written when the reason changes, not each time the seconds do
+            st.clock_code = verdict.code
             if verdict.reason:
                 log.info("Petlibro %s: %s", st.serial, verdict.reason)
-        if verdict.action != "correct" or now - st.clock_corrected_at < clock.MIN_BETWEEN_CORRECTIONS:
+        # A wall clock that stepped back (NTP on this host) gives a negative gap; that counts as time passed, so the
+        # cooldown can never wedge.
+        recent = 0 <= now - st.clock_corrected_at < clock.MIN_BETWEEN_CORRECTIONS
+        if verdict.action != "correct" or recent:
             return changed, []
         st.clock_corrected_at = now
         log.info("Petlibro %s: setting its clock (%s)", st.serial, verdict.reason)

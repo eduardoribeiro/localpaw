@@ -493,3 +493,28 @@ def test_decide_is_ok_under_thirty_seconds_and_holds_when_it_cannot_prove_a_jump
     assert decide(31, False).action == "correct" and decide(-31, False).action == "correct"
     assert decide(31, True).action == "hold" and decide(31, None).action == "hold"
     assert decide(500, False, correctable=False).action == "hold"
+
+
+async def test_a_nan_or_infinite_ts_is_not_a_time_and_never_raises():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    for raw in (b'{"cmd":"HEARTBEAT","ts":NaN}', b'{"cmd":"HEARTBEAT","ts":Infinity}', b'{"cmd":"HEARTBEAT","ts":-Infinity}'):
+        assert await svc.handle(t("heart"), raw) == []
+    assert "clock_offset_s" not in svc.devices[SERIAL].readings
+
+
+async def test_the_hold_is_logged_when_its_reason_changes_not_each_time_the_seconds_do(caplog):
+    import logging
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    with caplog.at_level(logging.INFO):
+        for off in (-300, -301, -303, -305):
+            await svc.handle(*beat(off, FEEDER, FEEDER_MODEL))
+    assert len([r for r in caplog.records if "schedule is not known" in r.getMessage()]) == 1
+
+
+async def test_a_wall_clock_that_stepped_back_does_not_wedge_the_ten_minute_wait():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.feeds_between = lambda *a: False
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1
+    now[0] = NOW - 3600  # this host's clock was stepped back an hour
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1

@@ -27,7 +27,7 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
     "clock_offset_s": ("sensor", "Clock offset", {"unit_of_measurement": "s", "entity_category": "diagnostic",
-                                                  "state_class": "measurement", "icon": "mdi:clock-alert-outline"}),
+                                                  "state_class": "measurement", "icon": "mdi:clock-outline"}),
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
