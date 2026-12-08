@@ -308,9 +308,16 @@ class Service:
         family = families.family_of(st.model)
         if family is not None and isinstance(cmd, str) and cmd in family.events:
             fresh = family.events[cmd](msg)
+            if fresh.pop("feed_completed", False):
+                st.readings["last_fed_at"] = self._clock()  # our clock: the device's may be wrong (LPW-110)
             st.readings.update(fresh)
             self._derive(st)
-            return bool(fresh), []
+            # A device that expects an acknowledgement (a dispense event repeats until it gets one) gets exactly the
+            # fields the family says to repeat, and never one for a message that carries a `linkId` (handled above).
+            replies: list[Reply] = []
+            if cmd in family.acks:
+                replies.append((sub, protocol.ack(cmd, msg, **{k: msg[k] for k in family.acks[cmd] if k in msg})))
+            return bool(fresh), replies
         return False, []
 
     def _attributes(self, st: DeviceState, msg: dict[str, Any]) -> bool:

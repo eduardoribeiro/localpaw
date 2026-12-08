@@ -26,6 +26,12 @@ _SIGNAL: dict[str, Entity] = {
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
+_FEEDER: dict[str, Entity] = {
+    "last_fed": ("sensor", "Last fed", {"device_class": "timestamp", "icon": "mdi:food-drumstick"}),
+    "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
+    "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
+    "last_feed_source": ("sensor", "Last feed source", {"icon": "mdi:account-clock"}),
+}
 FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "water_grams": ("sensor", "Water", {"device_class": "weight", "unit_of_measurement": "g",
                                          "state_class": "measurement", "icon": "mdi:water"}),
@@ -50,13 +56,13 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
 #: Family name -> its entities. A family with none still gets the clock offset and the signal.
 FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
     "fountain": FOUNTAIN_ENTITIES,
-    "feeder": {**_CLOCK, **_SIGNAL},
+    "feeder": {**_FEEDER, **_CLOCK, **_SIGNAL},
 }
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "fountain": ("water_grams", "water_percent", "battery_percent", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
-    "feeder": ("clock_offset_s",),
+    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source"),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
@@ -88,6 +94,11 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:
         try:
             out["filter_due"] = datetime.fromtimestamp(readings["filter_due_ms"] / 1000, timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            pass
+    if isinstance(readings.get("last_fed_at"), (int, float)) and not isinstance(readings["last_fed_at"], bool):
+        try:
+            out["last_fed"] = datetime.fromtimestamp(readings["last_fed_at"], timezone.utc).isoformat()
         except (OverflowError, OSError, ValueError):
             pass
     if isinstance(dev.get("rssi"), int):
