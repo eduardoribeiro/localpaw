@@ -124,12 +124,18 @@ async def test_process_file_info_plaintext_image_end_to_end():
 
 async def test_process_file_info_decrypts_when_encrypted():
     tmp, config, store, device, raw_root, media_root = _env()
+    # A fixed key, not the random one `resolve_key` would mint: this file is only 64 bytes, and for a head under 189
+    # bytes the MPEG-TS check is a single byte, so about one random key in 256 produced ciphertext starting with 0x47
+    # that was taken for plaintext and left undecrypted (a CI failure on 3.12, 2026-12-08). The key is known to
+    # produce ciphertext that does not look like media, so the test always exercises decryption.
+    (Path(tmp.name) / "bucket_aes_key.txt").write_text("0123456789abcdef")
     key = crypto.resolve_key(config)
     iv = b"\xcc" * 16
 
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     encryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
     ciphertext = encryptor.update(JPEG_BYTES) + encryptor.finalize()
+    assert not crypto.looks_plaintext(ciphertext[:4096]), "pick another fixed key: this one makes the test vacuous"
 
     rel = "t5/1/eventImage/f2"
     full = os.path.join(raw_root, rel)
