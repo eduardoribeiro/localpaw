@@ -1,6 +1,8 @@
 # ADR-0013 — Petlibro: how the devices reach LocalPaw
 
-Status: **proposed**, revised 2026-12-07 after the owner described their set-up (see "The owner's set-up"). Nothing here is built. It turns Phase 4 of
+Status: **accepted**, first hardware run 2026-12-07 and 2026-12-08 (see "What the first hardware run showed"). The
+dedicated broker, the router redirect, enrolment, readings, Home Assistant entities and pump and light controls are built
+and confirmed on one Dockstream 2 Cordless; proxy mode, existing-broker mode, feeders and history are not. It turns Phase 4 of
 [the master specification](../LOCALPAW_MASTER_SPEC.md) into a decision about the one thing the PetKit work does
 not answer for Petlibro: **which MQTT broker the devices connect to.** The protocol itself is in
 [protocols/petlibro.md](../protocols/petlibro.md); the licence record is in [THIRD_PARTY.md](../../THIRD_PARTY.md).
@@ -109,14 +111,33 @@ means one plugin deciding, from a client id that is only a hint, which rules app
 a Petlibro client reach PetKit topics or weaken PetKit's check. Two instances cost one more listener and make
 the separation structural. (The master specification asks for exactly this if sharing cannot be proven safe.)
 
+## What the first hardware run showed (2026-12-07 and 2026-12-08)
+
+On a Dockstream 2 Cordless (serial prefix WF04, firmware 0.3.61), behind a UniFi gateway. The decisions above held;
+four facts the notes did not have:
+
+1. **The device speaks MQTT 3.1** (`MQIsdp`), which amqtt refuses. The Petlibro port is therefore a small front
+   door (`frontdoor.py`) that rewrites the first packet to 3.1.1 and relays the rest; the broker listens on loopback
+   only. PetKit's broker is not behind it and stays strict.
+2. **Host port 1884 is the Mosquitto add-on's**, so a redirect aimed there reached Mosquitto. The default is 18830.
+3. **The device connects with a persistent session, twice, and does not subscribe again** (details in the protocol
+   notes). The front door asks for a clean session on every device connection and the broker subscribes the device
+   to its own command topics. Without this the commands were published and never delivered.
+4. **A redirect on a same-network device needs a Masquerade rule as well**, and a paused DNS override has to stay
+   paused: if the name resolves to the Home Assistant address the device never crosses the gateway and the redirect
+   never sees it. Both cost time on the first run and are in the add-on documentation.
+
+Enrolment learns the device's own login once, it survives a LocalPaw restart, and the fountain reconnects by itself
+without re-enrolment or a reboot (the open question about a restart is answered for this model).
+
 ## Open questions
 
 - ~~Port topology for the owner~~ **Decided 2026-12-07: a source-based router redirect** of the Dockstream's
   port-1883 traffic to LocalPaw's Petlibro port. Mosquitto and every other client stay as they are. The
   exact rule depends on the owner's router, which the wizard's guidance covers generically.
-- Whether a Petlibro device keeps working while LocalPaw restarts and the broker is briefly down. The
-  reference reports it falls back to the cached cloud address if the broker is unavailable even briefly (the
-  reason the internet is blocked); confirm on the Dockstream 2.
+- ~~Whether a Petlibro device keeps working while LocalPaw restarts~~ **Answered (Dockstream 2 Cordless):** it
+  reconnects by itself within about a minute; whether it falls back to a cached cloud address with its internet open
+  was not tested on purpose.
 - Whether `ATTR_PUSH_EVENT` must be echoed for the fountain (the reference says it works without).
 - Which cloud-originated messages exist beyond `DEVICE_CONFIG_SYNC`, `FEEDING_PLAN_SERVICE` and the commands:
   proxy mode's learning is how this gets answered, before any redaction rule is called complete.
