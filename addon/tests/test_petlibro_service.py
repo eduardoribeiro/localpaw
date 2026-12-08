@@ -592,3 +592,32 @@ async def test_the_light_schedule_fields_are_logged_once_so_their_format_can_be_
         await _report(svc, lightingStartTime="19:30")
     lines = [r.getMessage() for r in caplog.records if "light schedule fields" in r.getMessage()]
     assert len(lines) == 1 and "'19:30'" in lines[0] and "lightingTimes=" in lines[0]
+
+
+# ---- LPW-117: a device's family decides what it decodes, accepts and is allowed ----------------------------
+
+async def test_a_feeder_is_recognised_but_decodes_nothing_and_accepts_no_fountain_command():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.command_log = _Log()
+    await svc.handle(*beat(0, FEEDER, FEEDER_MODEL))
+    await svc.handle(t("event", serial=FEEDER, model=FEEDER_MODEL), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=0,
+                                                                       currentWeight=5, lightSwitch=1))
+    assert {k for k in svc.devices[FEEDER].readings} <= {"clock_offset_s"}, "no fountain reading is invented for a feeder"
+
+    async def publish(topic, payload):
+        raise AssertionError("nothing may be sent to a feeder for a fountain control")
+    svc.attach_publisher(publish)
+    for control in ("pump", "light", "flow_mode"):
+        receipt = await svc.command(FEEDER, control, True)
+        assert receipt.state.value == "rejected" and "feeder has no" in receipt.detail, control
+    assert "unknown control" in (await svc.command(FEEDER, "nonsense", True)).detail
+
+
+def test_every_model_belongs_to_exactly_one_family_and_control_names_are_unique():
+    from localpaw.manufacturers.petlibro import families
+    for model in protocol.MODELS.values():
+        assert sum(model in f.models for f in families.FAMILIES) == 1, model
+    names = [name for f in families.FAMILIES for name in f.controls]
+    assert len(names) == len(set(names)), "control_named() relies on it"
+    assert families.family_of("PLWF116").name == "fountain" and families.family_of("PLAF109").name == "feeder"
+    assert families.family_of("PLXX000") is None and families.family_of(None) is None

@@ -452,6 +452,6 @@ async def test_a_command_for_an_enrolled_but_silent_device_is_a_rejected_receipt
     r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "light", "on": False})
     body = await r.json()
     assert r.status == 200 and body["state"] == "rejected" and body["request_id"]
-    assert "not a connected Petlibro fountain" in body["detail"]
+    assert "not a connected Petlibro device" in body["detail"]
     again = await c.get(f"/api/commands/{body['request_id']}")
     assert again.status == 200 and (await again.json())["state"] == "rejected"

@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.14.1
+
+- **Petlibro: the shared code no longer assumes a fountain (LPW-117).** What differs between Petlibro's device
+  families (which models belong to it, how its reports decode, which controls it accepts, whether its clock may be
+  set) is now declared once, in `petlibro/families.py`; the service, the Home Assistant exporter, the device
+  cards and the command API look a device's family up instead of naming the fountain. Nothing changes for a
+  fountain: for the same device, the Home Assistant state document, entity list and every discovery payload are
+  byte-identical to 3.14.0. A feeder is now recognised as one (its clock offset is shown, its card says feeder) and
+  is refused a fountain control with a reason that says so (*this feeder has no 'pump' control*), where before the
+  refusal said it was not a fountain. This is the groundwork for the feeder tickets (LPW-104 and on): a feeder
+  still decodes no readings and has no controls until they land.
+
 ## 3.14.0
 
 - **Petlibro fountains: flow mode and the light schedule's state (LPW-101).** A Dockstream reports how its pump

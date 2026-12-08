@@ -18,8 +18,7 @@ FLOW_MODES = {name: code for code, name in FLOW_MODE_NAMES.items()}
 FLOW_MINUTES = range(1, 1441)
 
 
-class Refused(ValueError):
-    """A write that must not be sent, with the reason in words."""
+Refused = protocol.Refused  # kept under this name for callers that import it from here
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:

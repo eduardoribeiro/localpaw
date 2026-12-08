@@ -33,6 +33,10 @@ POST, SUB = "post", "sub"
 MAX_PAYLOAD = 64 * 1024
 
 
+class Refused(ValueError):
+    """A write that must not be sent, with the reason in words (any family's builders raise it)."""
+
+
 def model_for_serial(serial: str) -> str | None:
     """The MQTT model for a serial number, from its four-character prefix; None if unknown."""
     return MODELS.get((serial or "").strip().upper()[:4])

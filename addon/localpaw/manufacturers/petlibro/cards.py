@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from localpaw.manufacturers.petlibro import protocol
+from localpaw.manufacturers.petlibro import families, protocol
 
 #: The model code to the product's name, as far as the reference names it.
 NAMES = {
@@ -41,8 +41,8 @@ def card(dev: dict[str, Any]) -> dict[str, Any]:
         status = {"level": "ok", "text": "Online"}
     facts = [_fact(k, label, unit, readings[k]) for k, label, unit in FACTS if k in readings][:2]
     return {
-        "id": dev["serial"], "kind": "petlibro", "type": model.lower(), "category": "fountain"
-        if model in protocol.FOUNTAIN_MODELS else "feeder",
+        "id": dev["serial"], "kind": "petlibro", "type": model.lower(),
+        "category": family.category if (family := families.family_of(model)) else "feeder",
         "name": NAMES.get(model, "Petlibro device"), "online": online, "status": status, "alerts": alerts,
         "facts": facts, "actions": [], "via": "Local, through LocalPaw's Petlibro broker (experimental)",
         "last_seen": dev.get("last_seen"), "children": [],
