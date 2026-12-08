@@ -437,3 +437,17 @@ async def test_the_publisher_takes_petlibro_command_topics_out_of_the_petkit_str
     pub2 = HAPublisher(_EmptyRegistry(), {})
     pub2.add_command_route("localpaw/petlibro/", "x", broken)
     assert [m async for m in pub2._routed(stream())][0].topic == "localpaw/12/cmd/feed", "a bad command is dropped"
+
+
+async def test_a_command_for_an_enrolled_but_silent_device_is_a_rejected_receipt_with_a_reason(tmp_path):
+    """The panel reads one shape: 200 with a receipt, and the reason when nothing was sent."""
+    from localpaw.manufacturers.petkit.delivery import COMMAND_LOG
+    c, rt = await client(tmp_path)
+    rt.service.command_log = COMMAND_LOG  # what main/wiring.py does
+    rt.policy._devices[SERIAL] = {"username": "u", "password": "p"}
+    r = await c.post("/api/petlibro/command", json={"serial": SERIAL, "control": "light", "on": False})
+    body = await r.json()
+    assert r.status == 200 and body["state"] == "rejected" and body["request_id"]
+    assert "not a connected Petlibro fountain" in body["detail"]
+    again = await c.get(f"/api/commands/{body['request_id']}")
+    assert again.status == 200 and (await again.json())["state"] == "rejected"
