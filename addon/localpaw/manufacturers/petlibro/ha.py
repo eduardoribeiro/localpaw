@@ -21,14 +21,19 @@ ENTITIES: dict[str, tuple[str, str, dict[str, Any]]] = {
                                                   "icon": "mdi:water-percent"}),
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
-    "pump_on": ("binary_sensor", "Pump", {"device_class": "running"}),
-    "light_on": ("binary_sensor", "Light", {"device_class": "light"}),
+    "pump_on": ("switch", "Pump", {"icon": "mdi:pump"}),
+    "light_on": ("switch", "Light", {"icon": "mdi:led-on"}),
     "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
+
+#: The states key a switch is bound to, and the control name its command carries.
+CONTROL_OF = {"pump_on": "pump", "light_on": "light"}
+#: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
+OLD_BINARY_SENSORS = ("pump_on", "light_on")
 
 NAMES = {"PLWF106": "Dockstream 2", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID"}
 
@@ -69,6 +74,15 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
                              "payload_not_available": "offline"},
             **extra,
         }
+        if component == "switch":
+            uid = f"petlibro_{serial}_{CONTROL_OF[key]}"
+            payload["unique_id"] = payload["object_id"] = uid
+            payload["value_template"] = f"{{{{ 'ON' if value_json.{key} else 'OFF' }}}}"
+            payload["state_on"], payload["state_off"] = "ON", "OFF"
+            payload["payload_on"], payload["payload_off"] = "ON", "OFF"
+            payload["command_topic"] = f"{root}/cmd/{CONTROL_OF[key]}"
+            out.append((f"{prefix}/switch/{uid}/config", payload))
+            continue
         if component == "binary_sensor":
             payload["value_template"] = f"{{{{ 'ON' if value_json.{key} else 'OFF' }}}}"
             payload["payload_on"], payload["payload_off"] = "ON", "OFF"
@@ -79,7 +93,8 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
 
 
 class PetlibroHA:
-    """Publishes Petlibro devices through the existing Home Assistant publisher's MQTT connection."""
+    """Publishes Petlibro devices through the existing Home Assistant publisher's MQTT connection, and carries
+    the pump and light switches' commands back (`handle_command`)."""
 
     def __init__(self, publisher: Any, prefix: str = "homeassistant") -> None:
         self._pub = publisher
@@ -87,6 +102,30 @@ class PetlibroHA:
         self._announced: dict[str, list[str]] = {}
         self._state: dict[str, str] = {}
         self._availability: dict[str, str] = {}
+        self._cleared: set[str] = set()
+
+    async def handle_command(self, topic: str, payload: bytes, command: Any) -> None:
+        """One message on `localpaw/petlibro/<serial>/cmd/<control>`. `command(serial, control, on)` does it.
+
+        Only the exact payloads `ON` and `OFF` are obeyed; anything else is logged and dropped. A refusal is
+        logged with its reason (the receipt keeps it), because from Home Assistant it only looks like a switch
+        that flips back.
+        """
+        parts = topic.split("/")
+        if len(parts) != 5 or parts[:2] != ["localpaw", "petlibro"] or parts[3] != "cmd":
+            return
+        serial, control = parts[2], parts[4]
+        word = payload.decode("utf-8", "replace").strip().upper() if isinstance(payload, (bytes, bytearray)) else ""
+        if control not in ("pump", "light") or word not in ("ON", "OFF"):
+            log.warning("Petlibro: ignored command %r on %s", word[:20], topic)
+            return
+        try:
+            receipt = await command(serial, control, word == "ON")
+        except ValueError as exc:
+            log.warning("Petlibro: %s %s refused: %s", serial, control, exc)
+            return
+        log.info("Petlibro %s %s %s: %s (%s)", serial, control, word.lower(), receipt["state"], receipt.get("detail", ""))
+        # The switch shows what the device last reported, so a refused or unanswered command flips back by itself.
 
     def reset(self) -> None:
         """Forget what was published (Home Assistant dropped its registry): the next `sync` announces it all."""
@@ -112,6 +151,12 @@ class PetlibroHA:
         doc = state_document(dev)
         keys = [k for k in ENTITIES if k in doc]
         if keys and keys != self._announced.get(serial):
+            if serial not in self._cleared:
+                # 3.10.0 published the pump and light as binary sensors; an empty retained config removes them.
+                for old in OLD_BINARY_SENSORS:
+                    await self._pub.publish_raw(
+                        f"{self._prefix}/binary_sensor/petlibro_{serial}_{old}/config", "", retain=True)
+                self._cleared.add(serial)
             for topic, payload in discovery(dev, keys, self._prefix):
                 if not await self._pub.publish_raw(topic, json.dumps(payload), retain=True):
                     return

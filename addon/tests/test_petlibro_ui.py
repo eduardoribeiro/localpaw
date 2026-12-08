@@ -19,7 +19,7 @@ def test_the_wizard_has_a_petlibro_method_with_the_redirect_the_serial_and_the_w
 
 def test_the_wizard_says_it_is_experimental_and_reading_only():
     w = js("wizard.js")
-    assert "Experimental" in w and "Reading only for now" in w
+    assert "Experimental" in w and "checked on one Dockstream 2 Cordless" in w
 
 
 def test_the_enrol_button_follows_the_serial_being_typed():

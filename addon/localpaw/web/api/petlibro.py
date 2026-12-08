@@ -1,7 +1,7 @@
 """The panel's Petlibro endpoints (ADR-0013). Nothing here ever returns a credential.
 
 `GET /api/petlibro` the state, `POST /api/petlibro/enrol {serial, seconds?}` opens the enrolment window for
-one serial, `DELETE /api/petlibro/enrol` closes it, `POST /api/petlibro/forget {serial}` removes a device and
+one serial, `DELETE /api/petlibro/enrol` closes it, `POST /api/petlibro/command` switches a fountain's pump or light, `POST /api/petlibro/forget {serial}` removes a device and
 its learned credentials. They sit behind the panel's own authentication like every other write.
 """
 from __future__ import annotations
@@ -42,6 +42,25 @@ async def api_petlibro_enrol(request: web.Request) -> web.Response:
     seconds = to_float(body.get("seconds"), DEFAULT_ENROL_SECONDS) or DEFAULT_ENROL_SECONDS
     try:
         return web.json_response(runtime.enrol(serial, seconds))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
+async def api_petlibro_command(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/command {serial, control: "pump"|"light", on: true|false}` -> the receipt.
+
+    Answers 200 with the receipt whatever it says (a refusal is a `rejected` receipt, so a caller reads one
+    shape); 400 only for a malformed request. Follow it at `GET /api/commands/{request_id}`.
+    """
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None or not isinstance(body.get("on"), bool) or body.get("control") not in ("pump", "light"):
+        return web.json_response({"error": "expected {serial, control: pump|light, on: true|false}"}, status=400)
+    try:
+        return web.json_response(await runtime.command(str(body.get("serial") or "").strip(), body["control"],
+                                                       body["on"]))
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 

@@ -310,8 +310,8 @@ Another device, or the same one with a different login, is refused: an enrolled 
 PetKit topic, and the reverse.
 
 What works now: connecting (including the MQTT 3.1 hello the Cordless sends), answering the device's time request and
-start event, showing what it reports on the Devices page, and read-only Home Assistant entities (water, battery, pump,
-light, low water, filter date, signal). What does not: controls, history, a proxy to Petlibro's cloud, and every model
+start event, showing what it reports on the Devices page, and Home Assistant entities (water, battery, low water, filter date, signal, and the pump and light as switches,
+which are **not yet verified on a real device**; each switch leaves a receipt under *Commands*). What does not: history, a proxy to Petlibro's cloud, and every model
 other than the Dockstream 2 family (checked on a Dockstream 2 Cordless only). Please report what your device does, with the log.
 
 ### The redirect on a UniFi gateway

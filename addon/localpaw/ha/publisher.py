@@ -101,6 +101,7 @@ class HAPublisher:
         """
         self._registry = registry
         self._replay_hooks: list[Any] = []
+        self._routes: list[tuple[str, str, Any]] = []
         self._ble_registry = ble_registry
         self._hub = hub
         #: The camera sidecar, assigned by `main.py` once both exist. Public and
@@ -186,12 +187,14 @@ class HAPublisher:
                     await self._publish_all_discovery()
 
                     await client.subscribe("localpaw/+/cmd/+")
+                    for _, subscription, _ in self._routes:
+                        await client.subscribe(subscription)
                     log.info("Subscribed to localpaw/+/cmd/+")
 
                     # aiomqtt signals a lost connection by raising MqttError out
                     # of the message iterator — that one must reach the handler
                     # below, unlike a per-command failure.
-                    await self._commands.consume_commands(client.messages,
+                    await self._commands.consume_commands(self._routed(client.messages),
                                                           (aiomqtt.MqttError,))
 
             except Exception as e:
@@ -321,9 +324,30 @@ class HAPublisher:
         log.info("Unpublished %d discovery configs for %s (id=%d)",
                  len(entities), device.device_type, device.petkit_id)
 
+    async def _routed(self, messages: Any):
+        """The message stream the PetKit router sees: other manufacturers' command topics are taken out first."""
+        async for message in messages:
+            topic = str(message.topic)
+            for prefix, _, handler in self._routes:
+                if topic.startswith(prefix):
+                    try:
+                        await handler(topic, bytes(message.payload or b""))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:  # noqa: BLE001 - one bad command must not force a reconnect
+                        log.exception("A routed command on %s failed", topic)
+                    break
+            else:
+                yield message
+
     async def publish_raw(self, topic: str, payload: Any, *, retain: bool = True) -> bool:
         """Publish one message for another manufacturer's entities. Never raises; says whether it went out."""
         return await self._emit(topic, payload, retain=retain)
+
+    def add_command_route(self, prefix: str, subscription: str, handler: Any) -> None:
+        """Hand every command message whose topic starts with `prefix` to `handler(topic, payload)` instead of the
+        PetKit router, and subscribe to `subscription` for them. Another manufacturer's controls live here."""
+        self._routes.append((prefix, subscription, handler))
 
     def add_replay_hook(self, hook: Any) -> None:
         """Call `hook()` (a coroutine function) after every (re)connect, once discovery is replayed, so other
