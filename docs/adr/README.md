@@ -20,4 +20,4 @@ not yet implemented) or `superseded`.
 | [0011](0011-optional-panel-authentication.md) | Optional panel authentication | proposed |
 | [0012](0012-direct-ble-transport.md) | Direct Bluetooth transport for accessories | accepted, hardware-verified |
 | [0013](0013-petlibro-transport.md) | Petlibro: how the devices reach LocalPaw | accepted, hardware-verified on one Dockstream 2 Cordless |
-| [0014](0014-dns-redirection.md) | DNS redirection: rule registry, list exports, optional responder | proposed |
+| [0014](0014-dns-redirection.md) | DNS redirection: LocalPaw sets the rules for the devices you add | proposed |

@@ -285,15 +285,18 @@ Owner's next manufacturer (2026-12-07): replace the second add-on they run for a
 
 ## DNS redirection (ADR-0014)
 
-Owner's idea (2026-12-08): let LocalPaw carry the names each integration needs redirected or blocked, publish them for the owner's DNS server, and optionally answer DNS itself, so that pointing a device here does not need a router that can do NAT rules. Decision and corrections to the draft in [ADR-0014](docs/adr/0014-dns-redirection.md); epic LPW-118. **Proposed, nothing built.**
+Owner's goal (2026-12-08): turn on the brand you own, add your devices, and LocalPaw sets the rules itself, like a built-in Pi-hole, instead of the owner writing router NAT rules or DNS overrides. Decision in [ADR-0014](docs/adr/0014-dns-redirection.md); epic LPW-118. **Proposed, nothing built.**
 
 - [ ] **ADR-0014 and this plan** (LPW-119, documentation only, no release).
-- [ ] **Rule registry** (LPW-120): per-integration rules with the port the device dials and a grade; a redirect is withheld when LocalPaw does not serve that port on the advertised address.
-- [ ] **Advertised address** (LPW-122): from the existing LAN detection, shown and overridable, never guessed.
-- [ ] **List exports** (LPW-121): hosts, AdGuard Home and dnsmasq formats with ETags, on a LAN-reachable path with nothing private; a panel page to copy them.
-- [ ] **Optional DNS responder** (LPW-123): off by default, owner-named upstreams only, private sources only, port 53 unmapped by default, non-fatal bind; **TCP** after it (LPW-124).
-- [ ] **Diagnostics** (LPW-125): per-rule hits and clients behind the panel, and a hint when an online device never asks.
-- [ ] **Guides** (LPW-126): Pi-hole, AdGuard Home, UniFi, OpenWrt, an IoT network, conditional forwarding, and what DNS cannot do.
+- [ ] **Rule registry** (LPW-120): each integration declares the names its devices dial, with the port and a grade.
+- [ ] **LocalPaw's address** (LPW-122): from the existing LAN detection, shown and overridable, never guessed.
+- [ ] **LocalPaw's own DNS server** (LPW-123): rules from the devices added, everything else forwarded to the resolver the owner names; off until turned on, private sources only, port 53 mapped by the owner, a busy port stops nothing else. Then **TCP** (LPW-124).
+- [ ] **Rules per device** (LPW-130): only the devices added are redirected, so phones keep reaching the real cloud.
+- [ ] **Wizard step** (LPW-129): point the router's DHCP DNS at LocalPaw once (ideally the IoT network only), then check the device's own query arrives.
+- [ ] **Diagnostics** (LPW-125): hits per rule and device, and a hint when an online device never asks (it ignores DNS; router rule needed).
+- [ ] **Petlibro and port 1883** (LPW-132): DNS cannot change a port, and Mosquitto owns 1883 on HA OS; the wizard offers moving Mosquitto's external port or the router rule.
+- [ ] **AdGuard Home or Pi-hole set automatically** (LPW-131), opt-in, through their API, touching only LocalPaw's own entries.
+- [ ] **Lists for other DNS servers** (LPW-121), the manual path, and **guides** (LPW-126).
 - [ ] **Hardware checks** (LPW-127, hardware-gated) and **which names to block**, graded with evidence (LPW-128).
 
 ## Pets and identity
