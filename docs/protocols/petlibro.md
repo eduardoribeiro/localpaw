@@ -98,6 +98,8 @@ scheduled, 2 feed now, 3 the button), `WAREHOUSE_DOOR_EVENT`, `PET_IDENTIFY_EVEN
 
 LocalPaw (3.15.0, LPW-104 first slice) acknowledges `GRAIN_OUTPUT_EVENT` and `WET_GRAIN_OUTPUT_EVENT` repeating `execStep`, and keeps `finished`, `actualGrainNum` and `type` as the last meal; no feeder attribute name is read, because none is confirmed. Nothing that moves food is sent yet. All of it is `reported` and unseen on a feeder.
 
+**Feeding plan (3.16.0, LPW-104 second slice).** LocalPaw stores the owner's plan (local times, local weekdays, portions: 1 to 5 on the One RFID, 1 to 12 on the Granary) and shows the next meal. It is **not sent**: the feeder keeps running the plan it has, so the API says `on_device: false` and the LPW-110 clock guard does not trust it. `plans.utc_form` is the conversion the sender will need: the device's plan is UTC and `repeatDay` is the weekday of the UTC time, so a local time on the far side of UTC midnight moves a day (local 20:00 Monday in UTC-5 is 01:00 Tuesday), and because the device holds a fixed UTC time, the same local meal shifts an hour at a daylight-saving change until the plan is sent again.
+
 **Clock (`inferred`, LPW-110).** Every message carries `ts`, the sender's clock in milliseconds; LocalPaw reads it
 from heartbeats as the device's offset (shown as a diagnostic, for every model). A feeder more than 30 s out is
 sent the time answer unasked, unless a scheduled feed lies between its clock and the true time (a jump would skip

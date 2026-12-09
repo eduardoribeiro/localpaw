@@ -455,3 +455,57 @@ async def test_a_command_for_an_enrolled_but_silent_device_is_a_rejected_receipt
     assert "not a connected Petlibro device" in body["detail"]
     again = await c.get(f"/api/commands/{body['request_id']}")
     assert again.status == 200 and (await again.json())["state"] == "rejected"
+
+
+# ---- LPW-104: the feeding plan API (stored and shown, never sent) -------------------------------------------
+
+FEEDER_SERIAL = "AF06ABC1234BD0001"
+from localpaw.manufacturers.petlibro import plans as plans_module  # noqa: E402
+
+
+async def test_a_feeding_plan_is_stored_shown_with_its_next_meal_and_is_not_on_the_device(tmp_path):
+    c, rt = await client(tmp_path)
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    r = await c.get(f"/api/petlibro/plan?serial={FEEDER_SERIAL}")
+    got = await r.json()
+    assert r.status == 200 and got["stored"] is False and got["meals"] == [] and got["on_device"] is False
+    plan = {"serial": FEEDER_SERIAL, "meals": [{"at": "08:00", "days": [0, 1, 2, 3, 4, 5, 6], "portions": 2}]}
+    r = await c.put("/api/petlibro/plan", json=plan)
+    got = await r.json()
+    assert r.status == 200 and got["stored"] is True and got["on_device"] is False
+    assert got["meals"][0]["portions"] == 2 and isinstance(got["next_meal_at"], float) and got["next_meal_portions"] == 2
+    assert "not been sent" in got["note"]
+    # it appears as the device's next meal, and survives a restart of the runtime
+    dev = next(d for d in rt.devices() if d["serial"] == FEEDER_SERIAL)
+    assert dev["readings"]["next_meal_at"] == got["next_meal_at"]
+    again = runtime(tmp_path)
+    again.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    assert again.plan(FEEDER_SERIAL)["meals"][0]["at"] == "08:00"
+
+
+async def test_a_bad_plan_a_fountain_and_an_unknown_device_are_refused_and_nothing_is_stored(tmp_path):
+    c, rt = await client(tmp_path)
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    rt.policy._devices[SERIAL] = {"username": "u", "password": "p"}
+    for body, why in (({"serial": FEEDER_SERIAL, "meals": [{"at": "8am", "portions": 1}]}, "bad time"),
+                      ({"serial": FEEDER_SERIAL, "meals": [{"at": "08:00", "portions": 99}]}, "too many portions"),
+                      ({"serial": FEEDER_SERIAL}, "no meals"),
+                      ({"serial": SERIAL, "meals": []}, "a fountain has no plan"),
+                      ({"serial": "AF06NOTENROLLED0", "meals": []}, "not enrolled")):
+        r = await c.put("/api/petlibro/plan", json=body)
+        assert r.status == 400, why
+    assert rt.plans.get(FEEDER_SERIAL) is None and rt.plans.get(SERIAL) is None
+    with pytest.raises(plans_module.PlanError, match="only a feeder"):
+        rt.set_plan(SERIAL, [])
+    off, _ = await client(tmp_path, enabled=False)
+    assert (await off.put("/api/petlibro/plan", json={"serial": FEEDER_SERIAL, "meals": []})).status == 409
+    assert (await off.get(f"/api/petlibro/plan?serial={FEEDER_SERIAL}")).status == 409
+
+
+async def test_forgetting_a_device_forgets_its_plan(tmp_path):
+    _, rt = await client(tmp_path)
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    rt.set_plan(FEEDER_SERIAL, [{"at": "08:00", "portions": 1}])
+    assert rt.plans.get(FEEDER_SERIAL) is not None
+    rt.forget(FEEDER_SERIAL)
+    assert rt.plans.get(FEEDER_SERIAL) is None

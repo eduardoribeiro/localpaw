@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.16.0
+
+- **Petlibro feeders: LocalPaw keeps a feeding plan and shows the next meal (LPW-104, second slice).** For a One
+  RFID or a Granary feeder, `PUT /api/petlibro/plan` stores the owner's plan: meals at a **local** time, on some
+  weekdays, a number of portions each (1 to 5 on the One RFID, 1 to 12 on the Granary; a model whose range is not
+  known has no plan), and `GET /api/petlibro/plan?serial=` reads it back. Home Assistant gets a **Next meal**
+  sensor for a feeder that has a plan. **The plan is stored and shown only: it is not sent to the feeder**, which
+  keeps running the plan it already has, and the response says so (`on_device: false`). Because of that the clock
+  guard from 3.13.0 still holds a drifted feeder rather than trusting this plan; it will start using it once a plan
+  is sent. The conversion a sender will need is written and tested now: a device's plan is in **UTC** with the
+  weekday *of the UTC time*, so a local 20:00 Monday in New York is a Tuesday plan, and the same local meal is an
+  hour different in summer, so a plan has to be sent again when the clocks change. No panel editor yet. Fixture-tested,
+  hardware-unverified: no feeder is on hand.
+
 ## 3.15.0
 
 - **Petlibro feeders: LocalPaw now answers a feeder and records what it fed (LPW-104, first slice).** A feeder
