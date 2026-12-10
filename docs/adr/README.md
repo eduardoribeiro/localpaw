@@ -22,3 +22,4 @@ not yet implemented) or `superseded`.
 | [0013](0013-petlibro-transport.md) | Petlibro: how the devices reach LocalPaw | accepted, hardware-verified on one Dockstream 2 Cordless |
 | [0014](0014-dns-redirection.md) | DNS redirection: LocalPaw sets the rules for the devices you add | proposed |
 | [0015](0015-bluetooth-routes.md) | Bluetooth accessories: through Home Assistant, the LocalPaw base, or the relay | proposed |
+| [0016](0016-home-assistant-sign-in.md) | Sign in to the panel and MCP through Home Assistant | proposed; supersedes the token-only part of 0011 for installs with HA |
