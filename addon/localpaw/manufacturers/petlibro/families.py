@@ -33,6 +33,9 @@ class Control:
     build: Builder
     parse: Callable[[str], Any]
     kind: str = "value"
+    #: Moves something physical. Never retried or queued, and only one may be in flight per device: a second ask while
+    #: the first is unanswered is refused, so a double tap cannot feed twice.
+    actuator: bool = False
 
 
 def _parse_switch(text: str) -> Any:
@@ -91,8 +94,18 @@ FOUNTAIN = Family(
     },
 )
 
+def _parse_portions(text: str) -> Any:
+    try:
+        number = float(text.strip())
+    except ValueError:
+        return None
+    return int(number) if 0 < number < 1000 and number == int(number) else None
+
+
 FEEDER = Family(
     "feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=feeder.decode_attributes,
+    controls={"feed_now": Control("x-petlibro.feed-now", "feed_now", feeder.feed_now, _parse_portions,
+                                  actuator=True)},
     events={cmd: feeder.decode_grain_output for cmd in feeder.ACKED_EVENTS},
     acks=feeder.ACKED_EVENTS, sets_clock=True,
 )

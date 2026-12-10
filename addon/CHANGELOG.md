@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.18.0
+
+- **Petlibro feeders: Feed Now (LPW-104, third slice).** A One RFID or Granary feeder's card in the panel has a
+  **Feed now** button with a portions picker (1 to 5 on the One RFID, 1 to 12 on the Granary; a model whose range is
+  not known, like the Polar, has no button and refuses). It asks you to confirm, then sends `MANUAL_FEEDING_SERVICE`
+  with `grainNum` **once**: it is never retried and never queued, the feeder must have been heard in the last five
+  minutes, and a second ask while the first is unanswered is refused, so a double tap cannot feed twice. The receipt
+  goes `sent`, `acknowledged` when the feeder answers, and `confirmed` only when its dispense event (type "feed now")
+  says it finished, or `failed` if it says it did not. With no word after 90 seconds it is `unknown`: check the bowl
+  before asking again. Also in the API: `POST /api/petlibro/command {serial, control: "feed_now", value: portions}`.
+  **Not available from Home Assistant**: a command topic can hold a retained message that would feed again at every
+  reconnect, so the topic is ignored for Feed Now. `reported`: the message comes from another project's notes and
+  has not been seen on a feeder here; fixture-tested only, hardware-gated.
+
 ## 3.17.1
 
 - **A fountain read through a Bluetooth proxy no longer shows as unavailable while a PetKit device still relays it
