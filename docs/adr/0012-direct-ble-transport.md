@@ -1,5 +1,9 @@
 # ADR-0012 — Direct Bluetooth transport for accessories
 
+> **Amended by [ADR-0015](0015-bluetooth-routes.md) (2026-12-10).** An ESPHome proxy answers only its one
+> subscriber, so LocalPaw cannot share a proxy with Home Assistant: the direct ESPHome route works only through a
+> proxy Home Assistant does not use. Home Assistant users reach accessories through Home Assistant's Bluetooth.
+
 Status: accepted (2026-12-06), **hardware-verified 2026-12-07**. The owner's CTW3, reached through a Kiosk
 ESPHome Bluetooth proxy with the secret the HA PetKit BLE integration had set for it (recovered from an HA
 backup's `.storage/core.config_entries` after the secret the PetKit account knows had been superseded),
