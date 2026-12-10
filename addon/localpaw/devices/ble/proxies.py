@@ -18,6 +18,14 @@ from localpaw.devices.ble.gatt import GattLink, LinkError
 
 log = logging.getLogger(__name__)
 
+class ProxiesFailed(LinkError):
+    """Every configured proxy tried and none connected. `failures` is `(proxy, reason)` per proxy, in the order tried."""
+
+    def __init__(self, failures: list[tuple[str, str]]) -> None:
+        self.failures = failures
+        super().__init__("no Bluetooth proxy could connect: " + "; ".join(f"{h}: {m}" for h, m in failures))
+
+
 #: How long a proxy that is not the last choice gets to connect before the next is tried.
 FALLBACK_TIMEOUT = 10.0
 
@@ -106,7 +114,7 @@ class ProxySet:
             return link
         if len(failures) == 1:
             raise LinkError(failures[0][1])
-        raise LinkError("no Bluetooth proxy could connect: " + "; ".join(f"{h}: {m}" for h, m in failures))
+        raise ProxiesFailed(failures)
 
     async def close(self) -> None:
         await asyncio.gather(*(b.close() for b in self._backends), return_exceptions=True)

@@ -68,6 +68,24 @@ class BleBackend(Protocol):
     async def close(self) -> None: ...
 
 
+#: After this many failed attempts in a row the panel stops saying "will retry" and suggests what to try.
+HINT_AFTER_FAILURES = 3
+
+#: Said when a link keeps failing. Possibilities, not a diagnosis: from here they all look the same.
+FAILURE_HINT = ("Several attempts in a row have failed. Check that the accessory is powered and within reach "
+                "of a proxy (a proxy closer to it, or restarting the proxy, often helps), and that no other "
+                "device is holding its one Bluetooth connection.")
+
+
+def explain(error: str, proxies: list[tuple[str, str]]) -> str:
+    """The one-sentence version of a failure for the panel; the raw reasons stay behind a disclosure."""
+    if proxies:
+        names = ", ".join(h for h, _ in proxies)
+        return (f"No Bluetooth proxy could connect to it (tried {names}). It may be out of range, switched "
+                "off, or already connected to another device.")
+    return error
+
+
 UpdateHook = Callable[[BLEDevice], Awaitable[None]]
 
 #: What an accessory calls itself over the air, longest prefix first. Only what has been seen or
@@ -96,6 +114,8 @@ class DirectBLE:
         self.last: dict[int, dict[str, Any]] = {}
         self._next_try: dict[int, float] = {}
         self._failures: dict[int, int] = {}
+        #: Per accessory id: when it last answered, since this add-on started (`last` is overwritten by a failure).
+        self._last_ok_at: dict[int, float] = {}
 
     @property
     def enabled(self) -> bool:
@@ -217,11 +237,14 @@ class DirectBLE:
             message = f"unexpected error: {type(exc).__name__}: {exc}"
             log.exception("Direct %s of %s (id=%d) failed unexpectedly", what, dev.ble_type.upper(),
                           dev.petkit_id)
-        self._record(dev, False, message)
+        self._record(dev, False, message, list(getattr(exc, "failures", ())))
 
-    def _record(self, dev: BLEDevice, ok: bool, error: str = "") -> None:
-        self.last[dev.petkit_id] = {"ok": ok, "error": error, "at": time.time()}
+    def _record(self, dev: BLEDevice, ok: bool, error: str = "",
+                proxies: list[tuple[str, str]] | None = None) -> None:
+        now = time.time()
+        self.last[dev.petkit_id] = {"ok": ok, "error": error, "at": now, "proxies": proxies or []}
         if ok:
+            self._last_ok_at[dev.petkit_id] = now
             self._failures.pop(dev.petkit_id, None)
         else:
             self._failures[dev.petkit_id] = self._failures.get(dev.petkit_id, 0) + 1
@@ -239,6 +262,8 @@ class DirectBLE:
             self._record(dev, False, "the accessory connected but sent nothing this add-on can read")
             return False
         self._record(dev, True)
+        # A reading the owner asked for counts as the poll: the next one is a full interval away.
+        self._next_try[dev.petkit_id] = time.time() + max(MIN_POLL_SECONDS, int(dev.interval or 240))
         return True
 
     async def write(self, dev: BLEDevice, cmd: int, payload: bytes) -> bool:
@@ -319,5 +344,13 @@ class DirectBLE:
     def view(self, dev: BLEDevice) -> dict[str, Any]:
         """What the panel shows about this accessory's direct link."""
         last = self.last.get(dev.petkit_id) or {}
+        failures = self._failures.get(dev.petkit_id, 0)
+        proxies = last.get("proxies") or []
+        failed = last.get("ok") is False
         return {"enabled": self.enabled, "last_ok": last.get("ok"), "last_error": last.get("error", ""),
-                "last_at": last.get("at")}
+                "last_at": last.get("at"),
+                "summary": explain(last.get("error", ""), proxies) if failed else "",
+                "proxies": [{"proxy": h, "error": m} for h, m in proxies],
+                "failures": failures, "last_success_at": self._last_ok_at.get(dev.petkit_id),
+                "next_try_at": self._next_try.get(dev.petkit_id) if self.enabled else None,
+                "hint": FAILURE_HINT if failures >= HINT_AFTER_FAILURES else ""}

@@ -174,8 +174,20 @@ onAction('copy-url', el => {
 });
 
 onAction('ble-read-now', async el => {
+  // A direct read waits for a Bluetooth connection, which can take half a minute: say so, and say how it ended.
+  const label = el.textContent;
+  el.disabled = true;
+  el.textContent = 'Reading…';
   const r = await api('ble/' + el.dataset.id + '/poll', { method: 'POST' });
-  toast(r && r.ok ? 'Asked the relay for a reading' : 'Error: ' + ((r && r.error) || '?'));
+  el.disabled = false;
+  el.textContent = label;
+  if (r && r.ok)
+    toast(
+      r.via === 'bluetooth proxy'
+        ? 'Read it through the Bluetooth proxy'
+        : 'Asked the relay for a reading',
+    );
+  else toast('Error: ' + ((r && r.error) || '?'));
   loadDevices();
 });
 onToggle('acc-panel', el => {
@@ -470,14 +482,37 @@ const renderPanelBody = d => withTabs(d.id, renderPanelSections(d), true);
 
 // How this accessory is reached: through a PetKit device that relays for it (the default), or directly
 // through a Bluetooth proxy near it. The switch is the only place the choice is made after adding it.
+function directDetail(link) {
+  const when = t => (t ? esc(relTime(t)) : '');
+  const parts = [];
+  parts.push(
+    link.last_success_at
+      ? `Last read ${when(link.last_success_at)}.`
+      : 'It has not been read since LocalPaw started.',
+  );
+  if (link.last_ok === false) {
+    parts.push(
+      `<span class="mut">The last attempt ${when(link.last_at)} failed: ${esc(link.summary || link.last_error)}</span>`,
+    );
+    const n = link.failures || 0;
+    if (n) parts.push(`${n} failed attempt${n === 1 ? '' : 's'} in a row.`);
+    if (link.next_try_at) parts.push(`LocalPaw tries again ${esc(relUntil(link.next_try_at))}.`);
+    if (link.hint) parts.push(`<span class="mut">${esc(link.hint)}</span>`);
+    if ((link.proxies || []).length)
+      parts.push(
+        '<details><summary>What each proxy said</summary><ul>' +
+          link.proxies.map(p => `<li><code>${esc(p.proxy)}</code>: ${esc(p.error)}</li>`).join('') +
+          '</ul></details>',
+      );
+  } else if (link.next_try_at) parts.push(`Next reading ${esc(relUntil(link.next_try_at))}.`);
+  return ' ' + parts.join(' ');
+}
+
 function connectionCard(a) {
   const direct = a.transport === 'direct';
   const link = a.direct || {};
   const state = direct
-    ? `Read directly through the Bluetooth proxy${link.last_at ? `, last attempt ${esc(relTime(link.last_at))}` : ''}.` +
-      (link.last_ok === false && link.last_error
-        ? ` <span class="mut">It failed: ${esc(link.last_error)}</span>`
-        : '')
+    ? `Read directly through the Bluetooth proxy.${directDetail(link)}`
     : `Relayed by ${a.parent_name ? esc(a.parent_name) : 'no device'}.`;
   let action = '';
   if (direct)
@@ -551,7 +586,7 @@ function accSections(a) {
       ? `<div class="card"><h3>Actions${help(
           'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away. The rest are the accessory’s own — a filter reset carries no settings and is the one write that works before it has ever reported.',
         )}</h3>
-    <div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">Read now</button>${actions
+    <div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">${a.direct && a.direct.last_ok === false ? 'Retry now' : 'Read now'}</button>${actions
       .map(
         e =>
           `<button class="act" data-action="press-entity" data-id="${esc(a.petkit_id)}" data-key="${esc(e.key)}" data-kind="ble" data-name="${esc(e.name)}">${esc(e.name)}</button>`,

@@ -5,7 +5,8 @@ import base64
 import pytest
 
 from localpaw.devices.ble import BLERegistry
-from localpaw.devices.ble.direct import BACKOFF_CAP_SECONDS, DirectBLE
+from localpaw.devices.ble.direct import BACKOFF_CAP_SECONDS, DirectBLE, HINT_AFTER_FAILURES
+from localpaw.devices.ble.proxies import ProxiesFailed
 from localpaw.devices.ble.framing import raw_ble_frame
 from localpaw.devices.ble.gatt import CMD_TIME_SYNC, CMD_VERIFY, LinkError
 from tests.test_ble_gatt import FakeLink
@@ -186,6 +187,35 @@ async def test_an_unexpected_error_in_one_accessory_is_recorded_and_does_not_esc
     assert await direct.poll_once() == 1, "the pass survives and counts the attempt"
     assert await direct.probe("ctw3", MAC, "aabbccddeeff") == {
         "ok": False, "error": "unexpected error: RuntimeError: library bug"}
+
+
+async def test_the_link_view_says_when_it_last_worked_what_failed_and_when_it_tries_next():
+    direct, backend, dev, _ = setup(ctw3({RIGHT}))
+    assert await direct.read(dev) is True
+    ok = direct.view(dev)
+    assert ok["last_success_at"] and ok["failures"] == 0 and ok["summary"] == "" and ok["hint"] == ""
+    assert ok["next_try_at"] > ok["last_success_at"], "an asked-for reading pushes the next poll out"
+
+    async def refuse(*a, **k):
+        raise ProxiesFailed([("192.168.0.182", "timed out"), ("192.168.0.46", "timed out")])
+    backend.connect = refuse
+    for _ in range(HINT_AFTER_FAILURES):
+        assert await direct.read(dev) is False
+    bad = direct.view(dev)
+    assert bad["last_ok"] is False and bad["failures"] == HINT_AFTER_FAILURES
+    assert bad["last_success_at"] == ok["last_success_at"], "a failure does not forget the last success"
+    assert "192.168.0.182" in bad["summary"] and "timed out" not in bad["summary"]
+    assert bad["proxies"] == [{"proxy": "192.168.0.182", "error": "timed out"},
+                              {"proxy": "192.168.0.46", "error": "timed out"}]
+    assert bad["hint"], "after a few failures in a row the panel suggests what to try"
+
+
+async def test_one_failure_keeps_its_own_sentence_and_shows_no_hint_yet():
+    direct, backend, dev, _ = setup(ctw3({b"\x09" * 8}))
+    assert await direct.read(dev) is False
+    view = direct.view(dev)
+    assert "rejected" in view["summary"] and view["proxies"] == [] and view["hint"] == ""
+    assert view["failures"] == 1
 
 
 # --- the registry ---------------------------------------------------------------------------------

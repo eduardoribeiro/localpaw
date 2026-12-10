@@ -57,6 +57,14 @@ function relTime(t) {
   if (s < 86400) return Math.floor(s / 3600) + 'h ago';
   return Math.floor(s / 86400) + 'd ago';
 }
+// The same for a moment still ahead: "in 4m". Anything already due reads as "any moment now".
+function relUntil(t) {
+  const s = Math.floor(t - Date.now() / 1000);
+  if (s < 5) return 'any moment now';
+  if (s < 60) return 'in ' + s + 's';
+  if (s < 3600) return 'in ' + Math.ceil(s / 60) + 'm';
+  return 'in ' + Math.ceil(s / 3600) + 'h';
+}
 function fmtBytes(n) {
   if (n == null) return '—';
   if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
