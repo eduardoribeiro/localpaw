@@ -14,7 +14,9 @@
   address (for example a DNS rule pointing the real name at LocalPaw) is refused, not looped. **Off by default.
   Relay, which would deliver anything to the device, is not built, and the setting refuses it.** Fixture-tested
   against a fake cloud only; nothing has contacted Petlibro's real servers, and turning it on will send your device's
-  telemetry there.
+  telemetry there. **Settings, Cloud proxy** now has a Petlibro card (only when Petlibro is on) with the switch, which
+  asks first because it sends the device's messages to Petlibro, the server address, each session's state, the blocked
+  rules, and what the cloud has said, marked clean or would-be-blocked. Cloud text is escaped, never injected.
 
 ## 3.18.2
 
