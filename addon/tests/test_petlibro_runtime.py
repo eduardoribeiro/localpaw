@@ -509,3 +509,24 @@ async def test_forgetting_a_device_forgets_its_plan(tmp_path):
     assert rt.plans.get(FEEDER_SERIAL) is not None
     rt.forget(FEEDER_SERIAL)
     assert rt.plans.get(FEEDER_SERIAL) is None
+
+
+async def test_feed_now_through_the_api_needs_an_enrolled_online_feeder_and_a_whole_number_in_range(tmp_path):
+    c, rt = await client(tmp_path)
+    ask = {"serial": FEEDER_SERIAL, "control": "feed_now", "value": 2}
+    assert (await c.post("/api/petlibro/command", json=ask)).status == 400, "not enrolled"
+    assert (await c.post("/api/petlibro/command", json={"serial": FEEDER_SERIAL, "control": "feed_now"})).status == 400
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    body = await (await c.post("/api/petlibro/command", json=ask)).json()
+    assert body["state"] == "rejected" and "not a connected Petlibro device" in body["detail"], "nothing is queued"
+    cards = await (await c.get("/api/petlibro")).json()
+    assert cards.get("enabled") is True
+
+
+def test_a_feeder_card_carries_the_feed_limit_of_its_model_and_a_fountain_has_none():
+    from localpaw.manufacturers.petlibro import cards
+    base = {"serial": "x", "online": True, "last_seen": 1, "readings": {}, "enrolled": True}
+    assert cards.card({**base, "serial": "AF06ABC1234BD0001", "model": "PLAF301"})["petlibro"]["feed_limit"] == 5
+    assert cards.card({**base, "serial": "AF01ABC1234BD0001", "model": "PLAF103"})["petlibro"]["feed_limit"] == 12
+    assert cards.card({**base, "serial": "AF05ABC1234BD0001", "model": "PLAF109"})["petlibro"]["feed_limit"] == 0
+    assert cards.card({**base, "serial": SERIAL, "model": "PLWF116"})["petlibro"]["feed_limit"] == 0

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from localpaw.manufacturers.petlibro import families, protocol
+from localpaw.manufacturers.petlibro import families, plans, protocol
 
 #: The model code to the product's name, as far as the reference names it.
 NAMES = {
@@ -47,5 +47,7 @@ def card(dev: dict[str, Any]) -> dict[str, Any]:
         "facts": facts, "actions": [], "via": "Local, through LocalPaw's Petlibro broker (experimental)",
         "last_seen": dev.get("last_seen"), "children": [],
         "petlibro": {"software": dev.get("software", ""), "hardware": dev.get("hardware", ""),
-                     "rssi": dev.get("rssi"), "readings": readings, "enrolled": dev.get("enrolled", False)},
+                     "rssi": dev.get("rssi"), "readings": readings, "enrolled": dev.get("enrolled", False),
+                     # How many portions Feed Now may ask for; 0 when the model has no known range (no button).
+                     "feed_limit": plans.PORTION_LIMITS.get(model, 0)},
     }
