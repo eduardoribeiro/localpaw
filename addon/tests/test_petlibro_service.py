@@ -660,3 +660,84 @@ async def test_a_fountain_is_not_acknowledged_for_a_feeders_event_and_junk_value
     assert await svc.handle(t("event"), body(cmd="GRAIN_OUTPUT_EVENT", msgId="g", execStep=1)) == []
     out = await svc.handle(*feeder_event(finished="yes", actualGrainNum="lots", type=[1]))
     assert len(out) == 1 and svc.devices[FEEDER].readings["last_feed_result"] == "not completed"
+
+
+# ---- LPW-104 (third slice): Feed Now, sent once, never queued, never repeated ---------------------------------
+
+async def _online_feeder(model=FEEDER_MODEL, serial=FEEDER):
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.command_log = _Log()
+    await svc.handle(*beat(0, serial, model))
+    sent = []
+
+    async def publish(topic, payload):
+        sent.append((topic, json.loads(payload)))
+    svc.attach_publisher(publish)
+    return svc, sent
+
+
+async def test_feed_now_is_sent_once_with_the_portions_then_acknowledged_then_confirmed_by_the_dispense_event():
+    svc, sent = await _online_feeder()
+    receipt = await svc.command(FEEDER, "feed_now", 2)
+    assert receipt.state.value == "sent" and len(sent) == 1
+    topic, msg = sent[0]
+    assert topic == t("service", "sub", FEEDER, FEEDER_MODEL)
+    assert msg["cmd"] == "MANUAL_FEEDING_SERVICE" and msg["grainNum"] == 2 and "msgId" in msg
+    await svc.handle(t("service", serial=FEEDER, model=FEEDER_MODEL),
+                     body(cmd="MANUAL_FEEDING_SERVICE", msgId=msg["msgId"], code=0))
+    assert receipt.state.value == "acknowledged", "the device took it; nothing has been dispensed yet"
+    await svc.handle(*feeder_event(finished=True, actualGrainNum=2, type=2))
+    assert receipt.state.value == "confirmed"
+    assert svc.devices[FEEDER].readings["last_feed_source"] == "feed now"
+    assert len(sent) == 1, "nothing was ever resent"
+
+
+async def test_a_feed_now_that_did_not_finish_fails_and_a_scheduled_dispense_does_not_settle_it():
+    svc, sent = await _online_feeder()
+    receipt = await svc.command(FEEDER, "feed_now", 1)
+    await svc.handle(*feeder_event(finished=True, actualGrainNum=1, type=1))      # the plan fed, not us
+    assert receipt.state.value == "sent"
+    await svc.handle(*feeder_event(finished=False, actualGrainNum=0, type=2))
+    assert receipt.state.value == "failed" and "did not complete" in receipt.detail
+
+
+async def test_a_second_feed_now_while_the_first_is_unanswered_is_refused_and_nothing_is_sent():
+    svc, sent = await _online_feeder()
+    await svc.command(FEEDER, "feed_now", 1)
+    second = await svc.command(FEEDER, "feed_now", 1)
+    assert second.state.value == "rejected" and "not been answered" in second.detail and len(sent) == 1
+    await svc.handle(*feeder_event(finished=True, actualGrainNum=1, type=2))
+    assert (await svc.command(FEEDER, "feed_now", 1)).state.value == "sent", "free again once it settled"
+
+
+async def test_feed_now_refuses_anything_outside_the_models_range_before_sending(monkeypatch):
+    svc, sent = await _online_feeder()
+    for bad in (0, 6, -1, True, 2.0, "2", None, 10**9):
+        receipt = await svc.command(FEEDER, "feed_now", bad)
+        assert receipt.state.value == "rejected", bad
+    assert sent == []
+    granary, sent2 = await _online_feeder("PLAF103", "AF01ABC1234BD0002")
+    over = await granary.command("AF01ABC1234BD0002", "feed_now", 13)
+    assert over.state.value == "rejected" and "1 to 12" in over.detail
+    assert (await granary.command("AF01ABC1234BD0002", "feed_now", 12)).state.value == "sent"
+    unknown, sent3 = await _online_feeder("PLAF109", "AF05ABC1234BD0003")   # the Polar: plates, no portion range
+    receipt = await unknown.command("AF05ABC1234BD0003", "feed_now", 1)
+    assert receipt.state.value == "rejected" and "range is not known" in receipt.detail and sent3 == []
+
+
+async def test_feed_now_is_refused_for_a_silent_feeder_and_a_fountain_and_is_never_queued():
+    svc, sent = await _online_feeder()
+    svc._clock = lambda: NOW + 1000                        # nothing heard for 1000 s
+    receipt = await svc.command(FEEDER, "feed_now", 1)
+    assert receipt.state.value == "rejected" and "five minutes" in receipt.detail and sent == []
+    svc2, sent2, _ = await _online_service()
+    assert (await svc2.command(SERIAL, "feed_now", 1)).state.value == "rejected" and sent2 == []
+
+
+async def test_a_feed_now_the_device_refuses_is_failed_and_frees_the_next_ask():
+    svc, sent = await _online_feeder()
+    receipt = await svc.command(FEEDER, "feed_now", 1)
+    await svc.handle(t("service", serial=FEEDER, model=FEEDER_MODEL),
+                     body(cmd="MANUAL_FEEDING_SERVICE", msgId=sent[0][1]["msgId"], code=3001))
+    assert receipt.state.value == "failed"
+    assert (await svc.command(FEEDER, "feed_now", 1)).state.value == "sent"

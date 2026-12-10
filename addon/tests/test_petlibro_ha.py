@@ -203,3 +203,15 @@ async def test_a_feeder_with_a_plan_gets_a_next_meal_timestamp():
     configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
     assert configs[f"homeassistant/sensor/petlibro_{serial}_next_meal/config"]["device_class"] == "timestamp"
     assert json.loads(dict(pub.sent)[f"localpaw/petlibro/{serial}/state"])["next_meal"].startswith("2027-01-15")
+
+
+async def test_feed_now_cannot_be_started_from_a_home_assistant_topic():
+    ha = plha.PetlibroHA(FakePublisher())
+    calls = []
+
+    async def command(serial, control, value):
+        calls.append((control, value))
+        return {"state": "sent", "detail": ""}
+    for payload in (b"1", b"2", b"ON", b"feed"):
+        await ha.handle_command(f"localpaw/petlibro/{SERIAL}/cmd/feed_now", payload, command)
+    assert calls == [], "a retained message there would feed again at every reconnect"
