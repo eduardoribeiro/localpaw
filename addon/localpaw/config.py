@@ -367,6 +367,10 @@ class Config:
     ble_proxy_port: int = 6053
     ble_proxy_key: str = ""
     ble_proxy_password: str = ""
+    # Whether LocalPaw may subscribe to the proxies' advertisements. A proxy has ONE subscriber; a new one
+    # replaces the old and drops every connection the proxy holds, so doing it on a proxy Home Assistant uses
+    # cuts Home Assistant's Bluetooth. Off unless the owner says the proxy is LocalPaw's own (LPW-142).
+    ble_proxy_listen: bool = False
     # More proxies, each `{host, port, key, password}`: an accessory is reached through whichever hears it
     # (and has a free slot). Together with the one above; see `ble_proxy_list`.
     ble_extra_proxies: list[dict[str, Any]] = field(default_factory=list)
@@ -573,6 +577,7 @@ class Config:
         c.ble_proxy_port = _opt_int(opts, "ble_proxy_port", c.ble_proxy_port)
         c.ble_proxy_key = str(opts.get("ble_proxy_key") or "").strip()
         c.ble_proxy_password = str(opts.get("ble_proxy_password") or "")
+        c.ble_proxy_listen = _opt_bool(opts, "ble_proxy_listen", c.ble_proxy_listen)
         c.ble_extra_proxies = _proxy_list(opts.get("ble_extra_proxies"))
         c.petlibro_enabled = _opt_bool(opts, "petlibro_enabled", c.petlibro_enabled)
         c.petlibro_port = _opt_int(opts, "petlibro_port", c.petlibro_port)
