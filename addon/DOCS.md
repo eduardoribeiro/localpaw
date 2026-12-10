@@ -56,6 +56,7 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `petlibro_port` | `18830` | The port of that broker inside the add-on. Map the same number under Network. It must not be one LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554): if it is, Petlibro is not started and the log says why, so PetKit is never disturbed. |
 | `petlibro_timezone` | *(empty)* | The IANA time zone (for example `Europe/Lisbon`) Petlibro devices set their clocks to. Empty uses Home Assistant's own time zone (read from the Supervisor), then the container's `TZ`, then UTC. The log names which one was used. |
 | `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
+| `ble_proxy_listen` | `false` | Let LocalPaw listen for advertisements on the proxy. **Turn on only for a proxy Home Assistant does not use.** An ESPHome proxy answers one client, the one that last asked it to listen, and Home Assistant is that client on every proxy it uses: listening takes the proxy from Home Assistant and drops its Bluetooth connections, and a connection LocalPaw opens through a proxy Home Assistant holds is answered to Home Assistant, so it times out. Off, LocalPaw connects without listening and cannot scan (add the accessory by its address). |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 
 Fresh Element Gemini D4S firmware 1.198 was tested with the default
@@ -227,14 +228,17 @@ traffic, so a fountain needs **no PetKit device at all**, and an ESP32 litter bo
 pass commands on stops mattering. LocalPaw talks to the proxy over your network with ESPHome's own API
 (the one Home Assistant uses). You need:
 
-1. An ESPHome device near the accessory with `bluetooth_proxy: active: true` (ESPHome 2022.12 or later).
-   It does not have to be a dedicated one: **any ESPHome device that already acts as an active Bluetooth
-   proxy for Home Assistant works**, because the ESPHome API accepts several clients at once. It only
-   needs a **free connection slot** while LocalPaw talks to the accessory (an ESP32 usually offers 3, some
-   boards fewer; scanning uses no slot). LocalPaw holds a slot only for the seconds a reading or a write
-   takes and releases it afterwards, including after an error or a proxy restart.
+1. An ESPHome device near the accessory with `bluetooth_proxy: active: true` (ESPHome 2022.12 or later),
+   **that Home Assistant does not use as a Bluetooth proxy**. A proxy has exactly one client that it
+   answers: the one that last asked it to listen for advertisements. Home Assistant is that client on every
+   proxy it uses, so a connection LocalPaw opens through such a proxy is answered to Home Assistant and
+   times out in LocalPaw, and if LocalPaw listens it takes the proxy from Home Assistant and cuts Home
+   Assistant's own Bluetooth connections. So: a dedicated proxy for LocalPaw, with `ble_proxy_listen` turned
+   on. It needs a **free connection slot** while LocalPaw talks to the accessory (an ESP32 usually offers 3);
+   LocalPaw holds a slot only for the seconds a reading or a write takes and releases it afterwards.
+   (A way through Home Assistant's own Bluetooth is planned, ADR-0015.)
 2. Its address (and, if its API is encrypted, the key) in this add-on's options: `ble_proxy_host`,
-   `ble_proxy_key`. Save and restart.
+   `ble_proxy_key`, and `ble_proxy_listen` on (only for a proxy Home Assistant does not use). Save and restart.
 3. **Add device, PetKit, Add through a Bluetooth proxy.** The wizard listens through the proxy and lists
    the PetKit accessories it hears; you pick yours, give its pairing secret (or reuse the one LocalPaw
    already holds), and it **tests the connection for real before anything is saved**.

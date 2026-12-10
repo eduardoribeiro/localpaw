@@ -93,8 +93,9 @@ class FakeClient:
 NOTE_HANDLE = NOTIFY_H
 
 
-def backend(client):
-    return ESPHomeBackend("192.168.0.80", 6053, "key", client_factory=lambda: client)
+def backend(client, listen=True):
+    """`listen=True` unless a test is about the default: LocalPaw does not listen on a proxy by default."""
+    return ESPHomeBackend("192.168.0.80", 6053, "key", client_factory=lambda: client, listen=listen)
 
 
 # --- the proxy itself -----------------------------------------------------------------------------------
@@ -312,11 +313,12 @@ async def test_closing_a_dead_proxy_does_not_hang(monkeypatch):
     await asyncio.wait_for(link.close(), 2)
 
 
-def test_the_option_text_says_an_existing_proxy_works():
+def test_the_option_text_says_a_proxy_home_assistant_uses_does_not_work():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[1]
     for f in ("DOCS.md", "config.yaml", "translations/en.yaml"):
-        assert "free connection slot" in (root / f).read_text()
+        text = (root / f).read_text()
+        assert "answers" in text and "Home Assistant" in text, f
 
 
 def test_the_connect_log_names_the_signal_strength_the_proxy_heard():
@@ -324,3 +326,35 @@ def test_the_connect_log_names_the_signal_strength_the_proxy_heard():
     from localpaw.devices.ble import esphome
     src = inspect.getsource(esphome.ESPHomeBackend.connect)
     assert "dBm" in src and "self._rssi" in src
+
+
+# --- LPW-142: a proxy has one subscriber, so LocalPaw does not listen unless told the proxy is its own ---------
+
+async def test_by_default_localpaw_never_subscribes_to_advertisements_so_it_cannot_take_the_proxy_from_ha():
+    c = FakeClient(adverts=[adv(address_type=1)])
+    b = backend(c, listen=False)
+    assert b.listen is False
+    with pytest.raises(LinkError, match="not listening"):
+        await b.scan(0.05)
+    assert not any(call[0] in ("adverts", "unsub_adverts") for call in c.calls), "no subscription was made"
+    link = await b.connect(MAC)
+    assert not any(call[0] in ("adverts", "unsub_adverts") for call in c.calls), "connecting subscribes to nothing"
+    await link.close()
+
+
+async def test_not_listening_the_connection_tries_both_address_types_and_the_failure_names_the_setting(monkeypatch):
+    c = FakeClient()
+    tried = []
+
+    async def never(address, on_state, **kw):
+        tried.append(kw["address_type"])
+        raise TimeoutError("Timeout waiting for connect response")
+    c.bluetooth_device_connect = never
+    with pytest.raises(LinkError, match="ble_proxy_listen") as e:
+        await backend(c, listen=False).connect(MAC)
+    assert tried == [0, 1] and "Home Assistant" in str(e.value)
+
+
+async def test_status_says_whether_localpaw_listens_on_the_proxy():
+    assert (await backend(FakeClient(), listen=False).status())["listening"] is False
+    assert (await backend(FakeClient(), listen=True).status())["listening"] is True

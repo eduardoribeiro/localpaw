@@ -316,3 +316,10 @@ def test_from_file_names_the_file_on_bad_json():
             raised = str(e)
 
         assert "config.json" in raised, "the error must name the file it choked on"
+
+
+def test_listening_on_a_bluetooth_proxy_is_off_unless_the_owner_turns_it_on():
+    """A proxy has one subscriber; listening on one Home Assistant uses takes it from Home Assistant (LPW-142)."""
+    assert _from_ha_addon_with({}).ble_proxy_listen is False
+    assert _from_ha_addon_with({"ble_proxy_listen": True}).ble_proxy_listen is True
+    assert _from_ha_addon_with({"ble_proxy_listen": "yes please"}).ble_proxy_listen is False, "a junk value is not consent"
