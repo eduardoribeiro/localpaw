@@ -1,14 +1,15 @@
 """The Petlibro feeders (PLAF301 One RFID, PLAF103 Granary, PLAF109 Polar, PLAF203, PLAF108): what they report.
 
 `reported` only (docs/protocols/petlibro.md): written from the reference project's published notes, not yet seen
-on a feeder here. This first slice (LPW-104) is the read side: it decodes a dispense event and says what must be
-acknowledged. It sends nothing that moves food: Feed Now and the feeding plan come after it, behind the command
-receipts, and a dispense is never retried.
+on a feeder here. LPW-104's first slice is the read side (a dispense event, and what must be acknowledged). Feed Now
+is the one thing here that moves food: it is built for a range the model is known to accept, sent once, and never
+retried or queued, because a feed that arrives late or twice is a feed nobody asked for.
 """
 from __future__ import annotations
 
 from typing import Any
 
+from localpaw.manufacturers.petlibro import plans, protocol
 from localpaw.utils.coerce import to_int
 
 #: What `type` means in a dispense event (`reported`).
@@ -40,3 +41,19 @@ def decode_grain_output(event: dict[str, Any]) -> dict[str, Any]:
     if source:
         out["last_feed_source"] = source
     return out
+
+
+def feed_now(portions: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Dispense `portions` now (`MANUAL_FEEDING_SERVICE`, field `grainNum`; `reported`, unseen on a feeder).
+
+    Refused, so nothing is sent, unless `portions` is a whole number inside the model's known range. A model with
+    no known range (the Polar has plates, not portions) cannot be fed from here at all: a number we cannot bound is
+    not one we send to a motor. The model arrives in `readings["_model"]`, put there by the service.
+    """
+    model = readings.get("_model")
+    limit = plans.PORTION_LIMITS.get(model) if isinstance(model, str) else None
+    if limit is None:
+        raise protocol.Refused("Feed Now is not available for this model: its portion range is not known")
+    if isinstance(portions, bool) or not isinstance(portions, int) or not 1 <= portions <= limit:
+        raise protocol.Refused(f"portions must be a whole number from 1 to {limit} for this model")
+    return protocol.message("MANUAL_FEEDING_SERVICE", msg_id=msg_id, grainNum=portions)

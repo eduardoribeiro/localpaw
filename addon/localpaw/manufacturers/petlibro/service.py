@@ -141,9 +141,13 @@ class Service:
             return refuse("the device has not been heard from in the last five minutes")
         if self._publish is None:
             return refuse("LocalPaw's Petlibro broker is not connected")
+        if spec.actuator and any(p.serial == serial and p.key == spec.key and not p.receipt.is_terminal
+                                 for p in self._pending.values()):
+            return refuse("the last one has not been answered yet; wait for it to finish before asking again")
         msg_id = self._msg_id()
         try:
-            out_topic, out_body = protocol.topic(st.model, serial, "service", SUB), spec.build(on, msg_id, st.readings)
+            out_topic = protocol.topic(st.model, serial, "service", SUB)
+            out_body = spec.build(on, msg_id, {**st.readings, "_model": st.model})
             self._debug_out(out_topic, out_body)
             await self._publish(out_topic, out_body)
         except protocol.Refused as exc:
@@ -308,8 +312,11 @@ class Service:
         family = families.family_of(st.model)
         if family is not None and isinstance(cmd, str) and cmd in family.events:
             fresh = family.events[cmd](msg)
-            if fresh.pop("feed_completed", False):
+            completed = fresh.pop("feed_completed", False)
+            if completed:
                 st.readings["last_fed_at"] = self._clock()  # our clock: the device's may be wrong (LPW-110)
+            if fresh.get("last_feed_source") == "feed now":
+                self._settle_feed(st.serial, completed)
             st.readings.update(fresh)
             self._derive(st)
             # A device that expects an acknowledgement (a dispense event repeats until it gets one) gets exactly the
@@ -319,6 +326,19 @@ class Service:
                 replies.append((sub, protocol.ack(cmd, msg, **{k: msg[k] for k in family.acks[cmd] if k in msg})))
             return bool(fresh), replies
         return False, []
+
+    def _settle_feed(self, serial: str, completed: bool) -> None:
+        """A dispense event of type "feed now" is the only evidence a Feed Now did anything: it settles the receipt
+        still open for that feeder (the one in flight; a second cannot be, see `command`)."""
+        now = self._clock()
+        for mid, p in list(self._pending.items()):
+            if p.serial != serial or p.key != "feed_now" or p.receipt.is_terminal:
+                continue
+            if completed:
+                _advance(p.receipt, CommandState.CONFIRMED, at=now, detail="the feeder reports the portions dispensed")
+            else:
+                _advance(p.receipt, CommandState.FAILED, at=now, detail="the feeder reported the dispense did not complete")
+            del self._pending[mid]
 
     def _attributes(self, st: DeviceState, msg: dict[str, Any]) -> bool:
         """Merge the attributes of a push or of the reply to `ATTR_GET_SERVICE`.
