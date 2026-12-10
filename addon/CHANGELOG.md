@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.19.0
+
+- **Petlibro proxy mode, observe only (LPW-13, first slice).** In the panel API (`GET`/`PUT /api/petlibro/proxy`; there
+  is no add-on option and no flag, on purpose) LocalPaw can be told to observe. For each enrolled device it then opens
+  its own connection to Petlibro's real broker, signing in as the device with the credentials it learned from it, and
+  **mirrors the device's messages to the cloud**. The cloud's answers are **recorded and screened, never delivered**:
+  LocalPaw's own service keeps answering the device, so nothing about the device changes. The point is evidence: what
+  the real cloud sends, so the gaps in `docs/protocols/petlibro.md` can be closed from captures instead of guesses.
+  Screening is by content, not topic: the `ota` channel, any field named for an address, a credential or firmware, and
+  any value that looks like an address are named as blocked rules, and only those rules are written to disk. An
+  upstream that is unreachable or refuses changes nothing for the device, and a name that resolves to a private
+  address (for example a DNS rule pointing the real name at LocalPaw) is refused, not looped. **Off by default.
+  Relay, which would deliver anything to the device, is not built, and the setting refuses it.** Fixture-tested
+  against a fake cloud only; nothing has contacted Petlibro's real servers, and turning it on will send your device's
+  telemetry there.
+
 ## 3.18.2
 
 - **A device that opens with MQTT 5.0 is refused at once, not after ten seconds (LPW-149).** T6 firmware 951 sends a v5
