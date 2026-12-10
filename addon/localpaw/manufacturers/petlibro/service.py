@@ -89,9 +89,12 @@ class Service:
         #: Called with every device message before it is handled (proxy mode mirrors it to the cloud). It must not
         #: block or raise; the service ignores whatever it does.
         self.mirror: Callable[[str, bytes], None] | None = None
+        #: Called with (state, the keys the report just parsed carried) so history samples only what was reported.
+        self.on_readings: Callable[[DeviceState, set[str]], Awaitable[None]] | None = None
         self._pending: dict[str, _Pending] = {}
         #: The reading keys the message being handled carried (a report's evidence, see `_settle`).
         self._fresh: set[str] = set()
+        self._sampled: set[str] = set()
         #: `(serial, from_s, to_s) -> bool | None`: is a scheduled feed inside that stretch of true time? None means
         #: the schedule is not known, which holds every correction (no feeder plan is kept here yet).
         self.feeds_between: Callable[[str, float, float], bool | None] = lambda serial, a, b: None
@@ -234,6 +237,7 @@ class Service:
         out: list[Reply] = []
         changed = False
         self._fresh = set()
+        self._sampled = set()
         if ref.channel == "heart" and cmd == "HEARTBEAT":
             rssi = msg.get("rssi")
             st.rssi = rssi if isinstance(rssi, int) and not isinstance(rssi, bool) else st.rssi
@@ -246,6 +250,11 @@ class Service:
         elif ref.channel == "service":
             changed = self._attributes(st, msg)
         out.extend(self._settle(msg, st, self._fresh))
+        if self._sampled and self.on_readings is not None:
+            try:
+                await self.on_readings(st, set(self._sampled))
+            except Exception:  # noqa: BLE001 - history must never fail a device message
+                log.exception("Petlibro readings hook failed for %s", st.serial)
         if changed and self._on_update is not None:
             await self._on_update(st)
         return out
@@ -321,6 +330,7 @@ class Service:
             if fresh.get("last_feed_source") == "feed now":
                 self._settle_feed(st.serial, completed)
             st.readings.update(fresh)
+            self._sampled |= set(fresh)
             self._derive(st)
             # A device that expects an acknowledgement (a dispense event repeats until it gets one) gets exactly the
             # fields the family says to repeat, and never one for a message that carries a `linkId` (handled above).
@@ -363,6 +373,7 @@ class Service:
         fresh = family.decode_attributes(attrs) if family else {}
         st.readings.update(fresh)
         self._fresh |= set(fresh)
+        self._sampled |= set(fresh)
         self._derive(st)
         return bool(fresh)
 

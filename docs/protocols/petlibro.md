@@ -161,3 +161,11 @@ rules (`rule`, `channel`, `cmd`, counts) to `petlibro_proxy_blocked.json`. Those
 ADR-0013 get answered: which cloud-originated messages exist beyond `DEVICE_CONFIG_SYNC`, `FEEDING_PLAN_SERVICE` and the
 commands, and whether the real broker accepts the device's credentials from another address. Anything learned goes
 here, graded `reported` until a capture says more.
+
+## Shared history (LPW-16, 3.21.0)
+
+Readings only, from the attribute report a device just sent: `currentWeight` becomes `water.level` (grams, `reported`) and
+`electricQuantity` becomes `device.battery` (percent, `reported`). The pump and light switches are states, not samples, and
+`filterNextReplacementTimestamp` is a date; none is recorded. Events (`GRAIN_OUTPUT_EVENT`, drinking sessions) are not
+projected until their meaning is confirmed on a device. A device's history id is a local integer issued once per serial
+(from 2,000,000,000) and kept across forgetting.
