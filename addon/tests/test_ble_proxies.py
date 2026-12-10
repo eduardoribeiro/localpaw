@@ -94,3 +94,16 @@ def test_the_extra_proxies_option_is_read_leniently():
         {"host": "10.0.0.2", "port": 6053, "key": "k", "password": ""},
         {"host": "h", "port": 6053, "key": "", "password": ""}]
     assert _proxy_list(None) == [] and Config().ble_extra_proxies == []
+
+
+async def test_a_scan_through_proxies_that_do_not_listen_is_refused_with_the_reason():
+    quiet = Fake("a", scan_error="LocalPaw is not listening on this Bluetooth proxy, so it cannot scan")
+    with pytest.raises(LinkError, match="not listening"):
+        await ProxySet([quiet, Fake("b", scan_error="LocalPaw is not listening on this Bluetooth proxy")]).scan()
+
+
+def test_every_proxy_built_by_the_wiring_follows_the_listen_option():
+    import inspect
+    from localpaw.main import wiring
+    src = inspect.getsource(wiring)
+    assert src.count("listen=config.ble_proxy_listen") == 2, "the primary proxy and the extra ones"

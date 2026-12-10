@@ -1,6 +1,6 @@
 name: "LocalPaw"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
-version: "3.18.0"
+version: "3.18.1"
 slug: "localpaw"
 url: "https://github.com/eduardoribeiro/localpaw"
 # Pull a published image rather than building on the user's machine. One
@@ -96,12 +96,17 @@ options:
   panel_token: ""
   # A Bluetooth proxy near your fountain or purifier: an ESP32 running ESPHome with
   # `bluetooth_proxy: active: true`. Leave the host empty to relay through a PetKit device instead.
-  # The key is the `api: encryption: key:` of that ESPHome device. An existing proxy that Home Assistant
-  # already uses works too, as long as it has a free connection slot.
+  # The key is the `api: encryption: key:` of that ESPHome device. Use a proxy Home Assistant does NOT use:
+  # a proxy answers only one client, and Home Assistant is that client on every proxy it uses.
   ble_proxy_host: ""
   ble_proxy_port: 6053
   ble_proxy_key: ""
   ble_proxy_password: ""
+  # Off by default. A Bluetooth proxy answers only the ONE client that last asked it to listen for
+  # advertisements, and Home Assistant is that client on any proxy it uses. If LocalPaw listens on such a
+  # proxy it takes it from Home Assistant and cuts Home Assistant's own Bluetooth connections. Turn this on
+  # only for a proxy that Home Assistant does not use.
+  ble_proxy_listen: false
   # More proxies, if one has too few free connection slots or cannot hear every accessory:
   # [{host: 192.168.0.81, key: "..."}]. An accessory is reached through whichever proxy hears it.
   ble_extra_proxies: []
@@ -135,6 +140,7 @@ schema:
   ble_proxy_port: port?
   ble_proxy_key: password?
   ble_proxy_password: password?
+  ble_proxy_listen: bool?
   ble_extra_proxies:
     - host: str
       port: port?
