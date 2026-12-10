@@ -68,6 +68,10 @@ class BleBackend(Protocol):
     async def close(self) -> None: ...
 
 
+#: An accessory heard within this long counts as reachable, by whatever route. A parent that still relays one
+#: reports about every 30 minutes (a D4 does), so this must be longer than that.
+HEARD_RECENTLY_SECONDS = 5400
+
 #: After this many failed attempts in a row the panel stops saying "will retry" and suggests what to try.
 HINT_AFTER_FAILURES = 3
 
@@ -341,16 +345,35 @@ class DirectBLE:
             except Exception:  # noqa: BLE001 - one bad pass must not end the loop
                 log.exception("Direct Bluetooth poll failed")
 
+    @staticmethod
+    def heard_recently(dev: BLEDevice, now: float | None = None) -> bool:
+        """True if anything from this accessory was merged lately, through this add-on's proxy or a parent.
+
+        `last_seen` is stamped by `apply_relayed_content`, which both routes go through, so a parent that
+        still relays an accessory we also try directly keeps it reachable here.
+        """
+        return bool(dev.last_seen) and (now or time.time()) - dev.last_seen <= HEARD_RECENTLY_SECONDS
+
+    def reachable(self, dev: BLEDevice, now: float | None = None) -> bool:
+        """Whether to show the accessory as available: the last direct try did not fail, or it was heard anyway."""
+        last_ok = (self.last.get(dev.petkit_id) or {}).get("ok")
+        return self.enabled and (last_ok is not False or self.heard_recently(dev, now))
+
     def view(self, dev: BLEDevice) -> dict[str, Any]:
         """What the panel shows about this accessory's direct link."""
         last = self.last.get(dev.petkit_id) or {}
         failures = self._failures.get(dev.petkit_id, 0)
         proxies = last.get("proxies") or []
         failed = last.get("ok") is False
+        success_at = self._last_ok_at.get(dev.petkit_id)
+        heard = self.heard_recently(dev)
         return {"enabled": self.enabled, "last_ok": last.get("ok"), "last_error": last.get("error", ""),
                 "last_at": last.get("at"),
                 "summary": explain(last.get("error", ""), proxies) if failed else "",
                 "proxies": [{"proxy": h, "error": m} for h, m in proxies],
-                "failures": failures, "last_success_at": self._last_ok_at.get(dev.petkit_id),
+                "failures": failures, "last_success_at": success_at,
+                "last_heard_at": dev.last_seen or None, "heard_recently": heard,
+                # heard lately, but not by this add-on's own proxy: a parent device still relays it
+                "heard_via_parent": heard and (success_at is None or dev.last_seen > success_at + 5),
                 "next_try_at": self._next_try.get(dev.petkit_id) if self.enabled else None,
                 "hint": FAILURE_HINT if failures >= HINT_AFTER_FAILURES else ""}

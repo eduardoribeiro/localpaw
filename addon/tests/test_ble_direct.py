@@ -5,7 +5,14 @@ import base64
 import pytest
 
 from localpaw.devices.ble import BLERegistry
-from localpaw.devices.ble.direct import BACKOFF_CAP_SECONDS, DirectBLE, HINT_AFTER_FAILURES
+import time
+
+from localpaw.devices.ble.direct import (
+    BACKOFF_CAP_SECONDS,
+    HEARD_RECENTLY_SECONDS,
+    HINT_AFTER_FAILURES,
+    DirectBLE,
+)
 from localpaw.devices.ble.proxies import ProxiesFailed
 from localpaw.devices.ble.framing import raw_ble_frame
 from localpaw.devices.ble.gatt import CMD_TIME_SYNC, CMD_VERIFY, LinkError
@@ -216,6 +223,28 @@ async def test_one_failure_keeps_its_own_sentence_and_shows_no_hint_yet():
     view = direct.view(dev)
     assert "rejected" in view["summary"] and view["proxies"] == [] and view["hint"] == ""
     assert view["failures"] == 1
+
+
+async def test_an_accessory_a_parent_still_relays_is_reachable_though_every_direct_try_fails():
+    direct, backend, dev, _ = setup(ctw3({b"\x09" * 8}))
+    assert await direct.read(dev) is False
+    assert direct.reachable(dev) is False, "nothing has been heard from it"
+    dev.last_seen = time.time() - 60          # a D4's relayed reading was merged a minute ago
+    assert direct.reachable(dev) is True
+    view = direct.view(dev)
+    assert view["last_ok"] is False and view["heard_recently"] and view["heard_via_parent"]
+    dev.last_seen = time.time() - HEARD_RECENTLY_SECONDS - 60
+    assert direct.reachable(dev) is False and direct.view(dev)["heard_via_parent"] is False
+    dev.last_seen = time.time() - 60
+    off = DirectBLE(None, direct._registry)
+    assert off.reachable(dev) is False, "with no proxy configured it is not reachable by this route"
+
+
+async def test_our_own_successful_read_is_not_reported_as_heard_through_a_parent():
+    direct, backend, dev, _ = setup(ctw3({RIGHT}))
+    assert await direct.read(dev) is True
+    view = direct.view(dev)
+    assert view["heard_recently"] is True and view["heard_via_parent"] is False
 
 
 # --- the registry ---------------------------------------------------------------------------------

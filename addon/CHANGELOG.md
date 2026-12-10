@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.17.1
+
+- **A fountain read through a Bluetooth proxy no longer shows as unavailable while a PetKit device still relays it
+  (LPW-138).** An accessory set to *direct* was judged only by its last proxy attempt. But a D4 that relayed it
+  before keeps doing so (a device ignores an empty list and keeps its old one), and those readings are merged
+  whichever route they take. So a CTW3 whose proxy attempts all failed could show "unavailable" and the proxy error
+  while fresh readings arrived every 30 minutes. It now counts as reachable if anything from it was merged in the
+  last 90 minutes, and the Connection card says "still heard ... a PetKit device that relays it keeps reporting".
+  The failure detail, retry time and Retry now button stay, because the proxy link is still failing. Not changed:
+  whether the D4 should be told to stop relaying it. Fixture-tested; confirmed against a capture where event 53
+  carried the CTW3's status every 30 minutes.
+
 ## 3.17.0
 
 - **Direct Bluetooth: the panel now shows that it keeps retrying, and says why it fails (LPW-136).** A

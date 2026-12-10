@@ -203,3 +203,19 @@ async def test_a_successful_read_now_says_it_went_through_the_proxy_and_carries_
         assert body["via"] == "bluetooth proxy" and body["direct"]["last_success_at"]
     finally:
         await c.close()
+
+
+async def test_the_card_stays_online_while_a_parent_relays_it_though_the_proxy_keeps_failing():
+    import time
+    c, _, ble, _ = await make(accepts={b"\x09" * 8})
+    try:
+        await add(c)
+        dev = ble.get_by_mac(MAC)
+        await c.post(f"/api/ble/{dev.petkit_id}/poll")           # the proxy attempt fails
+        card = next(a for a in (await (await c.get("/api/ble")).json())["accessories"])
+        assert card["parent_online"] is False
+        dev.last_seen = time.time() - 30                            # then a relayed reading arrives
+        card = next(a for a in (await (await c.get("/api/ble")).json())["accessories"])
+        assert card["parent_online"] is True and card["direct"]["heard_via_parent"] is True
+    finally:
+        await c.close()

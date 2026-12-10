@@ -490,6 +490,10 @@ function directDetail(link) {
       ? `Last read ${when(link.last_success_at)}.`
       : 'It has not been read since LocalPaw started.',
   );
+  if (link.heard_via_parent)
+    parts.push(
+      `It was still heard ${when(link.last_heard_at)}: a PetKit device that relays it keeps reporting, so its values are current.`,
+    );
   if (link.last_ok === false) {
     parts.push(
       `<span class="mut">The last attempt ${when(link.last_at)} failed: ${esc(link.summary || link.last_error)}</span>`,

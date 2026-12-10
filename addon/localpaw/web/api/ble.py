@@ -99,8 +99,9 @@ def _ble_view(dev: BLEDevice, reg: DeviceRegistry | None = None,
         "parent_name": device_display_name(parent.device_type) if parent else "",
         "parent_type": parent.device_type if parent else "",
         # A direct accessory has no parent to be online: it is reachable as long as a Bluetooth proxy is
-        # configured and its last try (if there was one) did not fail.
-        "parent_online": (bool(direct and direct.enabled and direct.view(dev)["last_ok"] is not False)
+        # configured and its last try (if there was one) did not fail, or it was heard lately anyway (a
+        # parent device that still relays it reports every half hour).
+        "parent_online": (bool(direct and direct.reachable(dev))
                           if dev.transport == "direct" else bool(parent and parent.online)),
         "transport": dev.transport,
         "direct": direct.view(dev) if direct is not None and dev.transport == "direct" else None,
