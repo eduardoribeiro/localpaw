@@ -37,10 +37,19 @@ Two rules about placement that the map does not make obvious:
 
 ## Work tracking
 
-Work is tracked in the **LPW** project (workspace BluTech, in Plane). A change starts from a ticket of the right
-type: **Feature** (new capability), **Task** (research, verification, documentation, chores), **Bug** (something
-wrong), **Improvements** (something works but should be better), with **Epic** for an area of the plan. The
-epics mirror the sections of `TODO.md`.
+Work is tracked in the **LPW** project (workspace LocalPaw, key `LPW`, in Windshift). A change starts from a
+ticket of the right type: **Story** (new capability), **Task** (research, verification, documentation, chores),
+**Bug** (something wrong), **Sub-task** (a step of a larger item), with **Epic** for an area of the plan and
+**Initiative** above it. The epics mirror the sections of `TODO.md`. A **Bug** (and a Sub-task) cannot be created
+without a parent: file it under the Epic or Story it belongs to.
+
+- **Milestones are ADRs.** An item sits in the milestone of the decision it implements (ADR-0013 Petlibro,
+  ADR-0012/0015 Bluetooth accessories, ADR-0014 DNS redirection, ADR-0010 MCP server, ADR-0011/0016 Panel
+  sign-in). A new ADR that governs a body of work gets a milestone; work with no ADR has none.
+- **Releases are published versions.** Each version with ticketed work is a Windshift iteration named for the
+  version, start and end both the release date. An item goes in the release that **finishes** it, or, while
+  unfinished, the latest release that shipped a slice of it; it moves when it is done. Versions carrying no
+  LPW ticket get no release. An unpublished version is *planned*, and becomes *completed* when published.
 
 - The **commit message**, the **branch name** and the **PR title** carry the ticket number, for example
   `LPW-97: Document the ticket workflow`, branch `LPW-97-ticket-workflow`.
