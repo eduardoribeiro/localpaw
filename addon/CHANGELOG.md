@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.20.0
+
+- **Petlibro proxy mode, relay (LPW-13, second slice).** The Cloud proxy card's switch is now a mode: off, observe or
+  relay (each of the last two asks before it turns on). In relay mode a **short allowlist** of what Petlibro's cloud
+  says reaches a **fountain**: pump, light and flow-mode writes (`waterStopSwitch`, `lightSwitch`, `useWaterType`,
+  `useWaterDuration`, `useWaterInterval`, each value range-checked) and the state request, so the Petlibro app can act
+  on a fountain while the fountain itself stays off the internet. What the device receives is **rebuilt from the
+  allowlisted keys, never the cloud's own bytes**, so nothing can ride along. **A feeder never receives anything from
+  the cloud**, because every feeder command dispenses or schedules dispensing; the same goes for the light schedule,
+  the filter, the `ota` channel and any command not named above. A message with an address, a credential or firmware in
+  it is not delivered, the same message id is never delivered twice, and no more than 12 reach a device in a minute.
+  The local service still answers the device's time requests and acknowledgements itself, so a slow or dead upstream
+  changes nothing for the device. Every cloud message is listed with whether it was delivered and why not. Refusals for
+  a feeder or an unknown command are written to disk as blocked rules; the rest stay in memory. Fixture-tested against
+  a fake cloud only, and **unverified against Petlibro's real servers and a real fountain.**
+
 ## 3.19.0
 
 - **Petlibro proxy mode, observe only (LPW-13, first slice).** In the panel API (`GET`/`PUT /api/petlibro/proxy`; there

@@ -86,13 +86,13 @@ def test_the_defaults_are_off_and_the_real_name(tmp_path):
     assert (s.mode, s.host, s.port) == ("off", DEFAULT_HOST, 1883)
 
 
-def test_relay_is_refused_because_it_is_not_built(tmp_path):
+def test_an_unknown_mode_is_refused_and_relay_is_a_mode(tmp_path):
     s = ProxySettings(tmp_path / "p.json")
-    with pytest.raises(ValueError, match="not built"):
-        s.update(mode="relay")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="off, observe or relay"):
         s.update(mode="nonsense")
     assert s.mode == "off"
+    s.update(mode="relay")
+    assert s.mode == "relay"
 
 
 def test_a_bad_request_changes_nothing(tmp_path):
@@ -108,7 +108,7 @@ def test_settings_survive_a_restart_and_a_corrupt_file_falls_back(tmp_path):
     ProxySettings(tmp_path / "p.json").update(mode="observe", host="mqtt.example.net", port=1885)
     s = ProxySettings(tmp_path / "p.json")
     assert (s.mode, s.host, s.port) == ("observe", "mqtt.example.net", 1885)
-    (tmp_path / "bad.json").write_text('{"mode": "relay", "host": "a b", "port": "x"}')
+    (tmp_path / "bad.json").write_text('{"mode": "nonsense", "host": "a b", "port": "x"}')
     s = ProxySettings(tmp_path / "bad.json")
     assert (s.mode, s.host, s.port) == ("off", DEFAULT_HOST, 1883)
 
@@ -155,10 +155,10 @@ class FakeClient:
         self.inbox.put_nowait(m)
 
 
-def relay(tmp_path, **kw):
+def relay(tmp_path, serial=SERIAL, **kw):
     policy = Policy(tmp_path / "pl.json")
-    policy.open_enrolment(SERIAL)
-    policy.authenticate(SERIAL, "devuser", PASSWORD)
+    policy.open_enrolment(serial)
+    policy.authenticate(serial, "devuser", PASSWORD)
     FakeClient.instances = []
     return UpstreamRelay(str(tmp_path), policy, client_factory=FakeClient, allow_private=True, **kw), policy
 
@@ -315,15 +315,15 @@ async def client(tmp_path, enabled=True):
     return c, rt
 
 
-async def test_the_api_reads_and_changes_proxy_mode_and_refuses_relay(tmp_path):
+async def test_the_api_reads_and_changes_proxy_mode_and_refuses_an_unknown_one(tmp_path):
     c, rt = await client(tmp_path)
     try:
         got = await (await c.get("/api/petlibro/proxy")).json()
-        assert got["mode"] == "off" and got["built_modes"] == ["off", "observe"] and got["learned"] == []
+        assert got["mode"] == "off" and got["built_modes"] == ["off", "observe", "relay"] and got["learned"] == []
         r = await c.put("/api/petlibro/proxy", json={"mode": "observe", "port": 1883})
         assert r.status == 200 and (await r.json())["mode"] == "observe"
-        r = await c.put("/api/petlibro/proxy", json={"mode": "relay"})
-        assert r.status == 400 and "not built" in (await r.json())["error"]
+        r = await c.put("/api/petlibro/proxy", json={"mode": "nonsense"})
+        assert r.status == 400 and "off, observe or relay" in (await r.json())["error"]
         assert (await c.put("/api/petlibro/proxy", data=b"nope")).status == 400
         assert rt.upstream.settings.mode == "observe"
         assert (await (await c.get("/api/petlibro")).json())["proxy"]["mode"] == "observe"
@@ -339,3 +339,177 @@ async def test_a_disabled_install_cannot_have_proxy_mode_changed(tmp_path):
         assert r.status == 400 and "not turned on" in (await r.json())["error"]
     finally:
         await c.close()
+
+
+# ---- relay: what may reach a device ---------------------------------------------------------------------------------
+
+FEEDER = "AF06ABC1234BD0009"
+
+
+def decide(serial, channel, msg):
+    from localpaw.manufacturers.petlibro.upstream import relay_decision
+    return relay_decision(protocol.model_for_serial(serial), channel, msg, screen(channel, msg))
+
+
+@pytest.mark.parametrize("attrs", [{"waterStopSwitch": 0}, {"waterStopSwitch": 1}, {"lightSwitch": 1},
+                                   {"useWaterType": 1, "useWaterDuration": 5, "useWaterInterval": 20}])
+def test_a_fountains_pump_light_and_flow_writes_pass_and_are_rebuilt(attrs):
+    out, why, _ = decide(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": "4", "linkId": "L", "ts": 1, **attrs})
+    assert out == {"cmd": "ATTR_SET_SERVICE", "ts": 1, "msgId": "4", "linkId": "L", **attrs} and why == ""
+
+
+def test_the_state_request_passes():
+    out, _, _ = decide(SERIAL, "service", {"cmd": "ATTR_GET_SERVICE", "msgId": "5", "linkId": "L"})
+    assert out["cmd"] == "ATTR_GET_SERVICE"
+
+
+@pytest.mark.parametrize("cmd", ["MANUAL_FEEDING_SERVICE", "FEEDING_PLAN_SERVICE", "SWITCH_DOOR_SERVICE",
+                                 "DISPLAY_MATRIX_SERVICE", "ATTR_SET_SERVICE", "ATTR_GET_SERVICE"])
+def test_a_feeder_never_receives_anything_whatever_the_command(cmd):
+    out, why, persist = decide(FEEDER, "service", {"cmd": cmd, "grainNum": 3, "waterStopSwitch": 0})
+    assert out is None and "feeder" in why and persist
+
+
+@pytest.mark.parametrize("msg", [
+    {"cmd": "WEIGHT_CLR_SERVICE", "threshold": 5},
+    {"cmd": "DEVICE_CONFIG_SYNC", "tz": "UTC"},
+    {"cmd": "OTA_UPGRADE_SERVICE"},
+    {"cmd": "ATTR_SET_SERVICE", "lightAgingType": 2},                       # the light schedule is not allowlisted
+    {"cmd": "ATTR_SET_SERVICE", "filterNextReplacementTimestamp": 1},
+    {"cmd": "ATTR_SET_SERVICE", "lightSwitch": 1, "somethingNew": 1},      # one stranger spoils the whole message
+    {"cmd": "ATTR_SET_SERVICE"},                                            # nothing to write
+    {"cmd": "ATTR_GET_SERVICE", "lightSwitch": 1},                          # a read that carries a write
+])
+def test_anything_off_the_allowlist_is_not_delivered(msg):
+    assert decide(SERIAL, "service", msg)[0] is None
+
+
+@pytest.mark.parametrize("attrs", [{"waterStopSwitch": 2}, {"waterStopSwitch": True}, {"lightSwitch": "1"},
+                                   {"useWaterType": 2}, {"useWaterDuration": 0}, {"useWaterDuration": 1441},
+                                   {"useWaterInterval": 1.5}, {"useWaterDuration": True}])
+def test_a_value_the_fountain_does_not_accept_is_not_delivered(attrs):
+    assert decide(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", **attrs})[0] is None
+
+
+@pytest.mark.parametrize("channel", ["ntp", "heart", "event", "config", "system", "ota"])
+def test_only_the_service_channel_is_ever_relayed(channel):
+    assert decide(SERIAL, channel, {"cmd": "ATTR_SET_SERVICE", "lightSwitch": 1})[0] is None
+
+
+def test_a_message_that_carries_an_address_is_not_delivered_even_if_its_command_is_fine():
+    assert decide(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "lightSwitch": 1, "server": "x.example.com"})[0] is None
+
+
+# ---- relay: delivery -----------------------------------------------------------------------------------------------
+
+async def run_relay(tmp_path, serial=SERIAL, mode="relay"):
+    r, _ = relay(tmp_path, serial)
+    delivered = []
+
+    async def deliver(topic, body):
+        delivered.append((topic, json.loads(body)))
+    r.deliver = deliver
+    r.settings.update(mode=mode)
+    await r.reconcile()
+    await settle(lambda: FakeClient.instances and r.sessions[serial].connected)
+    return r, FakeClient.instances[0], delivered
+
+
+def says(serial, channel, body):
+    model = protocol.model_for_serial(serial)
+    return f"dl/{model}/{serial}/device/{channel}/sub", body
+
+
+async def test_relay_delivers_an_allowed_write_to_the_device_and_records_it(tmp_path):
+    r, c, delivered = await run_relay(tmp_path)
+    try:
+        c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": "9", "linkId": "L", "lightSwitch": 1}))
+        await settle(lambda: delivered)
+        assert delivered == [(sub("service"), {"cmd": "ATTR_SET_SERVICE", "msgId": "9", "linkId": "L", "lightSwitch": 1})]
+        assert r.learned[0]["delivered"] is True and r.learned[0]["why"] == ""
+    finally:
+        await _stop_all(r)
+
+
+async def test_observe_delivers_nothing_even_when_the_message_is_allowlisted(tmp_path):
+    r, c, delivered = await run_relay(tmp_path, mode="observe")
+    try:
+        c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": "9", "lightSwitch": 1}))
+        await settle(lambda: r.learned)
+        assert delivered == [] and r.learned[0]["delivered"] is False
+    finally:
+        await _stop_all(r)
+
+
+async def test_the_clouds_own_answers_to_the_device_are_recorded_not_delivered(tmp_path):
+    r, c, delivered = await run_relay(tmp_path)
+    try:
+        c.cloud_says(*says(SERIAL, "ntp", {"cmd": "NTP", "msgId": "1", "linkId": "L", "ts": 1}))
+        await settle(lambda: r.learned)
+        assert delivered == [] and "answers this channel itself" in r.learned[0]["why"]
+    finally:
+        await _stop_all(r)
+
+
+async def test_a_feeder_gets_nothing_and_the_refusal_is_the_one_thing_written_to_disk(tmp_path):
+    r, c, delivered = await run_relay(tmp_path, serial=FEEDER)
+    try:
+        c.cloud_says(*says(FEEDER, "service", {"cmd": "MANUAL_FEEDING_SERVICE", "msgId": "2", "linkId": "L", "grainNum": 5}))
+        await settle(lambda: r.learned)
+        assert delivered == [] and "feeder" in r.learned[0]["why"]
+        saved = json.loads((tmp_path / "petlibro_proxy_blocked.json").read_text())
+        assert [row["rule"] for row in saved] == ["relay:feeder"]
+    finally:
+        await _stop_all(r)
+
+
+async def test_the_same_message_id_is_never_delivered_twice(tmp_path):
+    r, c, delivered = await run_relay(tmp_path)
+    try:
+        for _ in range(3):
+            c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": "same", "lightSwitch": 1}))
+        await settle(lambda: len(r.learned) == 3)
+        assert len(delivered) == 1 and sum(e["delivered"] for e in r.learned) == 1
+    finally:
+        await _stop_all(r)
+
+
+async def test_a_flood_is_stopped_at_the_ceiling(tmp_path):
+    from localpaw.manufacturers.petlibro.upstream import RELAY_RATE_PER_MINUTE
+    r, c, delivered = await run_relay(tmp_path)
+    try:
+        for i in range(RELAY_RATE_PER_MINUTE + 5):
+            c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": f"m{i}", "lightSwitch": i % 2}))
+        await settle(lambda: len(r.learned) == RELAY_RATE_PER_MINUTE + 5)
+        assert len(delivered) == RELAY_RATE_PER_MINUTE
+    finally:
+        await _stop_all(r)
+
+
+async def test_a_delivery_that_fails_is_recorded_and_does_not_end_the_session(tmp_path):
+    r, c, _ = await run_relay(tmp_path)
+
+    async def broken(topic, body):
+        raise ConnectionError("broker gone")
+    r.deliver = broken
+    try:
+        c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_SET_SERVICE", "msgId": "1", "lightSwitch": 1}))
+        c.cloud_says(*says(SERIAL, "service", {"cmd": "ATTR_GET_SERVICE", "msgId": "2"}))
+        await settle(lambda: len(r.learned) == 2)
+        assert all(not e["delivered"] and "could not publish" in e["why"] for e in r.learned)
+        assert r.sessions[SERIAL].connected
+    finally:
+        await _stop_all(r)
+
+
+async def test_the_service_can_publish_a_relayed_message_only_while_connected():
+    service = Service(timezone.utc)
+    with pytest.raises(RuntimeError, match="not connected"):
+        await service.publish_raw(sub("service"), b"{}")
+    sent = []
+
+    async def publish(topic, body):
+        sent.append((topic, body))
+    service.attach_publisher(publish)
+    await service.publish_raw(sub("service"), b"{}")
+    assert sent == [(sub("service"), b"{}")]
