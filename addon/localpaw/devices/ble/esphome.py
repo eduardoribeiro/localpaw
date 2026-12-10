@@ -39,6 +39,11 @@ log = logging.getLogger(__name__)
 FEATURE_ACTIVE_CONNECTIONS = 1 << 1
 FEATURE_REMOTE_CACHING = 1 << 2
 
+#: Why a scan is refused while LocalPaw does not listen on a proxy.
+NOT_LISTENING = ("LocalPaw is not listening on this Bluetooth proxy, so it cannot scan: listening takes the proxy "
+                 "from Home Assistant and drops its Bluetooth connections. Add the accessory by its address, or "
+                 "turn on `ble_proxy_listen` for a proxy only LocalPaw uses")
+
 #: How long `connect` listens for the device to advertise before giving up on finding it.
 DISCOVERY_SECONDS = 4.0
 FEATURE_RAW_ADVERTISEMENTS = 1 << 5
@@ -218,8 +223,13 @@ class ESPHomeBackend:
     name = "esphome"
 
     def __init__(self, host: str, port: int = 6053, noise_psk: str = "", password: str = "",
-                 *, client_factory: Callable[[], Any] | None = None) -> None:
+                 *, client_factory: Callable[[], Any] | None = None, listen: bool = False) -> None:
         self.host = host
+        #: May this backend subscribe to the proxy's advertisements? A proxy has ONE subscriber: a new one
+        #: replaces the old and the proxy drops every connection it holds, so subscribing on a proxy Home
+        #: Assistant uses cuts Home Assistant's Bluetooth and leaves it with nothing to hear (LPW-142). False
+        #: unless the owner said the proxy is LocalPaw's own (`ble_proxy_listen`).
+        self.listen = listen
         self.port = int(port or 6053)
         self._psk = noise_psk or None
         self._password = password or None
@@ -321,11 +331,13 @@ class ESPHomeBackend:
         except LinkError as exc:
             return {"configured": True, "connected": False, "host": self.host, "error": str(exc)}
         return {"configured": True, "connected": True, "host": self.host,
-                "name": self._proxy_name, "error": ""}
+                "name": self._proxy_name, "error": "", "listening": self.listen}
 
     # ---- hearing devices -----------------------------------------------------------------------------
     async def scan(self, seconds: float = 8.0) -> list[Advert]:
         """Every device the proxy hears for `seconds`, strongest first, one entry per address."""
+        if not self.listen:
+            raise LinkError(NOT_LISTENING)
         client = await self._ensure()
         heard: dict[int, Advert] = {}
 
@@ -347,6 +359,8 @@ class ESPHomeBackend:
         """The address type of `address`, from the proxy hearing it advertise. None if it did not."""
         if address in self._types:
             return self._types[address]
+        if not self.listen:
+            return None
         found = asyncio.Event()
 
         def on_advert(a: int, name: str, rssi: int, addr_type: int) -> None:
@@ -377,7 +391,8 @@ class ESPHomeBackend:
                  f"heard it at {self._rssi[address]} dBm, address type {learned}"
                  if learned is not None and address in self._rssi
                  else f"heard it, address type {learned}" if learned is not None
-                 else "did not hear it advertise, trying both address types")
+                 else "did not hear it advertise, trying both address types" if self.listen
+                 else "not listening on this proxy, trying both address types")
         failures = []
         for addr_type in types:
             try:
@@ -388,6 +403,13 @@ class ESPHomeBackend:
                 if self._client is None:  # the API connection itself went away: nothing more to try
                     break
         log.warning("Could not connect to %s through %s: %s", mac, self._proxy_name, failures[-1])
+        if learned is None and not self.listen:
+            # Not a verdict on range: without listening the proxy's answer goes to whoever listens (Home
+            # Assistant, if it uses this proxy), so a time-out here is expected on a shared proxy.
+            raise LinkError(f"could not connect to {mac} through {self._proxy_name} ({failures[-1]}). LocalPaw is "
+                            "not listening on this proxy (`ble_proxy_listen`). If Home Assistant uses this proxy "
+                            "it receives the connection's answer, not LocalPaw; use a proxy Home Assistant does "
+                            "not use, or Home Assistant's own Bluetooth")
         if learned is None:
             raise LinkError(f"the proxy {self._proxy_name} did not hear {mac} and could not connect to it "
                             f"blind either ({failures[-1]}). Bring the proxy closer, check the accessory "

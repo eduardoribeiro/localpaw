@@ -253,8 +253,9 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     backends = []
     if config.ble_proxy_host:
         backends.append(ESPHomeBackend(config.ble_proxy_host, config.ble_proxy_port,
-                                       config.ble_proxy_key, config.ble_proxy_password))
-    backends += [ESPHomeBackend(p["host"], p["port"], p["key"], p["password"])
+                                       config.ble_proxy_key, config.ble_proxy_password,
+                                       listen=config.ble_proxy_listen))
+    backends += [ESPHomeBackend(p["host"], p["port"], p["key"], p["password"], listen=config.ble_proxy_listen)
                  for p in config.ble_extra_proxies]
     backend = ProxySet(backends) if backends else None
     if backends:

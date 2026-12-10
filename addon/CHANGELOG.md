@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.18.2
+
+- **A device that opens with MQTT 5.0 is refused at once, not after ten seconds (LPW-149).** T6 firmware 951 sends a v5
+  CONNECT. The broker speaks only 3.1.1 and answered with a 3.1.1 refusal, which a v5 client cannot parse, so the device
+  waited out its own connect timeout (10.2 s measured on a real T6 upstream, against 0.7 s for PetKit's cloud) before
+  falling back, and its commands queued for the HTTP heartbeat meanwhile. The refusal is now sent in v5 shape (reason
+  `0x84`, Unsupported Protocol Version). MQTT 5 is still not spoken and every other CONNACK is unchanged. Ported from
+  upstream PR #41 (alex-so-3/petkit-local); fixture-tested, hardware-unverified here (no T6).
+- Internal: `device_is_stale` moved to `devices/liveness.py`, and an automated test now boots the whole add-on with
+  `--no-ha --no-mqtt` and delivers a command to a device, so running without Home Assistant stays supported.
+
+## 3.18.1
+
+- **LocalPaw no longer listens on a Bluetooth proxy unless you say the proxy is its own (LPW-142).** An ESPHome
+  proxy answers exactly **one** client, the one that last asked it to listen for advertisements, and when a new
+  client asks it replaces the old and the proxy **drops every Bluetooth connection it holds**. Home Assistant is
+  that client on every proxy it uses, so LocalPaw's listening (on the first connection to an accessory after a
+  restart, and in the wizard's Scan) took the proxy from Home Assistant, cut Home Assistant's own Bluetooth
+  connections, and left it with nothing to hear. New option **`ble_proxy_listen`**, off by default: off, LocalPaw
+  connects without listening (trying both address types) and the wizard's Scan says it cannot scan and to add
+  the accessory by its address; on, behaviour is as before, for a proxy only LocalPaw uses. **Heads-up:** a
+  connection LocalPaw opens through a proxy Home Assistant uses is answered to Home Assistant, so it times out
+  anyway (the cause of LPW-22: 36 of 36 attempts failed through the owner's ESP32 proxy). Use a proxy Home
+  Assistant does not use and turn the option on, or wait for the route through Home Assistant's own Bluetooth
+  (ADR-0015, LPW-143). Anyone whose direct Bluetooth worked through a proxy because LocalPaw listened on it must
+  turn the option on. The documentation, which said any proxy Home Assistant uses works, is corrected.
+  Fixture-tested; the owner's logs and ESPHome's `bluetooth_proxy.cpp` are the evidence.
+
 ## 3.18.0
 
 - **Petlibro feeders: Feed Now (LPW-104, third slice).** A One RFID or Granary feeder's card in the panel has a

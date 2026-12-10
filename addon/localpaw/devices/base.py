@@ -187,7 +187,7 @@ class Device:
     #: the broker STOPS polling `poll/{type}/heartbeat` — confirmed on a T5,
     #: which went quiet over HTTP some 40s after its CONNECT — so without this
     #: the liveness check sees only silence and calls a perfectly healthy device
-    #: offline (`ha/publisher.py::device_is_stale`).
+    #: offline (`devices/liveness.py::device_is_stale`).
     last_mqtt: float = 0.0
     #: Topic filters in force for this device's current MQTT session — the ones
     #: it asked for, plus the ones subscribed on its behalf
