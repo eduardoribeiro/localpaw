@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from localpaw.devices import defaults
 from localpaw.devices.base import Device
 from localpaw.devices.ble.relay_policy import write_blocked_reason
+from localpaw.devices.liveness import device_is_stale
 from localpaw.devices.registry import DeviceRegistry
 from localpaw.ha.categories import (
     get_entities_for_device, get_retired_entities_for_device,
@@ -49,25 +50,6 @@ if TYPE_CHECKING:
     from localpaw.web.hub import EventHub
 
 log = logging.getLogger(__name__)
-
-
-def device_is_stale(device: Device, now: float, timeout: int) -> bool:
-    """True if the device hasn't been heard from within `timeout` seconds.
-
-    A freshly-created device that has never reported (last_seen == 0) is not
-    considered stale until it has been seen at least once.
-
-    `last_mqtt` counts as contact, and has to: a device that gets onto the
-    broker stops polling the HTTP heartbeat altogether, so judging it on HTTP
-    alone marks the healthiest devices offline and — worse — clears
-    `mqtt_connected` below, sending their commands to a queue that is never
-    drained again.
-    """
-    last_seen = max(device.last_heartbeat, device.last_state_report,
-                    device.last_seen, device.last_mqtt)
-    if last_seen <= 0:
-        return False
-    return (now - last_seen) > timeout
 
 
 class HAPublisher:

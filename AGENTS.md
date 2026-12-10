@@ -166,7 +166,7 @@ epics mirror the sections of `TODO.md`.
 - **A device on MQTT STOPS polling the HTTP heartbeat.** Confirmed on a T5: it went quiet over HTTP
   ~40s after its CONNECT and stayed quiet for as long as the session lived. So liveness may never be
   judged on HTTP timestamps alone — `mqtt/auth.py::on_mqtt_packet_received` stamps `last_mqtt` from
-  every packet the broker reads, PINGREQ included, and `device_is_stale` counts it. Get this wrong
+  every packet the broker reads, PINGREQ included, and `devices/liveness.py::device_is_stale` counts it. Get this wrong
   and the watchdog calls the healthiest device offline, clears `mqtt_connected`, and routes its
   commands to a queue the device is no longer polling — the failure that needed an add-on restart.
 - **`mqtt_connected` picks the transport and the transport has no delivery report.** Publishing to a

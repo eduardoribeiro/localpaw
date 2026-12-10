@@ -9,7 +9,7 @@ from localpaw.ha.categories import get_entities_for_device, get_setting_fields
 from localpaw.ha.commands import handle_ha_command
 import base64
 
-from localpaw.ha.publisher import device_is_stale
+from localpaw.devices.liveness import device_is_stale
 from localpaw.devices.ble import parse_w5_ble_response, _decode_w5_status
 from localpaw.utils.capture import capture_record
 

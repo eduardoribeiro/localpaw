@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.18.2
+
+- **A device that opens with MQTT 5.0 is refused at once, not after ten seconds (LPW-149).** T6 firmware 951 sends a v5
+  CONNECT. The broker speaks only 3.1.1 and answered with a 3.1.1 refusal, which a v5 client cannot parse, so the device
+  waited out its own connect timeout (10.2 s measured on a real T6 upstream, against 0.7 s for PetKit's cloud) before
+  falling back, and its commands queued for the HTTP heartbeat meanwhile. The refusal is now sent in v5 shape (reason
+  `0x84`, Unsupported Protocol Version). MQTT 5 is still not spoken and every other CONNACK is unchanged. Ported from
+  upstream PR #41 (alex-so-3/petkit-local); fixture-tested, hardware-unverified here (no T6).
+- Internal: `device_is_stale` moved to `devices/liveness.py`, and an automated test now boots the whole add-on with
+  `--no-ha --no-mqtt` and delivers a command to a device, so running without Home Assistant stays supported.
+
 ## 3.17.1
 
 - **A fountain read through a Bluetooth proxy no longer shows as unavailable while a PetKit device still relays it
