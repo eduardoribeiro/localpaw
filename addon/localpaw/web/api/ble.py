@@ -709,10 +709,10 @@ async def api_ble_poll(request: web.Request) -> web.Response:
         if direct is None or not direct.enabled:
             return web.json_response({"error": "no Bluetooth proxy is configured"}, status=409)
         if not await direct.read(dev):
+            view = direct.view(dev)
             return web.json_response(
-                {"error": (direct.last.get(dev.petkit_id) or {}).get("error") or "no reading"},
-                status=502)
-        return web.json_response({"ok": True, "via": "bluetooth proxy"})
+                {"error": view["summary"] or view["last_error"] or "no reading", "direct": view}, status=502)
+        return web.json_response({"ok": True, "via": "bluetooth proxy", "direct": direct.view(dev)})
     parent = reg.get(dev.link_with) if dev.link_with else None
     if parent is None:
         return web.json_response(

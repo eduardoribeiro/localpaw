@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.17.0
+
+- **Direct Bluetooth: the panel now shows that it keeps retrying, and says why it fails (LPW-136).** A
+  fountain read through a Bluetooth proxy that cannot be reached is retried on a back-off of at most 15 minutes,
+  but the panel only showed the last error, so it looked as if nothing was happening. The Connection card now
+  shows when it was last read (since LocalPaw started), how many attempts have failed in a row, and when the next
+  attempt is. A failure is one plain sentence (no proxy could connect; it may be out of range, switched off, or
+  held by another device), with what **each proxy said** behind a disclosure. After three failures in a row it
+  suggests what to try (a proxy closer to the accessory, restarting the proxy, checking nothing else holds the
+  fountain's one connection). **Read now** waits for the result, shows "Reading…", says it went through the
+  Bluetooth proxy (it used to say "Asked the relay"), and is called **Retry now** while the last attempt failed.
+  A reading you ask for pushes the next scheduled one a full interval out. Not in this release: choosing which
+  proxy an accessory uses, and showing signal strength (filed separately). Fixture-tested; the proxy-to-fountain
+  link itself is unchanged and still unverified on the owner's fountain.
+
 ## 3.16.0
 
 - **Petlibro feeders: LocalPaw keeps a feeding plan and shows the next meal (LPW-104, second slice).** For a One

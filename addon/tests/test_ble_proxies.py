@@ -58,6 +58,7 @@ async def test_every_proxy_failing_names_each_reason():
     with pytest.raises(LinkError) as e:
         await ps.connect(MAC)
     assert "a: full" in str(e.value) and "b: cannot hear it" in str(e.value)
+    assert e.value.failures == [("a", "full"), ("b", "cannot hear it")], "the panel lists them one by one"
 
 
 async def test_a_single_proxy_keeps_its_plain_error():

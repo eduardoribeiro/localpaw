@@ -99,7 +99,9 @@ async def test_the_read_button_reads_directly_and_reports_why_when_it_cannot():
         await add(c)
         dev = ble.get_by_mac(MAC)
         r = await c.post(f"/api/ble/{dev.petkit_id}/poll")
-        assert r.status == 502 and "rejected the pairing secret" in (await r.json())["error"]
+        body = await r.json()
+        assert r.status == 502 and "rejected the pairing secret" in body["error"]
+        assert body["direct"]["failures"] >= 1 and body["direct"]["last_ok"] is False
     finally:
         await c.close()
 
@@ -190,3 +192,14 @@ def test_the_model_is_guessed_from_what_the_accessory_advertises():
     assert guess_ble_type("Petkit_CTW3_100") == "ctw3" and guess_ble_type("Petkit_W5N") == "w5"
     assert guess_ble_type("Petkit_W4XUVC") == "w4" and guess_ble_type("Petkit_CTW2") == "ctw2"
     assert guess_ble_type("Pixel 8") is None and guess_ble_type("") is None
+
+
+async def test_a_successful_read_now_says_it_went_through_the_proxy_and_carries_the_link_state():
+    c, _, ble, _ = await make()
+    try:
+        await add(c)
+        dev = ble.get_by_mac(MAC)
+        body = await (await c.post(f"/api/ble/{dev.petkit_id}/poll")).json()
+        assert body["via"] == "bluetooth proxy" and body["direct"]["last_success_at"]
+    finally:
+        await c.close()
