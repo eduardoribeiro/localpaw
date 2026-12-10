@@ -1,5 +1,7 @@
 # ADR-0011: Optional panel authentication
 
+> **Amended by [ADR-0016](0016-home-assistant-sign-in.md) (proposed, 2026-12-10):** with Home Assistant, the panel signs in through Home Assistant and is reached only through Ingress under the add-on. Token mode stays as the fallback without Home Assistant.
+
 Status: **accepted** (2026-12-05); implemented as Phase 3 item 3.3 (2.13.0). Evidence: [SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 ## Context
