@@ -68,6 +68,7 @@ async function loadSetup(section) {
   // table verbatim from the same array. `api('info')` already carries the
   // device count, which is the only thing Setup actually needs to say.
   const ret = await api('retention');
+  const pl = await api('petlibro/proxy').catch(() => ({ enabled: false }));
   const v = document.getElementById('setupView');
   const s = i.settings || {};
   const w = i.settings_writable;
@@ -130,6 +131,61 @@ async function loadSetup(section) {
     ${on ? upstreamStatus(i.upstream || {}) : ''}
     ${on ? `<div id="blockedView" style="margin-top:14px"></div>` : ''}
   </div>`;
+  const plTime = ts => (ts ? new Date(ts * 1000).toLocaleString() : '—');
+  const plSession = x =>
+    `<tr><td><code>${esc(x.serial)}</code></td>
+      <td>${x.connected ? '<span class="badge ok">connected</span>' : x.error ? '<span class="badge bad">failing</span>' : '<span class="badge">connecting</span>'}</td>
+      <td>${esc(x.sent)} sent · ${esc(x.received)} received</td>
+      <td class="mut">${esc(x.error || (x.since ? 'since ' + plTime(x.since) : ''))}</td></tr>`;
+  const plBlocked = x =>
+    `<tr><td><code>${esc(x.rule)}</code></td><td>${esc(x.channel)}</td><td>${esc(x.cmd || '—')}</td><td>${esc(x.count)}</td><td class="mut">${plTime(x.last_seen)}</td></tr>`;
+  const plLearned = x =>
+    `<tr><td class="mut">${plTime(x.ts)}</td><td>${esc(x.channel)}</td><td>${esc(x.cmd || '—')}</td>
+      <td>${x.allowed ? '<span class="badge ok">clean</span>' : '<span class="badge warn">would be blocked</span>'}${x.rules && x.rules.length ? ' <span class="mut">' + esc(x.rules.join(', ')) + '</span>' : ''}</td>
+      <td><details><summary class="mut">body</summary><code style="word-break:break-all">${esc(x.body)}</code></details></td></tr>`;
+  const plOn = pl.mode === 'observe';
+  const plProxyCard = !pl.enabled
+    ? ''
+    : `
+  <div class="card"><h3>Petlibro cloud proxy <span class="badge warn">observe only · experimental</span>${help(
+    'Proxy mode for Petlibro lives here and nowhere else. In observe mode LocalPaw signs in to Petlibro’s own server as each enrolled device and passes the device’s messages up, so the cloud answers as it normally would. What it sends back is recorded and screened here and is never delivered to the device. It exists to learn what the real cloud says.',
+  )}</h3>
+    <p class="sub">Turning this on sends each enrolled device’s messages — its serial number, readings and Wi-Fi signal — to Petlibro. Nothing the cloud replies reaches the device, and the device stays blocked from the internet. Not tested against Petlibro’s real servers yet.</p>
+    <div class="ctrls">
+      <label class="ctrl"><span>Observe the real cloud<br><span class="mut" style="font-size:11px">mirror the device to Petlibro and record the replies; deliver nothing</span></span>
+        <span class="sw"><input type="checkbox" ${plOn ? 'checked' : ''} data-change="pl-proxy-mode"><span class="sl"></span></span></label>
+    </div>
+    <label class="mut" style="display:block;margin-top:10px">Petlibro’s server${help(
+      'The real, public broker. A name that resolves to a private address, such as a DNS rule that points it at LocalPaw, is refused instead of looping.',
+    )}</label>
+    <span class="cn" style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
+      <input id="plProxyHost" value="${esc(pl.host || '')}" placeholder="mqtt.us.petlibro.com">
+      <input id="plProxyPort" value="${esc(pl.port || '')}" style="width:80px" inputmode="numeric" aria-label="Port">
+      <button class="mini" data-action="pl-proxy-address">Set</button></span>
+    ${
+      plOn
+        ? `<p class="sub" style="margin-top:14px">Sessions</p>
+    ${
+      (pl.sessions || []).length
+        ? `<table><tbody>${pl.sessions.map(plSession).join('')}</tbody></table>`
+        : '<p class="mut">No enrolled device yet, so nothing is connected.</p>'
+    }
+    <p class="sub" style="margin-top:14px">Blocked rules <span class="mut">(the only thing kept on disk)</span></p>
+    ${
+      (pl.blocked || []).length
+        ? `<table><thead><tr><th>Rule</th><th>Channel</th><th>Command</th><th>Times</th><th>Last</th></tr></thead><tbody>${pl.blocked.map(plBlocked).join('')}</tbody></table>`
+        : '<p class="mut">Nothing blocked so far.</p>'
+    }
+    <p class="sub" style="margin-top:14px">What the cloud has said <span class="mut">(in memory, newest first, never delivered)</span>
+      <button class="mini" data-action="pl-proxy-refresh">Refresh</button></p>
+    ${
+      (pl.learned || []).length
+        ? `<table><thead><tr><th>When</th><th>Channel</th><th>Command</th><th>Screening</th><th></th></tr></thead><tbody>${pl.learned.slice(0, 50).map(plLearned).join('')}</tbody></table>`
+        : '<p class="mut">Nothing yet. A device sends its first heartbeat within a minute or two.</p>'
+    }`
+        : ''
+    }
+  </div>`;
   const connCard = `
   <div class="card"><h3>Connection <span class="badge">restart to change</span></h3>
     <p class="sub">Bound at startup — set these in the <b>Configuration</b> tab, then restart.</p>
@@ -168,9 +224,44 @@ async function loadSetup(section) {
     <div style="margin-top:10px"><button class="act" data-action="save-retention">Save retention settings</button></div>
   </div>`;
   v.innerHTML =
-    { connection: connCard, storage: storageCard, proxy: proxyCard }[SECTION] || connCard;
+    { connection: connCard, storage: storageCard, proxy: proxyCard + plProxyCard }[SECTION] ||
+    connCard;
   if (on && SECTION === 'proxy') loadBlocked(i.redactions || {});
 }
+onChange('pl-proxy-mode', async el => {
+  const on = el.checked;
+  if (
+    on &&
+    !window.confirm(
+      'Observe mode sends each enrolled Petlibro device’s messages (serial number, readings, Wi-Fi signal) to Petlibro’s servers. ' +
+        'Nothing they reply is delivered to the device. Turn it on?',
+    )
+  ) {
+    el.checked = false;
+    return;
+  }
+  const r = await api('petlibro/proxy', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: on ? 'observe' : 'off' }),
+  });
+  toast(
+    r.error ? 'Error: ' + r.error : on ? 'Observing the Petlibro cloud' : 'Petlibro proxy is off',
+  );
+  loadSetup();
+});
+onAction('pl-proxy-address', async () => {
+  const host = document.getElementById('plProxyHost').value.trim();
+  const port = parseInt(document.getElementById('plProxyPort').value, 10);
+  const r = await api('petlibro/proxy', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ host, port }),
+  });
+  toast(r.error ? 'Error: ' + r.error : 'Saved');
+  loadSetup();
+});
+onAction('pl-proxy-refresh', () => loadSetup());
 onChange('save-setting', el => saveSetting(el.dataset.key, el.checked));
 // "custom…" only reveals the text box; nothing is saved until a real value is
 // picked, so switching to it does not blank a working upstream.

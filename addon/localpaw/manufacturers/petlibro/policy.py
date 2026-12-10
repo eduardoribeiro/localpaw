@@ -69,6 +69,11 @@ class Policy:
     def is_enrolled(self, serial: str) -> bool:
         return serial in self._devices
 
+    def credentials(self, serial: str) -> tuple[str, str] | None:
+        """The device's own learned username and password, for proxy mode's upstream login. Never log or return it."""
+        cred = self._devices.get(serial)
+        return (cred["username"], cred["password"]) if cred else None
+
     def forget(self, serial: str) -> bool:
         """Remove a device and its learned credentials. The only way a credential ever changes."""
         if self._devices.pop(serial, None) is None:

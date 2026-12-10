@@ -151,3 +151,13 @@ Graded `confirmed` here, because LocalPaw saw it.
   3.11.1). LocalPaw's broker therefore gives every device connection a clean session and subscribes the device to
   `dl/<model>/<serial>/device/+/sub` itself (3.11.2).
 - **`lowWater`** is a level in grams (750 here), not a flag; the card derives "low water" from the scale and it.
+
+
+## What proxy mode observes (LPW-13, observe slice)
+
+Not yet seen on a real cloud. When the owner turns observe on, LocalPaw keeps the cloud's side of each exchange in
+a bounded list (200 entries, in memory) of `{channel, cmd, allowed, rules, redacted body}` and writes only the blocked
+rules (`rule`, `channel`, `cmd`, counts) to `petlibro_proxy_blocked.json`. Those two are where the open questions in
+ADR-0013 get answered: which cloud-originated messages exist beyond `DEVICE_CONFIG_SYNC`, `FEEDING_PLAN_SERVICE` and the
+commands, and whether the real broker accepts the device's credentials from another address. Anything learned goes
+here, graded `reported` until a capture says more.

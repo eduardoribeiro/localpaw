@@ -1,7 +1,7 @@
 """The panel's Petlibro endpoints (ADR-0013). Nothing here ever returns a credential.
 
 `GET /api/petlibro` the state, `POST /api/petlibro/enrol {serial, seconds?}` opens the enrolment window for
-one serial, `DELETE /api/petlibro/enrol` closes it, `POST /api/petlibro/command` switches a fountain's pump or light, `POST /api/petlibro/forget {serial}` removes a device and
+one serial, `DELETE /api/petlibro/enrol` closes it, `POST /api/petlibro/command` switches a fountain's pump or light, `GET`/`PUT /api/petlibro/proxy` read and change proxy mode (off, observe), `POST /api/petlibro/forget {serial}` removes a device and
 its learned credentials. They sit behind the panel's own authentication like every other write.
 """
 from __future__ import annotations
@@ -108,6 +108,22 @@ async def api_petlibro_cancel(request: web.Request) -> web.Response:
     if runtime is not None:
         runtime.policy.close_enrolment()
     return web.json_response({"ok": True})
+
+
+async def api_petlibro_proxy(request: web.Request) -> web.Response:
+    """`GET` the proxy mode view; `PUT {mode?, host?, port?}` changes it. Panel-only: no option, no flag."""
+    runtime = request.app.get("petlibro")
+    if runtime is None:
+        return web.json_response({"enabled": False}, status=200)
+    if request.method == "GET":
+        return web.json_response(runtime.proxy_view())
+    body = await _body(request)
+    if body is None:
+        return web.json_response({"error": "expected an object"}, status=400)
+    try:
+        return web.json_response(await runtime.set_proxy(body.get("mode"), body.get("host"), body.get("port")))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
 
 
 async def api_petlibro_forget(request: web.Request) -> web.Response:

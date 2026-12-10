@@ -57,3 +57,23 @@ def test_a_command_goes_through_the_api_and_its_receipt_is_followed_and_shown():
 def test_stopping_the_pump_asks_first_and_turning_it_on_does_not():
     d = js("devices.js")
     assert "control === 'pump' &&" in d and "!on &&" in d and "Stop the pump?" in d
+
+
+def test_settings_has_a_petlibro_proxy_card_that_warns_before_it_sends_anything():
+    s = js("setup.js")
+    assert "petlibro/proxy" in s and "Petlibro cloud proxy" in s
+    assert "observe only" in s and "never delivered" in s
+    assert "window.confirm(" in s and "serial number, readings, Wi-Fi signal" in s, "turning it on asks first"
+    assert "pl.enabled" in s, "the card does not exist when Petlibro is off"
+
+
+def test_the_proxy_card_shows_sessions_blocked_rules_and_what_the_cloud_said():
+    s = js("setup.js")
+    for part in ("plSession", "plBlocked", "plLearned", "would be blocked", "the only thing kept on disk"):
+        assert part in s
+    assert "esc(x.body)" in s, "cloud text is escaped, never injected as markup"
+
+
+def test_the_proxy_card_offers_observe_and_never_relay():
+    s = js("setup.js")
+    assert "mode: on ? 'observe' : 'off'" in s and "'relay'" not in s

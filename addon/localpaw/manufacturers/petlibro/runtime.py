@@ -21,6 +21,7 @@ from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
 from localpaw.manufacturers.petlibro.service import DeviceState, Service
 from localpaw.manufacturers.petlibro.service import run as run_service
+from localpaw.manufacturers.petlibro.upstream import UpstreamRelay
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,9 @@ class PetlibroRuntime:
         self._extra_update = on_update
         self.service = Service(self.tz, self._updated)
         self.service.command_log = command_log
+        #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
+        self.upstream = UpstreamRelay(data_dir, self.policy)
+        self.service.mirror = self.upstream.mirror
         #: Home Assistant entities, when there is a publisher (set by `attach_ha`).
         self.ha: Any = None
         self._broker: Any = None
@@ -139,10 +143,13 @@ class PetlibroRuntime:
             return
         log.info("Petlibro enabled: listening on port %d, devices' clocks follow %s", self.port, self.tz_label)
         ticker = asyncio.create_task(self._ha_loop())
+        proxy = asyncio.create_task(self.upstream.supervise())
         try:
             await run_service(self.service, "127.0.0.1", inner, self.policy)
         finally:
             ticker.cancel()
+            proxy.cancel()
+            await asyncio.gather(proxy, return_exceptions=True)
             self._door.close()
             await self._door.wait_closed()
             self._door = None
@@ -182,7 +189,8 @@ class PetlibroRuntime:
     def view(self) -> dict[str, Any]:
         return {"enabled": self.enabled, "port": self.port, "timezone": self.tz_label,
                 "listening": self._broker is not None, "error": self.error,
-                "enrolment": self.policy.enrolment(), "devices": self.devices() if self.enabled else []}
+                "enrolment": self.policy.enrolment(), "devices": self.devices() if self.enabled else [],
+                "proxy": self.upstream.settings.view()}
 
     def enrol(self, serial: str, seconds: float) -> dict[str, Any]:
         if not self.enabled:
@@ -197,6 +205,18 @@ class PetlibroRuntime:
         if not self.policy.is_enrolled(serial):
             raise ValueError("that device is not enrolled")
         return (await self.service.command(serial, control, on)).to_dict()
+
+    def proxy_view(self) -> dict[str, Any]:
+        """Proxy mode's settings, sessions, blocked rules and what the cloud has said. No credential is in it."""
+        return {"enabled": self.enabled, **self.upstream.view()}
+
+    async def set_proxy(self, mode: Any = None, host: Any = None, port: Any = None) -> dict[str, Any]:
+        """Change proxy mode from the panel. Validation happens first; a bad request changes nothing."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        self.upstream.settings.update(mode=mode, host=host, port=port)
+        await self.upstream.reconcile()
+        return self.proxy_view()
 
     def forget(self, serial: str) -> bool:
         self.service.devices.pop(serial, None)

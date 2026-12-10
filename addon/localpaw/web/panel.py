@@ -55,7 +55,7 @@ from localpaw.web.api.ble import (
     api_ble_relay,
 )
 from localpaw.web.api.petlibro import (
-    api_petlibro, api_petlibro_cancel, api_petlibro_command, api_petlibro_enrol, api_petlibro_forget,
+    api_petlibro, api_petlibro_cancel, api_petlibro_command, api_petlibro_enrol, api_petlibro_forget, api_petlibro_proxy,
     api_petlibro_plan_get, api_petlibro_plan_put,
 )
 from localpaw.web.api.devices import (
@@ -269,6 +269,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_post("/api/petlibro/enrol", api_petlibro_enrol)
     app.router.add_delete("/api/petlibro/enrol", api_petlibro_cancel)
     app.router.add_post("/api/petlibro/forget", api_petlibro_forget)
+    app.router.add_get("/api/petlibro/proxy", api_petlibro_proxy)
+    app.router.add_put("/api/petlibro/proxy", api_petlibro_proxy)
     app.router.add_post("/api/petlibro/command", api_petlibro_command)
     app.router.add_get("/api/petlibro/plan", api_petlibro_plan_get)
     app.router.add_put("/api/petlibro/plan", api_petlibro_plan_put)

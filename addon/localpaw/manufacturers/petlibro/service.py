@@ -86,6 +86,9 @@ class Service:
         #: Where receipts are recorded (anything with `record(receipt)`), and how a message reaches the broker.
         self.command_log: Any = None
         self._publish: Callable[[str, bytes], Awaitable[None]] | None = None
+        #: Called with every device message before it is handled (proxy mode mirrors it to the cloud). It must not
+        #: block or raise; the service ignores whatever it does.
+        self.mirror: Callable[[str, bytes], None] | None = None
         self._pending: dict[str, _Pending] = {}
         #: The reading keys the message being handled carried (a report's evidence, see `_settle`).
         self._fresh: set[str] = set()
@@ -399,6 +402,8 @@ async def _serve_one(service: Service, client: Any, message: Any) -> None:
     """One device message: answer it. A failure here (a bad message, a callback that raised) is logged and
     skipped; it never ends the service."""
     try:
+        if service.mirror is not None:
+            service.mirror(str(message.topic), bytes(message.payload or b""))
         for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
             service._debug_out(topic, body)  # noqa: SLF001
             await client.publish(topic, body)
