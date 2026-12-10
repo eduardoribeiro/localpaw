@@ -230,12 +230,12 @@ function plSummary(c) {
 // Keyed `serial:control`. Shown beside the toggle, so a switch that did not move says why.
 const PL_RECEIPTS = new Map();
 const PL_STATES = {
-  sent: 'sent, waiting for the fountain',
-  acknowledged: 'the fountain accepted it, waiting for its report',
-  confirmed: 'done: the fountain reports the new value',
-  failed: 'the fountain refused it',
+  sent: 'sent, waiting for the device',
+  acknowledged: 'the device accepted it, waiting for its report',
+  confirmed: 'done: the device confirms it',
+  failed: 'the device refused it or did not finish',
   rejected: 'not sent',
-  unknown: 'no answer from the fountain yet',
+  unknown: 'no answer from the device yet',
   requested: 'sending',
 };
 const PL_CONTROLS = [
@@ -286,6 +286,25 @@ function plControls(c) {
         : 'The switch shows what the fountain reports, so it moves a moment after the command is accepted.'
     }</p>`;
 }
+function plFeed(c) {
+  const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
+  if (c.category !== 'feeder' || limit < 1) return '';
+  const busy = PL_RECEIPTS.get(c.id + ':feed_now');
+  const waiting = busy && ['requested', 'sent', 'acknowledged'].includes(busy.state);
+  const options = Array.from(
+    { length: limit },
+    (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
+  ).join('');
+  return `<h4>Feed now</h4>
+    <p><label>Portions <select data-feed-portions="${esc(c.id)}">${options}</select></label>
+      <button class="act ghost" data-action="petlibro-feed" data-serial="${esc(c.id)}"${c.online && !waiting ? '' : ' disabled'}>Feed now</button>
+      <span class="mut" data-receipt="feed_now">${esc(plReceiptText(c.id, 'feed_now'))}</span></p>
+    <p class="mut">${
+      c.online
+        ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
+        : 'The feeder is not connected, so nothing is sent.'
+    }</p>`;
+}
 function plBody(c) {
   const p = c.petlibro || {};
   const rows = [
@@ -299,6 +318,7 @@ function plBody(c) {
   return `<div class="card notice">Petlibro support is experimental: written from another project's notes and
     checked so far on one Dockstream 2 Cordless.</div>
     ${plControls(c)}
+    ${plFeed(c)}
     <table class="kv"><tbody>${rows
       .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
       .join('')}</tbody></table>
@@ -362,6 +382,57 @@ onAction('petlibro-control', async el => {
   }
   plPaint(serial, control);
   toast(plReceiptText(serial, control));
+  loadDevices();
+});
+onAction('petlibro-feed', async el => {
+  const serial = el.dataset.serial;
+  const select = document.querySelector('[data-feed-portions="' + CSS.escape(serial) + '"]');
+  const portions = Number(select && select.value);
+  if (!(portions >= 1)) return;
+  if (
+    !confirm(
+      `Dispense ${portions} portion${portions === 1 ? '' : 's'} now? It is sent once and not repeated, and cannot be taken back.`,
+    )
+  )
+    return;
+  const key = serial + ':feed_now';
+  el.disabled = true;
+  PL_RECEIPTS.set(key, { state: 'requested', detail: '' });
+  plPaint(serial, 'feed_now');
+  const r = await api('petlibro/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serial, control: 'feed_now', value: portions }),
+  });
+  if (!r || r.error || !r.request_id) {
+    PL_RECEIPTS.set(key, {
+      state: 'rejected',
+      detail: (r && r.error) || 'no answer from LocalPaw',
+    });
+  } else {
+    PL_RECEIPTS.set(key, r);
+    for (
+      let i = 0;
+      i < 30 && !['confirmed', 'failed', 'rejected', 'unknown'].includes(r.state);
+      i++
+    ) {
+      plPaint(serial, 'feed_now');
+      await new Promise(done => setTimeout(done, 1000));
+      const latest = await api('commands/' + encodeURIComponent(r.request_id));
+      if (!latest || latest.error) break;
+      r.state = latest.state;
+      PL_RECEIPTS.set(key, { ...latest });
+    }
+    const last = PL_RECEIPTS.get(key);
+    if (last && ['requested', 'sent', 'acknowledged'].includes(last.state))
+      PL_RECEIPTS.set(key, {
+        ...last,
+        state: 'unknown',
+        detail: 'check the bowl before asking again',
+      });
+  }
+  plPaint(serial, 'feed_now');
+  toast(plReceiptText(serial, 'feed_now'));
   loadDevices();
 });
 onAction('petlibro-forget', async el => {

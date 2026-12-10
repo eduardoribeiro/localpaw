@@ -183,6 +183,10 @@ class PetlibroHA:
         serial, control = parts[2], parts[4]
         word = payload.decode("utf-8", "replace").strip() if isinstance(payload, (bytes, bytearray)) else ""
         spec = families.control_named(control)
+        if spec is not None and spec.actuator:
+            # Never from a topic: a message left retained there would feed again at every reconnect.
+            log.warning("Petlibro: %s is not available from Home Assistant, ignored on %s", control, topic)
+            return
         value = spec.parse(word) if spec else None
         if value is None:  # not a control of any family, or a payload that is not one of its values
             log.warning("Petlibro: ignored command %r on %s", word[:20], topic)

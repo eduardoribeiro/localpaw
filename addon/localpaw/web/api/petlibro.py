@@ -49,7 +49,8 @@ async def api_petlibro_enrol(request: web.Request) -> web.Response:
 
 async def api_petlibro_command(request: web.Request) -> web.Response:
     """`POST /api/petlibro/command {serial, control: "pump"|"light", on: true|false}` -> the receipt; the flow
-    controls (`flow_mode`, `flow_on_min`, `flow_off_min`) take `value` (a mode name, or minutes) instead of `on`.
+    controls (`flow_mode`, `flow_on_min`, `flow_off_min`) take `value` (a mode name, or minutes) instead of `on`, and a
+    feeder's `feed_now` takes `value`, the number of portions (never retried or queued; one at a time).
 
     Answers 200 with the receipt whatever it says (a refusal is a `rejected` receipt, so a caller reads one
     shape); 400 only for a malformed request. Follow it at `GET /api/commands/{request_id}`.
@@ -65,7 +66,7 @@ async def api_petlibro_command(request: web.Request) -> web.Response:
             or (not switch and "value" not in body):
         return web.json_response({"error": "expected {serial, control, on: true|false} for a switch (pump, light) "
                                            "or {serial, control, value} for the others (flow_mode, flow_on_min, "
-                                           "flow_off_min)"}, status=400)
+                                           "flow_off_min, feed_now)"}, status=400)
     try:
         return web.json_response(await runtime.command(str(body.get("serial") or "").strip(), control,
                                                        body["on"] if switch else body["value"]))
