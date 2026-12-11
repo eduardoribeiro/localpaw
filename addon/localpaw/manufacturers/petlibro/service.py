@@ -99,6 +99,13 @@ class Service:
         #: the schedule is not known, which holds every correction (no feeder plan is kept here yet).
         self.feeds_between: Callable[[str, float, float], bool | None] = lambda serial, a, b: None
 
+    async def publish_raw(self, topic: str, body: bytes) -> None:
+        """Publish one already-built message to a device. Only proxy mode's relay uses this, after its allowlist."""
+        if self._publish is None:
+            raise RuntimeError("the service is not connected to its broker")
+        self._debug_out(topic, body)
+        await self._publish(topic, body)
+
     def _msg_id(self) -> str:
         return f"lp{next(self._ids)}"
 

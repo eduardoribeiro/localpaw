@@ -153,6 +153,6 @@ without re-enrolment or a reboot (the open question about a restart is answered 
 3. **Enrolment** (bounded, authenticated, scoped to a serial) and the **panel and API** for it, with the
    router rule explained by the wizard. Read-only on the owner's Dockstream 2 behind the redirect: telemetry,
    panel, Home Assistant discovery. Hardware check. The Petlibro tile in Add device stays disabled until then.
-4. **Proxy mode** (observe first, **built in 3.19.0, unverified against the real cloud**; then relay with redaction) with fixtures for every blocked rule, then
+4. **Proxy mode** (observe first, **built in 3.19.0**; relay, **built in 3.20.0 as an allowlist for fountains only, feeders never**, both unverified against the real cloud) with fixtures for every blocked rule, then
    **controls** with command receipts, then the One RFID.
 5. **Existing-broker mode**, then history integration for Petlibro. **History, readings slice (3.21.0, LPW-16):** water and battery go to the shared store under `("petlibro", serial)` with a local integer id issued once per serial from 2,000,000,000 up (`petlibro_history_ids.json`, never released); events wait for verified meanings.

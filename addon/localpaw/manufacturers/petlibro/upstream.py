@@ -4,12 +4,16 @@ Off by default and configured **only from the panel** (no add-on option, no CLI 
 With it on, LocalPaw opens one MQTT connection per enrolled device to Petlibro's broker, using the device's own
 client id and the credentials LocalPaw learned from it, because the device itself stays blocked from the internet.
 
-Two modes are built so far:
+Two modes:
 
 - **observe**: the device's messages are mirrored to the cloud so the cloud answers as it normally would, and what
   the cloud sends back is *recorded and screened but never delivered*. LocalPaw's own service keeps answering the
-  device. This is how the gaps in `docs/protocols/petlibro.md` get closed from evidence, before any relay exists.
-- **relay** is not built yet (a later slice); the setting refuses it.
+  device. This is how the gaps in `docs/protocols/petlibro.md` get closed from evidence.
+- **relay**: observe, plus a **short allowlist** of what the cloud may say to the device. Only a fountain's pump,
+  light and flow-mode writes and the state request pass, each value range-checked, and what the device receives is
+  rebuilt from allowlisted keys, never the cloud's own bytes. Feeders receive nothing, so no cloud message can
+  dispense food. Everything else is recorded as not delivered, with the reason; LocalPaw's service still answers the
+  device's time requests and acknowledgements itself.
 
 Rules that hold in every mode, and that a test pins:
 
@@ -40,7 +44,7 @@ from localpaw.utils.jsonio import atomic_write_json, read_json
 log = logging.getLogger(__name__)
 
 MODES = ("off", "observe", "relay")
-BUILT_MODES = ("off", "observe")
+BUILT_MODES = ("off", "observe", "relay")
 DEFAULT_HOST = "mqtt.us.petlibro.com"
 DEFAULT_PORT = 1883
 LEARNED_MAX = 200
@@ -128,6 +132,62 @@ def screen(channel: str, msg: Any) -> Verdict:
     return verdict
 
 
+# ---- what relay may deliver ---------------------------------------------------------------------------------------
+
+#: Keys every message carries. Everything else a relayed message holds must be on the allowlist for its command.
+_ENVELOPE = ("cmd", "ts", "msgId", "linkId", "code")
+RELAY_RATE_PER_MINUTE = 12
+_SEEN_IDS = 64
+
+
+def _bit(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value in (0, 1)
+
+
+def _minutes(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 1440
+
+
+#: The fountain attributes the cloud may set, and what each accepts. These are the same ones LocalPaw's own controls
+#: write (`dockstream.py`); the light schedule, the filter and anything unknown are deliberately not here.
+_FOUNTAIN_ATTRS: dict[str, Any] = {
+    "waterStopSwitch": _bit, "lightSwitch": _bit, "useWaterType": _bit,
+    "useWaterDuration": _minutes, "useWaterInterval": _minutes,
+}
+
+
+def relay_decision(model: str, channel: str, msg: Any, verdict: Verdict) -> tuple[dict[str, Any] | None, str, bool]:
+    """May this cloud message reach a device? Returns `(rebuilt message or None, why not, persist the refusal)`.
+
+    A message is built only from allowlisted keys, so nothing the cloud adds can ride along. A feeder never gets
+    one, because every feeder command either dispenses or schedules dispensing.
+    """
+    if model not in protocol.FOUNTAIN_MODELS:
+        return None, "only fountains receive relayed commands; a feeder never does", True
+    if not isinstance(msg, dict) or not verdict.allowed:
+        return None, "screening would have removed something from it", False
+    if channel != "service":
+        return None, "the local service answers this channel itself", False
+    cmd = verdict.cmd
+    if cmd not in ("ATTR_GET_SERVICE", "ATTR_SET_SERVICE"):
+        return None, "this command is not on the relay allowlist", True
+    attrs = {k: v for k, v in msg.items() if k not in _ENVELOPE}
+    if cmd == "ATTR_SET_SERVICE":
+        if not attrs:
+            return None, "a write with nothing to write", False
+        for key, value in attrs.items():
+            check = _FOUNTAIN_ATTRS.get(key)
+            if check is None:
+                return None, f"attribute {key!r} is not on the relay allowlist", True
+            if not check(value):
+                return None, f"the value for {key!r} is not one this fountain accepts", False
+    elif attrs:
+        return None, "a state request carries nothing else", False
+    out = {k: msg[k] for k in _ENVELOPE if k in msg}
+    out.update(attrs)
+    return out, "", False
+
+
 # ---- settings, the learned log and the persisted blocked rules ---------------------------------------------------
 
 class ProxySettings:
@@ -153,8 +213,6 @@ class ProxySettings:
         if mode is not None:
             if mode not in MODES:
                 raise ValueError("mode must be off, observe or relay")
-            if mode not in BUILT_MODES:
-                raise ValueError("relay is not built yet; use observe")
             new_mode = mode
         if host is not None:
             if not isinstance(host, str) or not _HOST_RE.match(host.strip()):
@@ -231,6 +289,10 @@ class UpstreamRelay:
         self._client_factory = client_factory
         self._allow_private = allow_private
         self.sessions: dict[str, _Session] = {}
+        #: Publishes `(topic, body)` to a device through LocalPaw's own broker. Set by the runtime.
+        self.deliver: Any = None
+        self._seen: dict[str, collections.deque[str]] = {}
+        self._delivered_at: dict[str, collections.deque[float]] = {}
         self.learned: collections.deque[dict[str, Any]] = collections.deque(maxlen=LEARNED_MAX)
 
     # ---- the device's side ------------------------------------------------------------------------------------
@@ -252,8 +314,8 @@ class UpstreamRelay:
             log.debug("Petlibro proxy could not queue a message", exc_info=True)
 
     # ---- the cloud's side -----------------------------------------------------------------------------------------
-    def record(self, serial: str, topic: str, payload: bytes) -> Verdict | None:
-        """Screen and remember one message the cloud sent. Nothing here delivers anything."""
+    def record(self, serial: str, topic: str, payload: bytes, delivered: bool = False, why: str = "") -> Verdict | None:
+        """Screen and remember one message the cloud sent. This never delivers anything by itself."""
         ref = protocol.parse_topic(topic)
         msg = protocol.decode(payload)
         if ref is None or ref.serial != serial or ref.direction != protocol.SUB or msg is None:
@@ -263,12 +325,58 @@ class UpstreamRelay:
         body = json.dumps(protocol.redact(verdict.cleaned), separators=(",", ":"))[:BODY_MAX]
         self.learned.appendleft({"ts": now, "serial": serial, "channel": ref.channel, "cmd": verdict.cmd,
                                  "allowed": verdict.allowed, "rules": verdict.rules, "body": body,
-                                 "delivered": False})
+                                 "delivered": delivered, "why": why})
         if verdict.rules:
             for rule in verdict.rules:
                 self.blocked.add(rule, ref.channel, verdict.cmd, now)
             self.blocked.save()
         return verdict
+
+    async def handle_cloud(self, serial: str, topic: str, payload: bytes) -> None:
+        """One message from the cloud: record it, and in relay mode pass it on only if the allowlist says so."""
+        ref = protocol.parse_topic(topic)
+        msg = protocol.decode(payload)
+        if ref is None or ref.serial != serial or ref.direction != protocol.SUB or msg is None:
+            return
+        verdict = screen(ref.channel, msg)
+        if self.settings.mode != "relay":
+            self.record(serial, topic, payload, False, "observe mode delivers nothing")
+            return
+        out, why, persist = relay_decision(ref.model, ref.channel, msg, verdict)
+        if out is not None:
+            why = self._throttle(serial, str(out.get("msgId") or ""))
+        if out is not None and not why:
+            try:
+                if self.deliver is None:
+                    raise RuntimeError("the local broker is not connected")
+                await self.deliver(topic, json.dumps(out, separators=(",", ":")).encode())
+                log.info("Petlibro proxy: relayed %s (%s) to %s", verdict.cmd,
+                         ", ".join(sorted(k for k in out if k not in _ENVELOPE)) or "no attributes", serial)
+                self.record(serial, topic, payload, True, "")
+                return
+            except Exception as exc:  # noqa: BLE001 - a failed delivery is recorded, never raised into the session
+                why = f"could not publish to the device ({exc.__class__.__name__})"
+        entry = self.record(serial, topic, payload, False, why)
+        if persist and entry is not None:
+            self.blocked.add("relay:" + ("feeder" if "feeder" in why else "not-allowed"), ref.channel, verdict.cmd,
+                             self._clock())
+            self.blocked.save()
+
+    def _throttle(self, serial: str, msg_id: str) -> str:
+        """'' to go ahead, or why not: at-most-once per message id, and a ceiling per minute."""
+        seen = self._seen.setdefault(serial, collections.deque(maxlen=_SEEN_IDS))
+        if msg_id and msg_id in seen:
+            return "the same message id was already relayed (never delivered twice)"
+        now = self._clock()
+        times = self._delivered_at.setdefault(serial, collections.deque())
+        while times and now - times[0] > 60:
+            times.popleft()
+        if len(times) >= RELAY_RATE_PER_MINUTE:
+            return "more than %d relayed messages in a minute" % RELAY_RATE_PER_MINUTE
+        times.append(now)
+        if msg_id:
+            seen.append(msg_id)
+        return ""
 
     # ---- sessions ----------------------------------------------------------------------------------------------------
     async def reconcile(self) -> None:
@@ -337,12 +445,12 @@ class UpstreamRelay:
                     await client.subscribe(f"dl/{model}/{session.serial}/device/+/{protocol.SUB}")
                     session.connected, session.last_error, session.since = True, "", self._clock()
                     delay = RECONNECT_MIN
-                    log.info("Petlibro proxy: %s is connected upstream (observe)", session.serial)
+                    log.info("Petlibro proxy: %s is connected upstream (%s)", session.serial, self.settings.mode)
                     sender = asyncio.create_task(self._send(session, client))
                     try:
                         async for message in client.messages:
                             session.received += 1
-                            self.record(session.serial, str(message.topic), bytes(message.payload or b""))
+                            await self.handle_cloud(session.serial, str(message.topic), bytes(message.payload or b""))
                     finally:
                         sender.cancel()
             except asyncio.CancelledError:
