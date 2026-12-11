@@ -105,3 +105,32 @@ def test_a_failed_write_keeps_the_previous_plan(tmp_path, monkeypatch):
         store.set("NEW", [Meal("09:00", (1,), 2)])
     assert store.get("NEW") is None
     assert json.loads((tmp_path / "plans.json").read_text())["plans"]["S"][0]["at"] == "08:00"
+
+
+def test_the_wire_items_are_utc_with_weekdays_one_to_seven_and_enabled_meals_only():
+    meals = [Meal("20:00", (0, 6), 2), Meal("08:00", (0, 2), 3), Meal("12:00", (1,), 1, enabled=False)]
+    items = plans.wire_items(meals, NY, date(2026, 12, 9), 1_700_000_000_000)
+    # 20:00 New York is 01:00 UTC the next day: Monday->Tuesday (2), Sunday->Monday (1). 08:00 is 13:00 UTC.
+    assert [(i["executionTime"], i["repeatDay"], i["grainNum"]) for i in items] == [
+        ("01:00", [1, 2], 2), ("13:00", [1, 3], 3)]
+    assert all(i["syncTime"] == 1_700_000_000_000 and i["enableAudio"] is False and i["audioTimes"] == 1 for i in items)
+    assert len({i["planId"] for i in items}) == 2 and all(i["planId"] >= plans.PLAN_ID_BASE for i in items)
+    assert plans.wire_items(meals, NY, date(2026, 12, 9), 5)[0]["planId"] == items[0]["planId"]  # stable
+
+
+def test_a_week_across_a_clock_change_gives_one_meal_two_items():
+    # Europe/Lisbon changes on 2026-10-25: Sunday 08:00 local is 07:00 UTC after, 08:00 UTC before.
+    items = plans.wire_items([Meal("08:00", (0, 6), 1)], LISBON, date(2026, 10, 25), 1)
+    assert sorted(i["executionTime"] for i in items) == ["07:00", "08:00"]
+    assert len({i["planId"] for i in items}) == 2
+
+
+def test_the_plan_message_replaces_the_whole_list_and_never_erases_by_accident():
+    import json as _json
+    from localpaw.manufacturers.petlibro import feeder, protocol
+    items = plans.wire_items([Meal("08:00", (0,), 2)], LISBON, date(2026, 12, 9), 9)
+    body = _json.loads(feeder.plan_message(items, "lp1"))
+    assert body["cmd"] == "FEEDING_PLAN_SERVICE" and body["msgId"] == "lp1" and body["plans"] == items
+    with pytest.raises(protocol.Refused):
+        feeder.plan_message([], "lp2")
+    assert _json.loads(feeder.plan_message([], "lp3", allow_empty=True))["plans"] == []

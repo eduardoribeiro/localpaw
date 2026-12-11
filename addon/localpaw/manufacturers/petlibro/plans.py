@@ -114,6 +114,28 @@ def utc_form(meal: Meal, tz: tzinfo, reference: date) -> list[tuple[str, tuple[i
     return [(t, tuple(sorted(d))) for t, d in sorted(by_time.items())]
 
 
+#: First `planId` we hand out. The reference notes use random ids in this range and keep one per meal across edits;
+#: whether the feeder needs an id to replace an entry is unconfirmed, so ours are stable (the same meal keeps its
+#: id on every send) and a feeder's echo can be matched to what was sent.
+PLAN_ID_BASE = 5_000_000
+
+
+def wire_items(meals: list[Meal], tz: tzinfo, reference: date, sync_ms: int) -> list[dict[str, Any]]:
+    """The meals as `FEEDING_PLAN_SERVICE` items (`reported`, never seen by LocalPaw on a feeder): enabled meals only,
+    `executionTime` in UTC, `repeatDay` the **UTC** weekdays as 1 (Monday) to 7 (Sunday) (ours are 0 to 6),
+    `grainNum` the portions, `enableAudio` off with `audioTimes` 1, `syncTime` in milliseconds, sorted by time.
+
+    A week that crosses a daylight-saving change gives one meal two items (two UTC times), each with its own id.
+    """
+    items: list[dict[str, Any]] = []
+    for index, meal in enumerate(meal for meal in meals if meal.enabled):
+        for part, (at, days) in enumerate(utc_form(meal, tz, reference)):
+            items.append({"planId": PLAN_ID_BASE + index * 10 + part, "executionTime": at,
+                          "repeatDay": [d + 1 for d in days], "enableAudio": False, "audioTimes": 1,
+                          "grainNum": meal.portions, "syncTime": sync_ms})
+    return sorted(items, key=lambda item: (item["executionTime"], item["planId"]))
+
+
 class PlanStore:
     """Plans by serial, in one JSON file written atomically. A damaged file starts empty and says so."""
 

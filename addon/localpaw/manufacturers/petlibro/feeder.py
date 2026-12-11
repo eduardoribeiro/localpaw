@@ -57,3 +57,16 @@ def feed_now(portions: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     if isinstance(portions, bool) or not isinstance(portions, int) or not 1 <= portions <= limit:
         raise protocol.Refused(f"portions must be a whole number from 1 to {limit} for this model")
     return protocol.message("MANUAL_FEEDING_SERVICE", msg_id=msg_id, grainNum=portions)
+
+
+def plan_message(items: list[dict[str, Any]], msg_id: str, *, allow_empty: bool = False) -> bytes:
+    """`FEEDING_PLAN_SERVICE`: the feeder's WHOLE plan, replaced by `items` (`plans.wire_items`). Built, not sent.
+
+    An empty list erases the plan the feeder is running, so it is refused unless `allow_empty` says that is
+    what is meant. Nothing builds this for a model with no known portion range.
+    """
+    if not items and not allow_empty:
+        raise protocol.Refused("an empty plan would erase the feeder's schedule")
+    if len(items) > plans.MAX_MEALS * 2:
+        raise protocol.Refused("too many plan entries")
+    return protocol.message("FEEDING_PLAN_SERVICE", msg_id=msg_id, plans=items)
