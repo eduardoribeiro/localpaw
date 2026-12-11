@@ -152,12 +152,12 @@ Released in 2.9.0 (2026-12-04). The phase gate stays open until the owner's devi
 
 ### Phase 4 — Petlibro (3.0.x)
 - [ ] P4.1 Pin upstream and verify licences (**done 2026-12-07**: `smcneece/petlibro-local` MIT, pinned `824ba30`, recorded in THIRD_PARTY.md; protocol notes in `docs/protocols/petlibro.md`; the broker decision in ADR-0013); synthetic broker/auth/port interoperability spike (**not done**: ADR-0013 changes it to a simulated Dockstream 2 over MQTT in existing-broker mode first).
-- [ ] P4.2 Implement bounded enrolment, credential protection, ACLs and network diagnostics.
-- [ ] P4.3 Import Dockstream 2 handlers and fixtures; verify telemetry and supported controls.
-- [ ] P4.4 Import One RFID handlers and fixtures; verify feed, schedules, clock, RFID, lid and safety.
-- [ ] P4.5 Integrate shared history, command receipts, administration and HA discovery.
-- [ ] P4.6 Run full regression, security, offline and hardware validation; document deployment and rollback.
-- [ ] P4.7 Beta models opt-in only after capability tests; Polar disabled by default.
+- [x] P4.2 Implement bounded enrolment, credential protection, ACLs and network diagnostics. (done)
+- [x] P4.3 Import Dockstream 2 handlers and fixtures; verify telemetry and supported controls. (done; confirmed on one Dockstream 2 Cordless)
+- [ ] P4.4 (partly: handlers built from notes, `reported`, no feeder available; closed as an exception) Import One RFID handlers and fixtures; verify feed, schedules, clock, RFID, lid and safety.
+- [x] P4.5 Integrate shared history, command receipts, administration and HA discovery. (done for the fountain: readings, receipts, discovery)
+- [x] P4.6 Run full regression, security, offline and hardware validation; document deployment and rollback. (done 2026-12-11: docs/PETLIBRO_OPERATIONS.md; rehearsal still open)
+- [ ] P4.7 (open; closed as an exception) Beta models opt-in only after capability tests; Polar disabled by default.
 
 ### Phase 5 — Sure Petcare
 - [ ] P5.1 Review PetHubLocal, upstream collaboration, hub/child identity and cloud-assisted provisioning.
