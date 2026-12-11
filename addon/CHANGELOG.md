@@ -6,7 +6,8 @@
   44 px tall, the small "?" help buttons have a larger touch area, and nothing scrolls sideways at 360 px (wide tables
   scroll inside themselves). Every control shows the same visible focus ring when reached with the keyboard, and a
   reduced-motion setting now removes all animation. The sign-in page uses the panel's card, type, colours and button,
-  with a real label for the token field. Inside Home Assistant's frame the panel's own header is slimmer. A new test
+  with a real label for the token field. Inside Home Assistant's frame the panel's own header is slimmer. The header, sign-in page and tab icon keep LocalPaw's own
+  logo, now orange in light and dark (it only looked orange by accident of a colour filter before). A new test
   checks that the colour pairs meet WCAG AA contrast, in light and dark. No control, setting or entity moved.
 
 ## 3.26.0

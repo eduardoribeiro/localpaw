@@ -156,9 +156,6 @@
   --lp-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
   --lp-scrim: rgba(0, 0, 0, 0.6);
 }
-:root[data-theme='dark'] .brand-logo {
-  filter: invert(1);
-}
 :root[data-theme='light'] {
   color-scheme: light;
   --lp-bg: var(--primary-background-color, #f8fafc);
@@ -191,9 +188,6 @@
   --lp-off-bg: #edf1f4;
   --lp-exp: #5b4b9a;
   --lp-exp-bg: #efebfa;
-}
-:root[data-theme='light'] .brand-logo {
-  filter: none;
 }
 /* ==== BASE ==== */
 * {
@@ -234,9 +228,6 @@ header h1 {
   gap: 8px;
   align-items: center;
 }
-.brand-logo {
-  filter: invert(1);
-}
 :root[data-theme='light'] {
   color-scheme: light;
   --lp-bg: var(--primary-background-color, #f8fafc);
@@ -269,9 +260,6 @@ header h1 {
   --lp-off-bg: #edf1f4;
   --lp-exp: #5b4b9a;
   --lp-exp-bg: #efebfa;
-}
-:root[data-theme='light'] .brand-logo {
-  filter: none;
 }
 /* ==== BASE ==== */
 * {
@@ -312,11 +300,6 @@ header h1 {
   width: 25px;
   height: 25px;
   object-fit: contain;
-}
-@media (prefers-color-scheme: dark) {
-  .brand-logo {
-    filter: invert(1);
-  }
 }
 nav {
   display: flex;
