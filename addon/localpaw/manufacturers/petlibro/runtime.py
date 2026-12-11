@@ -15,7 +15,7 @@ from datetime import timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import families, plans, protocol
+from localpaw.manufacturers.petlibro import families, history, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -68,7 +68,7 @@ def resolve_timezone(name: str = "") -> tuple[tzinfo, str]:
 class PetlibroRuntime:
     def __init__(self, data_dir: str, port: int, enabled: bool, timezone_name: str = "",
                  on_update: Any = None, reserved_ports: dict[int, str] | None = None,
-                 command_log: Any = None) -> None:
+                 command_log: Any = None, store: Any = None) -> None:
         self.enabled = enabled
         self.port = port
         self.policy = Policy(f"{data_dir}/petlibro.json")
@@ -81,6 +81,10 @@ class PetlibroRuntime:
         self._extra_update = on_update
         self.service = Service(self.tz, self._updated)
         self.service.command_log = command_log
+        #: Shared history (LPW-16): fresh readings go to the event store under a local id issued once per serial.
+        self.store = store
+        self.history_ids = history.IdStore(f"{data_dir}/petlibro_history_ids.json")
+        self.service.on_readings = self._sample
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -103,6 +107,9 @@ class PetlibroRuntime:
             async def route(topic: str, payload: bytes) -> None:
                 await exporter.handle_command(topic, payload, self.command)
             publisher.add_command_route("localpaw/petlibro/", "localpaw/petlibro/+/cmd/+", route)
+
+    async def _sample(self, st: DeviceState, fresh: set[str]) -> None:
+        await history.record_readings(self.store, self.history_ids, st.serial, st.model, st.readings, fresh)
 
     async def _updated(self, st: DeviceState) -> None:
         if self._extra_update is not None:
@@ -184,6 +191,8 @@ class PetlibroRuntime:
                 "software": st.software if st else "", "hardware": st.hardware if st else "",
                 "readings": readings,
                 "clock_note": st.clock_note if st else "",
+                # The id its history is filed under (None until it has reported something worth keeping).
+                "history_id": self.history_ids.known(serial),
             })
         return out
 

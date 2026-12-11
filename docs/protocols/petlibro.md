@@ -168,3 +168,11 @@ here, graded `reported` until a capture says more.
 `cmd`, `ts`, `msgId`, `linkId` and `code`. A feeder never receives a cloud message. The allowlist is built from what
 LocalPaw's own controls already write, so it is `reported`: whether the real cloud's app commands look like this is
 what observe mode will show.
+
+## Shared history (LPW-16, 3.21.0)
+
+Readings only, from the attribute report a device just sent: `currentWeight` becomes `water.level` (grams, `reported`) and
+`electricQuantity` becomes `device.battery` (percent, `reported`). The pump and light switches are states, not samples, and
+`filterNextReplacementTimestamp` is a date; none is recorded. Events (`GRAIN_OUTPUT_EVENT`, drinking sessions) are not
+projected until their meaning is confirmed on a device. A device's history id is a local integer issued once per serial
+(from 2,000,000,000) and kept across forgetting.

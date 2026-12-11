@@ -285,7 +285,8 @@ Owner's next manufacturer (2026-12-07): replace the second add-on they run for a
 - [ ] (superseded by the two lines above) Bounded enrolment and the router-rule guidance, then read-only on the owner's Dockstream 2 (telemetry, panel, HA discovery); hardware check. The Petlibro tile in Add device stays disabled until then.
 - [x] **Proxy mode, observe slice** (LPW-13, 3.19.0): panel-only, off by default; mirrors a device's messages to the real cloud and records and screens what comes back without delivering it; fixture-tested against a fake cloud, **never run against Petlibro's real servers**. The panel view is in Settings, Cloud proxy. **Relay** (3.20.0): an allowlist of a fountain's pump, light and flow-mode writes and the state request, rebuilt from allowlisted keys, with a rate ceiling and at-most-once ids; a feeder gets nothing from the cloud, ever; fixture-tested only. Still open in LPW-13: a first run of observe, then of relay, on the owner's Dockstream 2, each only with their go-ahead; the verification of what the real cloud sends (the allowlist is a guess until then).
 - [ ] Then the One RFID (PLAF301).
-- [ ] **Existing-broker mode**, then history integration. Never restart a broker a device is connected to.
+- [x] **History integration, readings slice** (LPW-16, 3.21.0): water weight and cordless battery are sampled from each fresh report into the shared history under `("petlibro", serial)`, with a stable local id per serial from 2,000,000,000 (`petlibro_history_ids.json`); fixture-tested, hardware-unverified. Still open: **events** (dispense, RFID drinking) once their meaning is confirmed on a device, and the panel timeline for a Petlibro device.
+- [ ] **Existing-broker mode.** Never restart a broker a device is connected to.
 - Not planned yet: the other models (opt-in, `reported` only) and Polar unattended feeding (never).
 
 ## DNS redirection (ADR-0014)

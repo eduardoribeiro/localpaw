@@ -2,7 +2,7 @@
 
 Status: **accepted**, first hardware run 2026-12-07 and 2026-12-08 (see "What the first hardware run showed"). The
 dedicated broker, the router redirect, enrolment, readings, Home Assistant entities and pump and light controls are built
-and confirmed on one Dockstream 2 Cordless; proxy mode, existing-broker mode, feeders and history are not. It turns Phase 4 of
+and confirmed on one Dockstream 2 Cordless; proxy mode, existing-broker mode and feeders are not; history holds a fountain's water and battery readings (3.21.0), fixture-tested only. It turns Phase 4 of
 [the master specification](../LOCALPAW_MASTER_SPEC.md) into a decision about the one thing the PetKit work does
 not answer for Petlibro: **which MQTT broker the devices connect to.** The protocol itself is in
 [protocols/petlibro.md](../protocols/petlibro.md); the licence record is in [THIRD_PARTY.md](../../THIRD_PARTY.md).
@@ -155,4 +155,4 @@ without re-enrolment or a reboot (the open question about a restart is answered 
    panel, Home Assistant discovery. Hardware check. The Petlibro tile in Add device stays disabled until then.
 4. **Proxy mode** (observe first, **built in 3.19.0**; relay, **built in 3.20.0 as an allowlist for fountains only, feeders never**, both unverified against the real cloud) with fixtures for every blocked rule, then
    **controls** with command receipts, then the One RFID.
-5. **Existing-broker mode**, then history integration for Petlibro.
+5. **Existing-broker mode**, then history integration for Petlibro. **History, readings slice (3.21.0, LPW-16):** water and battery go to the shared store under `("petlibro", serial)` with a local integer id issued once per serial from 2,000,000,000 up (`petlibro_history_ids.json`, never released); events wait for verified meanings.

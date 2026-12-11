@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.21.0
+
+- **Petlibro readings in the shared history (LPW-16, first slice).** A Dockstream's water weight (`water.level`, grams)
+  and a cordless fountain's battery (`device.battery`, percent) are now sampled into the same history the PetKit
+  devices use, filed under `manufacturer="petlibro"` and the serial, so the history API (`/api/history/readings`),
+  and the shared-history retention cap cover them (the panel timeline for a Petlibro device is still to do). Only values **the report just parsed carried** are sampled (never the
+  merged, possibly stale state), a repeat of the same value within a day adds nothing, and a state such as pump or
+  light is not a reading. A Petlibro device has no numeric id, so one is issued **once per serial**, kept in
+  `petlibro_history_ids.json` and never released (forgetting a device and enrolling it again continues its history); the
+  range starts at 2,000,000,000, far above any PetKit id, and the panel card carries it as `petlibro.history_id`. A
+  history failure is logged and never reaches the device. **Events are not recorded yet** (a feeder's dispense, an RFID
+  fountain's drinking): their meaning is only `reported`, and nothing turns that into a count. No PetKit id, topic or
+  table changes. Fixture-tested; hardware-unverified.
+
 ## 3.20.0
 
 - **Petlibro proxy mode, relay (LPW-13, second slice).** The Cloud proxy card's switch is now a mode: off, observe or

@@ -272,7 +272,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
         reserved_ports={config.mqtt_port: "the PetKit MQTT listener", config.mqtt_tls_port: "the PetKit MQTT TLS listener",
                         config.http_port: "the device API", config.bucket_port: "the media bucket",
                         config.web_port: "the web panel", 8554: "the camera stream"},
-        command_log=COMMAND_LOG)
+        command_log=COMMAND_LOG, store=event_store)
 
     if ha_publisher:
         petlibro.attach_ha(PetlibroHA(ha_publisher, config.ha_discovery_prefix),
