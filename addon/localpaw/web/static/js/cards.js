@@ -220,6 +220,21 @@ document.addEventListener(
 );
 
 // ---- the drawer ------------------------------------------------------------
+// One drawer for every device, whoever made it: the header is built from the card (icon, name, model,
+// state, connection, last heard), the tabs and blocks from what the device reports (devices.js).
+let DRAWER_OPEN = false;
+let RETURN_TO = null;
+
+function headerState(c) {
+  const st = !c.online ? 'offline' : c.alerts && c.alerts.length ? 'attention' : 'online';
+  const [linkIcon, linkText, linkKind] = linkOf(c);
+  const heard = c.last_seen ? `heard ${esc(relTime(c.last_seen))}` : 'never heard from';
+  return `<span class="badge" data-k="${st === 'online' ? 'ok' : st}"><span class="dot" aria-hidden="true"></span>${esc(c.status.text)}</span>
+    <span class="linkchip" data-k="${linkKind}">${icon(linkIcon)}<span class="linkchip-t">${linkText}</span></span>
+    ${c.kind === 'petlibro' ? '<span class="badge" data-k="exp">Experimental</span>' : ''}
+    <span class="mut">${heard}</span>`;
+}
+
 function applySelection() {
   const drawer = document.getElementById('devDrawer');
   if (!drawer) return;
@@ -232,10 +247,28 @@ function applySelection() {
   drawer.classList.toggle('open', open);
   drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
   document.getElementById('drawerScrim').classList.toggle('hidden', !open);
+  document.body.classList.toggle('drawer-open', open);
   const c = CARDS.find(x => keyOf(x) === SELECTED);
   document.getElementById('drTitle').textContent = c ? c.name : '';
   document.getElementById('drSub').textContent = c ? `${c.type.toUpperCase()} · #${c.id}` : '';
+  document.getElementById('drIcon').innerHTML = c
+    ? icon(CATEGORY_ICON[c.category] || 'device')
+    : '';
+  document.getElementById('drState').innerHTML = c ? headerState(c) : '';
+  if (open && !DRAWER_OPEN) {
+    RETURN_TO = document.activeElement;
+    const close = document.getElementById('drClose');
+    if (close) requestAnimationFrame(() => close.focus({ preventScroll: true }));
+  } else if (!open && DRAWER_OPEN) {
+    const card = document.querySelector('[data-card="' + CSS.escape(RETURN_KEY) + '"] .dgear');
+    const back = card || (RETURN_TO && document.contains(RETURN_TO) ? RETURN_TO : null);
+    if (back) back.focus({ preventScroll: true });
+    else document.getElementById('main-top') && document.getElementById('main-top').focus();
+  }
+  if (open) RETURN_KEY = SELECTED;
+  DRAWER_OPEN = open;
 }
+let RETURN_KEY = '';
 function openDevice(key) {
   SELECTED = key;
   applySelection();
@@ -248,6 +281,45 @@ onAction('open-device', el => openDevice(el.dataset.key));
 onAction('close-drawer', closeDrawer);
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && SELECTED !== null) closeDrawer();
+});
+// Tab and Shift+Tab stay inside the open drawer.
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Tab' || SELECTED === null) return;
+  const dr = document.getElementById('devDrawer');
+  const f = [
+    ...dr.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]',
+    ),
+  ].filter(x => x.offsetParent !== null && x.tabIndex !== -1);
+  if (!f.length) return;
+  const first = f[0];
+  const last = f[f.length - 1];
+  if (ev.shiftKey && (document.activeElement === first || !dr.contains(document.activeElement))) {
+    ev.preventDefault();
+    last.focus();
+  } else if (
+    !ev.shiftKey &&
+    (document.activeElement === last || !dr.contains(document.activeElement))
+  ) {
+    ev.preventDefault();
+    first.focus();
+  }
+});
+// Tabs: Left/Right (and Home/End) move to the neighbour and wrap; one tab stop per list.
+document.addEventListener('keydown', ev => {
+  const tab = ev.target.closest && ev.target.closest('[role="tab"]');
+  if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+  const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+  const i = tabs.indexOf(tab);
+  const next =
+    ev.key === 'Home'
+      ? 0
+      : ev.key === 'End'
+        ? tabs.length - 1
+        : (i + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  ev.preventDefault();
+  window.__tabKey = true;
+  tabs[next].click();
 });
 const selectedKey = () => SELECTED;
 

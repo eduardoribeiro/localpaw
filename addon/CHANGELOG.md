@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.25.0
+
+- **The device drawer, redesigned (LPW-166, stage 3 of LPW-163).** One drawer for every device, whoever made it: a header
+  with the category icon, name, model, state, how it connects and when it was last heard; real tabs (Overview, Settings,
+  Advanced, Timeline, only the ones with something in them) that move with the arrow keys, Home and End; blocks of one
+  concept each. A Petlibro device now uses the same drawer and tabs as a PetKit one (Overview with its controls, Feed now,
+  readings and history; Advanced with its details and Forget), instead of a layout of its own. Opening slides in over
+  360 ms and closing is quicker, focus goes to the close button, stays inside the drawer, and returns to the card; Escape
+  and the scrim close it, and a reduced-motion setting removes the slide. Command receipts read Sent, The device
+  acknowledged it, Confirmed by its report, or Failed, with an icon, and are announced by screen readers. Only the look
+  and the keyboard behaviour change; no control, setting or entity moved.
+
 ## 3.24.0
 
 - **The Devices page, redesigned (LPW-165, stage 2 of LPW-163).** Every device card has the same layout whoever made it:

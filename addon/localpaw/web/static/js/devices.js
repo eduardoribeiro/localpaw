@@ -142,7 +142,12 @@ async function loadDevices() {
     const panel = document.querySelector('.plpanel[data-id="' + CSS.escape(String(c.id)) + '"]');
     if (!panel) continue;
     panel.querySelector('summary').innerHTML = plSummary(c);
-    panel.querySelector('.devbody').innerHTML = plBody(c);
+    PLCARDS.set(String(c.id), c);
+    if (!typingIn(panel)) {
+      const wasTab = !!document.activeElement.closest('.dtabs');
+      panel.querySelector('.devbody').innerHTML = plBody(c);
+      refocusTab(wasTab);
+    }
     if (panel.open) loadPlHistory(c);
   }
   for (const a of ACCESSORIES) {
@@ -230,19 +235,35 @@ function plSummary(c) {
 // What the last command for one control did, kept here because the panel redraws this drawer on every refresh.
 // Keyed `serial:control`. Shown beside the toggle, so a switch that did not move says why.
 const PL_RECEIPTS = new Map();
+const PLCARDS = new Map();
 const PL_STATES = {
-  sent: 'sent, waiting for the device',
-  acknowledged: 'the device accepted it, waiting for its report',
-  confirmed: 'done: the device confirms it',
-  failed: 'the device refused it or did not finish',
-  rejected: 'not sent',
-  unknown: 'no answer from the device yet',
-  requested: 'sending',
+  sent: 'Sent, waiting for the device',
+  acknowledged: 'The device acknowledged it, waiting for its report',
+  confirmed: 'Confirmed by its report',
+  failed: 'Failed: the device refused it or did not finish',
+  rejected: 'Not sent',
+  unknown: 'No answer from the device yet',
+  requested: 'Sending',
 };
 const PL_CONTROLS = [
   { key: 'pump', reading: 'pump_on', label: 'Pump', on: 'running', off: 'stopped' },
   { key: 'light', reading: 'light_on', label: 'Light', on: 'on', off: 'off' },
 ];
+const PL_RECEIPT_ICON = {
+  requested: 'wait',
+  sent: 'wait',
+  acknowledged: 'wait',
+  confirmed: 'check-circle',
+  failed: 'alert-circle',
+  rejected: 'alert-circle',
+  unknown: 'alert',
+};
+// A receipt is always a word and an icon, never colour alone, and the span is a live region.
+function plReceiptHtml(serial, key) {
+  const r = PL_RECEIPTS.get(serial + ':' + key);
+  if (!r) return '';
+  return `${icon(PL_RECEIPT_ICON[r.state] || 'info', { cls: 'inl' })}${esc(plReceiptText(serial, key))}`;
+}
 function plReceiptText(serial, key) {
   const r = PL_RECEIPTS.get(serial + ':' + key);
   if (!r) return '';
@@ -256,7 +277,11 @@ function plPaint(serial, control) {
   const span = document.querySelector(
     '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-receipt="' + control + '"]',
   );
-  if (span) span.textContent = plReceiptText(serial, control);
+  if (span) {
+    span.innerHTML = plReceiptHtml(serial, control);
+    const r0 = PL_RECEIPTS.get(serial + ':' + control);
+    if (r0) span.dataset.s = r0.state;
+  }
   const btn = document.querySelector(
     '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-control="' + control + '"]',
   );
@@ -278,7 +303,7 @@ function plControls(c) {
           <button class="act ghost" role="switch" aria-checked="${on}" data-action="petlibro-control"
             data-serial="${esc(c.id)}" data-control="${k.key}" data-on="${!on}"${offline || busy ? ' disabled' : ''}>
             ${esc(on ? k.on : k.off)} — turn ${on ? 'off' : 'on'}</button>
-          <span class="mut" data-receipt="${k.key}">${esc(plReceiptText(c.id, k.key))}</span></td></tr>`;
+          <span class="receipt" role="status" data-receipt="${k.key}" data-s="${esc((PL_RECEIPTS.get(c.id + ':' + k.key) || {}).state || '')}">${plReceiptHtml(c.id, k.key)}</span></td></tr>`;
       })
       .join('')}</tbody></table>
     <p class="mut">${
@@ -299,7 +324,7 @@ function plFeed(c) {
   return `<h4>Feed now</h4>
     <p><label>Portions <select data-feed-portions="${esc(c.id)}">${options}</select></label>
       <button class="act ghost" data-action="petlibro-feed" data-serial="${esc(c.id)}"${c.online && !waiting ? '' : ' disabled'}>Feed now</button>
-      <span class="mut" data-receipt="feed_now">${esc(plReceiptText(c.id, 'feed_now'))}</span></p>
+      <span class="receipt" role="status" data-receipt="feed_now" data-s="${esc((PL_RECEIPTS.get(c.id + ':feed_now') || {}).state || '')}">${plReceiptHtml(c.id, 'feed_now')}</span></p>
     <p class="mut">${
       c.online
         ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
@@ -350,25 +375,30 @@ function plBody(c) {
     ['Last heard', c.last_seen ? relTime(c.last_seen) : 'never'],
   ];
   const readings = Object.entries(p.readings || {});
-  return `<div class="card notice">Petlibro support is experimental: written from another project's notes and
-    checked so far on one Dockstream 2 Cordless.</div>
-    ${plControls(c)}
-    ${plFeed(c)}
-    <table class="kv"><tbody>${rows
-      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
-      .join('')}</tbody></table>
-    <h4>What it reported</h4>
-    ${
+  const controls = plControls(c) + plFeed(c);
+  return withTabs(
+    String(c.id),
+    `<!--tab:overview-->
+    <div class="banner" data-k="exp">${icon('info')}<div>Petlibro support is experimental: written from another project's notes and
+      checked so far on one Dockstream 2 Cordless.</div></div>
+    ${controls ? `<div class="card">${controls}</div>` : ''}
+    <div class="card"><h4>What it reported</h4>${
       readings.length
         ? `<table class="kv"><tbody>${readings
             .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
             .join('')}</tbody></table>`
         : '<p class="mut">Nothing yet. It reports a few seconds after it connects.</p>'
-    }
-    <h4>History</h4>
-    <div class="pl-history">${plHistoryHtml(c)}</div>
-    <div class="dactions"><button class="act ghost danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>
-    <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>`;
+    }</div>
+    <div class="card"><h4>History</h4><div class="pl-history">${plHistoryHtml(c)}</div></div>
+    <!--tab:advanced-->
+    <div class="card"><h4>Device</h4><table class="kv"><tbody>${rows
+      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+      .join('')}</tbody></table></div>
+    <div class="card danger-zone"><h4>Forget this device</h4>
+      <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>
+      <button type="button" class="act danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>`,
+    false,
+  );
 }
 onAction('petlibro-control', async el => {
   const { serial, control } = el.dataset;
@@ -520,10 +550,10 @@ let DRAWER_TAB = 'overview';
 let TAB_FOR = null;
 // `#d3/settings` in the address opens device 3 on its Settings tab.
 {
-  const m = /^#[da](\d+)\/(\w+)$/.exec(location.hash);
-  if (m && TABS.some(([k]) => k === m[2])) {
-    DRAWER_TAB = m[2];
-    TAB_FOR = Number(m[1]);
+  const m = /^#(?:[da](\d+)|p(\w+))\/(\w+)$/.exec(location.hash);
+  if (m && TABS.some(([k]) => k === m[3])) {
+    DRAWER_TAB = m[3];
+    TAB_FOR = m[1] !== undefined ? Number(m[1]) : m[2];
   }
 }
 
@@ -566,23 +596,46 @@ function withTabs(id, html, hasTimeline) {
   const bar = `<div class="dtabs" role="tablist" aria-label="Device sections">${avail
     .map(
       ([k, label]) =>
-        `<button role="tab" class="${k === DRAWER_TAB ? 'on' : ''}" aria-selected="${k === DRAWER_TAB}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
+        `<button type="button" role="tab" id="dtab-${k}" class="${k === DRAWER_TAB ? 'on' : ''}" aria-selected="${k === DRAWER_TAB}" aria-controls="dtabpanel" tabindex="${k === DRAWER_TAB ? 0 : -1}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
     )
     .join('')}</div>`;
   const body = DRAWER_TAB === 'timeline' ? timelineTab(id) : parts[DRAWER_TAB] || '';
-  return bar + `<div class="dtab-body">${body}</div>`;
+  return (
+    bar +
+    `<div class="dtab-body" id="dtabpanel" role="tabpanel" aria-labelledby="dtab-${DRAWER_TAB}">${body}</div>`
+  );
+}
+// Whether a refresh may repaint now: not under a field being typed in, but a focused tab is fine.
+const typingIn = body =>
+  body.contains(document.activeElement) && !document.activeElement.closest('.dtabs');
+// A repaint replaces the tab buttons; hand the keyboard back to the selected one.
+function refocusTab(wasTab) {
+  if (!wasTab) return;
+  const t = document.querySelector('#devDrawer .dtabs [aria-selected="true"]');
+  if (t) t.focus({ preventScroll: true });
 }
 onAction('drawer-tab', el => {
   DRAWER_TAB = el.dataset.tab;
-  // paintPanelBody never repaints under the cursor, and the button just clicked is in the panel.
-  if (document.activeElement) document.activeElement.blur();
+  const viaKeyboard = !!window.__tabKey;
+  window.__tabKey = false;
   const panel = el.closest('.devpanel');
   if (!panel) return;
-  const id = Number(panel.dataset.id);
-  if (panel.classList.contains('accpanel')) {
-    const a = ACCESSORIES.find(x => x.petkit_id === id);
-    if (a) panel.querySelector('.devbody').innerHTML = accBody(a);
-  } else paintPanelBody(id);
+  const render = () => {
+    if (panel.classList.contains('accpanel')) {
+      const a = ACCESSORIES.find(x => x.petkit_id === Number(panel.dataset.id));
+      if (a) panel.querySelector('.devbody').innerHTML = accBody(a);
+    } else if (panel.classList.contains('plpanel')) {
+      const c = PLCARDS.get(panel.dataset.id);
+      if (c) {
+        panel.querySelector('.devbody').innerHTML = plBody(c);
+        loadPlHistory(c);
+      }
+    } else paintPanelBody(Number(panel.dataset.id));
+  };
+  // paintPanelBody never repaints under a field being typed in; the tab just clicked is not one.
+  if (document.activeElement) document.activeElement.blur();
+  render();
+  if (viaKeyboard) refocusTab(true);
 });
 
 const accBody = a => withTabs(a.petkit_id, accSections(a), false);
@@ -774,12 +827,14 @@ function paintPanelBody(id) {
   if (!body || !d) return;
   // Never redraw under the user's cursor: with N panels auto-refreshing every
   // ~10s, a repaint would silently wipe a half-typed raw command or schedule.
-  if (body.contains(document.activeElement)) return;
+  if (typingIn(body)) return;
   // The Timeline tab refreshes itself (timeline.js listens to the same events), so a repaint here
   // would only tear it down and make its photos and clips blink.
   if (DRAWER_TAB === 'timeline' && body.querySelector('#timelineView')) return;
   unmountTimeline(); // before the markup it sits in is replaced
+  const wasTab = !!document.activeElement.closest('.dtabs');
   body.innerHTML = renderPanelBody(d);
+  refocusTab(wasTab);
   const slot = body.querySelector('.tl-slot');
   if (slot) mountTimeline(slot, slot.dataset.tlDevice);
 }
