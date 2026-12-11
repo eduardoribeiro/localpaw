@@ -15,7 +15,10 @@ Source: the OpenDesign concept of 2026-12-11, kept outside the repository; what 
    capabilities, not screens.
 6. **Honest states.** Unknown, pending, reported, stale, offline and zero look different, always with a word or an
    icon, never colour alone. A command reads Sent, Acknowledged, Confirmed or Failed, and a failure keeps its reason.
-7. **Nothing is lost.** Entity keys, API, URLs and `data-action` hooks do not change with the look.
+7. **The design does not invent features.** A screen, tab or control the product cannot back yet is not built because
+   the concept has one (no Petlibro Settings tab until it has settings). When the feature arrives it is built in the
+   place and style already fixed here, not designed again.
+8. **Nothing is lost.** Entity keys, API, URLs and `data-action` hooks do not change with the look.
 
 ## Tokens
 
@@ -72,6 +75,7 @@ Each is a ticket, a release and a screen-checked PR.
 | 3 | LPW-166 | 3.25.0 | Device drawer, capability-driven for every manufacturer |
 | 4-5 | LPW-167 | 3.26.0 | Settings with Preferences, Activity, Pets, Add device wizard |
 | 6 | LPW-168 | 3.27.0 | Phone and accessibility pass, sign-in, states, Ingress |
+| follow-up | LPW-170, LPW-171 | 3.26.0 | Inner blocks of the drawer tabs; reasons for disabled actions |
 
 ## Verification owed at each stage
 
