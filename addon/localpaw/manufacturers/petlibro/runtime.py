@@ -84,6 +84,7 @@ class PetlibroRuntime:
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
+        self.upstream.deliver = self.service.publish_raw
         #: Home Assistant entities, when there is a publisher (set by `attach_ha`).
         self.ha: Any = None
         self._broker: Any = None

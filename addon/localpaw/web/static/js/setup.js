@@ -141,19 +141,21 @@ async function loadSetup(section) {
     `<tr><td><code>${esc(x.rule)}</code></td><td>${esc(x.channel)}</td><td>${esc(x.cmd || '—')}</td><td>${esc(x.count)}</td><td class="mut">${plTime(x.last_seen)}</td></tr>`;
   const plLearned = x =>
     `<tr><td class="mut">${plTime(x.ts)}</td><td>${esc(x.channel)}</td><td>${esc(x.cmd || '—')}</td>
-      <td>${x.allowed ? '<span class="badge ok">clean</span>' : '<span class="badge warn">would be blocked</span>'}${x.rules && x.rules.length ? ' <span class="mut">' + esc(x.rules.join(', ')) + '</span>' : ''}</td>
+      <td>${x.delivered ? '<span class="badge ok">delivered to the device</span>' : x.allowed ? '<span class="badge">not delivered</span>' : '<span class="badge warn">would be blocked</span>'}${x.rules && x.rules.length ? ' <span class="mut">' + esc(x.rules.join(', ')) + '</span>' : ''}${x.why ? ' <span class="mut">' + esc(x.why) + '</span>' : ''}</td>
       <td><details><summary class="mut">body</summary><code style="word-break:break-all">${esc(x.body)}</code></details></td></tr>`;
-  const plOn = pl.mode === 'observe';
+  const plOn = pl.mode === 'observe' || pl.mode === 'relay';
   const plProxyCard = !pl.enabled
     ? ''
     : `
-  <div class="card"><h3>Petlibro cloud proxy <span class="badge warn">observe only · experimental</span>${help(
-    'Proxy mode for Petlibro lives here and nowhere else. In observe mode LocalPaw signs in to Petlibro’s own server as each enrolled device and passes the device’s messages up, so the cloud answers as it normally would. What it sends back is recorded and screened here and is never delivered to the device. It exists to learn what the real cloud says.',
+  <div class="card"><h3>Petlibro cloud proxy <span class="badge warn">experimental</span>${help(
+    'Proxy mode for Petlibro lives here and nowhere else. LocalPaw signs in to Petlibro’s own server as each enrolled device and passes the device’s messages up, so the cloud answers as it normally would. In observe mode what it sends back is only recorded and screened here. In relay mode a short allowlist of it reaches a fountain: pump, light and flow-mode writes and the state request. A feeder never receives anything from the cloud.',
   )}</h3>
-    <p class="sub">Turning this on sends each enrolled device’s messages — its serial number, readings and Wi-Fi signal — to Petlibro. Nothing the cloud replies reaches the device, and the device stays blocked from the internet. Not tested against Petlibro’s real servers yet.</p>
+    <p class="sub">Turning this on sends each enrolled device’s messages — its serial number, readings and Wi-Fi signal — to Petlibro. The device itself stays blocked from the internet. Not tested against Petlibro’s real servers yet.</p>
     <div class="ctrls">
-      <label class="ctrl"><span>Observe the real cloud<br><span class="mut" style="font-size:11px">mirror the device to Petlibro and record the replies; deliver nothing</span></span>
-        <span class="sw"><input type="checkbox" ${plOn ? 'checked' : ''} data-change="pl-proxy-mode"><span class="sl"></span></span></label>
+      <label class="ctrl"><span>Mode<br><span class="mut" style="font-size:11px">off · observe: mirror the device to Petlibro and record the replies, deliver nothing · relay: also pass a fountain’s pump, light and flow commands from the cloud</span></span>
+        <select data-change="pl-proxy-mode" aria-label="Petlibro proxy mode">
+          ${['off', 'observe', 'relay'].map(m => `<option value="${m}" ${pl.mode === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select></label>
     </div>
     <label class="mut" style="display:block;margin-top:10px">Petlibro’s server${help(
       'The real, public broker. A name that resolves to a private address, such as a DNS rule that points it at LocalPaw, is refused instead of looping.',
@@ -176,7 +178,7 @@ async function loadSetup(section) {
         ? `<table><thead><tr><th>Rule</th><th>Channel</th><th>Command</th><th>Times</th><th>Last</th></tr></thead><tbody>${pl.blocked.map(plBlocked).join('')}</tbody></table>`
         : '<p class="mut">Nothing blocked so far.</p>'
     }
-    <p class="sub" style="margin-top:14px">What the cloud has said <span class="mut">(in memory, newest first, never delivered)</span>
+    <p class="sub" style="margin-top:14px">What the cloud has said <span class="mut">(in memory, newest first)</span>
       <button class="mini" data-action="pl-proxy-refresh">Refresh</button></p>
     ${
       (pl.learned || []).length
@@ -228,26 +230,26 @@ async function loadSetup(section) {
     connCard;
   if (on && SECTION === 'proxy') loadBlocked(i.redactions || {});
 }
+const PL_MODE_WARNING = {
+  observe:
+    'Observe mode sends each enrolled Petlibro device’s messages (serial number, readings, Wi-Fi signal) to Petlibro’s servers. ' +
+    'Nothing they reply is delivered to the device. Turn it on?',
+  relay:
+    'Relay mode does that too, and also lets a short allowlist of Petlibro’s commands reach a fountain: pump, light and flow mode, ' +
+    'for example from the Petlibro app. A feeder never receives anything. Turn it on?',
+};
 onChange('pl-proxy-mode', async el => {
-  const on = el.checked;
-  if (
-    on &&
-    !window.confirm(
-      'Observe mode sends each enrolled Petlibro device’s messages (serial number, readings, Wi-Fi signal) to Petlibro’s servers. ' +
-        'Nothing they reply is delivered to the device. Turn it on?',
-    )
-  ) {
-    el.checked = false;
+  const mode = el.value;
+  if (PL_MODE_WARNING[mode] && !window.confirm(PL_MODE_WARNING[mode])) {
+    loadSetup();
     return;
   }
   const r = await api('petlibro/proxy', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode: on ? 'observe' : 'off' }),
+    body: JSON.stringify({ mode }),
   });
-  toast(
-    r.error ? 'Error: ' + r.error : on ? 'Observing the Petlibro cloud' : 'Petlibro proxy is off',
-  );
+  toast(r.error ? 'Error: ' + r.error : 'Petlibro proxy: ' + mode);
   loadSetup();
 });
 onAction('pl-proxy-address', async () => {

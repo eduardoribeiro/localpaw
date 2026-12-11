@@ -161,3 +161,10 @@ rules (`rule`, `channel`, `cmd`, counts) to `petlibro_proxy_blocked.json`. Those
 ADR-0013 get answered: which cloud-originated messages exist beyond `DEVICE_CONFIG_SYNC`, `FEEDING_PLAN_SERVICE` and the
 commands, and whether the real broker accepts the device's credentials from another address. Anything learned goes
 here, graded `reported` until a capture says more.
+
+**Relay (3.20.0).** Delivered to a fountain only: `ATTR_SET_SERVICE` carrying nothing but `waterStopSwitch`,
+`lightSwitch`, `useWaterType`, `useWaterDuration` or `useWaterInterval` (each checked: the switches 0 or 1, the minutes
+1 to 1440), and `ATTR_GET_SERVICE`, on the `service` channel. The device gets a message rebuilt from those keys plus
+`cmd`, `ts`, `msgId`, `linkId` and `code`. A feeder never receives a cloud message. The allowlist is built from what
+LocalPaw's own controls already write, so it is `reported`: whether the real cloud's app commands look like this is
+what observe mode will show.
