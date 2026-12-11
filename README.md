@@ -357,6 +357,7 @@ and device research:
   replacement, in PHP. Which endpoints a device calls, what shape it expects back, how the MQTT
   topics are laid out and how a BLE accessory is proxied were all first worked out and published by
   Daniel. Documentation at [localkit.io](https://localkit.io/).
+- **[Material Design Icons](https://pictogrammers.com/library/mdi/)** (Pictogrammers, Apache-2.0) — the panel's icons, the same set Home Assistant uses, bundled from `@mdi/js`.
 - **[Jezza34000/homeassistant_petkit](https://github.com/Jezza34000/homeassistant_petkit)** and
   **[pypetkitapi](https://github.com/Jezza34000/py-petkit-api)** (both MIT) — the Home Assistant
   entity definitions, device groupings and value mappings started from this integration and its data

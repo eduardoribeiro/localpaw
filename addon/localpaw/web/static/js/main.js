@@ -29,6 +29,7 @@
 // reaches a place the browser would parse as code. See the comment above `esc`.
 
 import { api } from './core.js';
+import { hydrateIcons } from './icons.js';
 import { onAction } from './delegate.js';
 import { loadDevices } from './devices.js';
 import { connectWS } from './ws.js';
@@ -81,6 +82,7 @@ async function checkPageIsCurrent() {
 }
 onAction('reload-panel', () => location.reload());
 
+hydrateIcons();
 loadDevices();
 connectWS();
 checkPageIsCurrent();

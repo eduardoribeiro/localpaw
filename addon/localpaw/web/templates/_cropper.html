@@ -6,13 +6,13 @@
   <div class="modal-box crop-box">
     <div class="crop-head">
       <h3 id="cropTitle">Add a mugshot</h3>
-      <button class="ghost act" data-action="crop-close">✕</button>
+      <button class="ghost act" data-action="crop-close" aria-label="Close"><span data-icon="close"></span></button>
     </div>
 
     <div id="cropPick" class="dropzone" data-action="crop-browse">
       <input id="cropFile" type="file" accept="image/*" class="hidden"
              aria-label="Choose a photo" data-change="crop-file">
-      <div class="dz-big">🐈</div>
+      <div class="dz-big"><span data-icon="cat"></span></div>
       <b>Drop a photo here, or click to choose one</b>
       <span class="mut">Any image format your browser can open</span>
     </div>

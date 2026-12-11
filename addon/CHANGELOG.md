@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.23.0
+
+- **A new look for the panel, first stage (LPW-164, story LPW-163, ADR-0018).** The panel now takes its colours from
+  Home Assistant's theme variables and falls back to its own values when it runs outside Home Assistant, in a light and
+  an independently chosen dark set. The four main pages are real tabs with an underline on the active one (a bottom bar
+  on a phone), Settings has a left menu, and every emoji in the panel is replaced by a Material Design Icon, bundled
+  with the panel so it works offline. Corners are smaller, buttons are no longer pills, and the page title lost its
+  italic word. Only the look changes: no setting, entity, API or behaviour moved. Later stages redo the Devices page,
+  the device drawer, Settings, Activity and Pets, and the phone layout; until then those screens carry the new colours
+  and tabs but their old layout. Icons are from Pictogrammers' Material Design Icons (Apache-2.0).
+
 ## 3.22.1
 
 - **Fixed: forgetting a Petlibro device left its entities in Home Assistant (LPW-161).** "Forget this device" removed

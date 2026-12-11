@@ -11,29 +11,20 @@ This document captures the visual language of the LocalPaw website and guides th
 
 ## Color and themes
 
-Home Assistant blue is the shared accent, with a default of **#03A9F4**. Use it for focus, active states and selected highlights. Because bright blue does not provide sufficient contrast for small white text, use a darker blue for text links or filled buttons, and check contrast for each pairing. The website pairs blue accents with deep blue-black text, pale blue surfaces and neutral backgrounds. A starting palette:
+The shared accent is Home Assistant blue (**#03A9F4**), used for focus, dots and highlights. Bright blue is not text-safe, so links, labels and filled buttons use **#006E9D** (dark mode **#5CC8F5**). Every colour role reads Home Assistant's theme variables first and falls back to a LocalPaw value: `--primary-color`, `--primary-text-color`, `--secondary-text-color`, `--primary-background-color`, `--secondary-background-color`, `--card-background-color`, `--divider-color`, `--success-color`, `--warning-color`, `--error-color`, `--info-color`, `--disabled-color`. The panel follows the host's theme; it does not copy Home Assistant's rounded look.
 
-| Role | Website default |
-| --- | --- |
-| Primary accent | `#03A9F4` |
-| Accessible darker accent | `#006E9D` |
-| Deep surface | `#075C84` |
-| Primary text | `#172C3C` |
-| Secondary text | `#566E7D` |
-| Page surface | `#F8FAFC` |
-| Soft accent | `#E1F3FC` |
-
-For the application inside Home Assistant, consume available theme variables such as `--primary-color`, `--primary-text-color`, `--secondary-text-color`, `--primary-background-color`, `--card-background-color`, and `--divider-color`, with usable standalone fallbacks. Avoid hard-coding the website palette over a user’s theme. Standalone must offer legible light and dark modes and respect system preference. Status colors have meanings distinct from the brand accent; always pair color with text or an icon. Maintain WCAG AA contrast, visible focus, and clear disabled and error states in both modes.
+Light is the default and dark is an independently chosen set (not an inversion). Status colours carry state, never brand, and are always paired with a word or an icon. AA contrast, a visible focus ring and clear disabled and error states hold in both modes. The token table is `docs/design/SYSTEM.md`; ADR-0018 records the decision.
 
 ## Typography and layout
 
-Use the existing system sans-serif stack for fast, readable text. Website headings are large and editorial, with an occasional Georgia-style italic word for warmth; reserve this treatment for major headings, never data, controls or long passages. The application should prioritize readable labels and values over decorative typography.
+Use Inter if installed, then the system sans-serif stack; no font is fetched. Headings are weight 650. The website's occasional Georgia-style italic word is a website device and is not used in the panel. The application should prioritize readable labels and values over decorative typography.
 
 Use a centered content width, a consistent spacing scale, subtle borders, modest corner radii and responsive layouts. The website uses generous section spacing and three-column cards that stack on smaller screens. For the application, allow a comfortable information density, preserve touch targets and avoid horizontal overflow. Group actions by intent and reveal advanced settings progressively.
 
 ## Components and interaction
 
-- **Navigation:** plain-language labels and a predictable hierarchy. In the application, keep device overview, history, settings and setup distinct.
+- **Navigation:** real tabs (an underline on the active one, arrow keys, one tab stop per list); a left menu in Settings; a bottom bar on phones. Never buttons posing as tabs. Icons are Material Design Icons, never emoji.
+- **One experience across manufacturers:** a device's card, drawer, feeding plan, history and command receipts are rendered from its capabilities. The brand is a label, never a separate layout.
 - **Cards:** clear title, concise supporting text, meaningful state and consistent spacing. A card should express one concept; avoid turning every field into a separate card.
 - **Buttons:** one prominent primary action per context; secondary actions are visually quieter. Destructive operations are explicit and use appropriate confirmation only when warranted.
 - **Device states:** distinguish unavailable, unknown, offline and actual zero/off values. Do not invent status from absent telemetry. Include recency and source when they help explain a value.
@@ -44,6 +35,6 @@ Use a centered content width, a consistent spacing scale, subtle borders, modest
 
 Use the existing LocalPaw logo consistently and give it clear space. Photography should feel natural, bright and lived-in, featuring pets and home environments without presenting a generic device as a specific PetKit product. Mark illustrative images where appropriate. Avoid invented metrics and claims about unsupported devices or features.
 
-## Applying this to the UI revamp
+## Applying this to the UI
 
-Start with information architecture and observed user tasks, then apply these tokens and components to device overview, history, provisioning and settings. Map the palette to Home Assistant theme variables with dark-mode and standalone fallbacks before rolling it across screens. Review representative desktop and mobile layouts, keyboard navigation, contrast, long device names and unknown/offline states. This document describes the intended direction; it does not claim that the existing app UI has already been redesigned.
+The concept is direction, not code: its tokens, copy, layout and behaviour are the contract, while the panel keeps its own modules, API contracts and `data-action` hooks. The build stages and the component rules are in [docs/design/SYSTEM.md](docs/design/SYSTEM.md); the decision is [ADR-0018](docs/adr/0018-panel-design-system.md).

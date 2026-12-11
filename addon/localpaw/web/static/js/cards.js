@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { esc, relTime } from './core.js';
 import { onAction } from './delegate.js';
 import { fmtEntityValue } from './format.js';
@@ -46,9 +47,9 @@ function cardHtml(c) {
   return `<article class="dcard" data-card="${esc(key)}">
     <div class="dart"><span class="dicon">${ICONS[c.category] || ICONS.other}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">
       <span class="dbadge"><i class="sdot ${esc(level)}"></i>${esc(c.status.text)}</span>
-      <button class="dgear ghost act" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}">⚙</button></div>
+      <button class="dgear ghost act" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}">${icon('cog')}</button></div>
     <div class="dbody"><div><div class="dname">${esc(c.name)}</div><div class="mut dmodel">${esc(c.type.toUpperCase())} · #${esc(c.id)}</div></div>
-      ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">⚠ ${esc(alert.text)}</div>` : ''}
+      ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">${icon('alert', { cls: 'inl' })} ${esc(alert.text)}</div>` : ''}
       ${facts ? `<div class="dfacts">${facts}</div>` : ''}
       <div class="mut dvia">${esc(c.via)}${seen}</div>
       <div class="dactions">${actions}<button class="act ghost" data-action="open-device" data-key="${esc(key)}">Details</button></div></div>
@@ -79,7 +80,9 @@ function renderCards(list) {
   box.innerHTML =
     (CARDS.length
       ? ''
-      : '<div class="empty"><div class="big">🐾</div><b>No devices connected yet</b>' +
+      : '<div class="empty"><div class="big">' +
+        icon('paw') +
+        '</div><b>No devices connected yet</b>' +
         '<p class="mut">Set one up over Bluetooth, or point its <code>apiServers</code> URL at this app.</p></div>') +
     CARDS.map(cardHtml).join('') +
     addCardHtml();

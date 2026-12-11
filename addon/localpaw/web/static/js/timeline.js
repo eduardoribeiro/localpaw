@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { BASE, api, esc } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
@@ -44,7 +45,7 @@ function petChip(p) {
   return `<button class="chip-btn${String(p.id) === TL_PET ? ' on' : ''}" data-action="tl-pet" data-k="${esc(p.id)}">${
     face
       ? `<img class="chip-av hide-on-error" src="${BASE}${esc(face.url)}" alt="">`
-      : '<span class="chip-av chip-av-none">🐾</span>'
+      : '<span class="chip-av chip-av-none">' + icon('paw') + '</span>'
   }${esc(p.name)}</button>`;
 }
 
@@ -164,7 +165,7 @@ function controlsHtml(pets, counts) {
         <button class="round" data-action="tl-shift" data-n="-1" aria-label="Previous day">‹</button>
         <button class="round wide" id="tlToday" data-action="tl-today">Today</button>
         <button class="round" id="tlNext" data-action="tl-shift" data-n="1" aria-label="Next day">›</button>
-        <button class="round" data-action="tl-cal" aria-label="Pick a date" title="Pick a date">📅</button>
+        <button class="round" data-action="tl-cal" aria-label="Pick a date" title="Pick a date">${icon('calendar')}</button>
         <input type="date" id="tlDate" class="tl-datepick" data-change="tl-date" tabindex="-1" aria-hidden="true">
       </div>
     </div>
@@ -368,7 +369,7 @@ async function loadTimeline() {
     v.textContent = '';
     v.insertAdjacentHTML(
       'afterbegin',
-      `<div class="empty"><div class="big">⚠</div><b>The timeline is not available</b><p class="mut">${esc((data && data.error) || 'no answer')}</p></div>`,
+      `<div class="empty"><div class="big">${icon('alert')}</div><b>The timeline is not available</b><p class="mut">${esc((data && data.error) || 'no answer')}</p></div>`,
     );
     return;
   }
