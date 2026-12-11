@@ -530,3 +530,30 @@ def test_a_feeder_card_carries_the_feed_limit_of_its_model_and_a_fountain_has_no
     assert cards.card({**base, "serial": "AF01ABC1234BD0001", "model": "PLAF103"})["petlibro"]["feed_limit"] == 12
     assert cards.card({**base, "serial": "AF05ABC1234BD0001", "model": "PLAF109"})["petlibro"]["feed_limit"] == 0
     assert cards.card({**base, "serial": SERIAL, "model": "PLWF116"})["petlibro"]["feed_limit"] == 0
+
+
+async def test_forgetting_through_the_api_clears_the_devices_entities_from_home_assistant(tmp_path):
+    from localpaw.manufacturers.petlibro.ha import PetlibroHA
+
+    class Pub:
+        connected = True
+
+        def __init__(self):
+            self.sent = []
+
+        async def publish_raw(self, topic, payload, *, retain=True):
+            self.sent.append((topic, payload))
+            return True
+    c, rt = await client(tmp_path)
+    try:
+        pub = Pub()
+        rt.ha = PetlibroHA(pub)
+        rt.policy.open_enrolment(SERIAL)
+        rt.policy.authenticate(SERIAL, "u", "p")
+        assert (await c.post("/api/petlibro/forget", json={"serial": SERIAL})).status == 200
+        assert pub.sent and all(p == "" and SERIAL in t for t, p in pub.sent)
+        pub.sent.clear()
+        assert (await c.post("/api/petlibro/forget", json={"serial": SERIAL})).status == 404
+        assert pub.sent == [], "a device that was never there clears nothing"
+    finally:
+        await c.close()

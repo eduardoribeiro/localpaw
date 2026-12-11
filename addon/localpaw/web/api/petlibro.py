@@ -131,5 +131,5 @@ async def api_petlibro_forget(request: web.Request) -> web.Response:
     body = await _body(request)
     if runtime is None or body is None:
         return web.json_response({"error": "nothing to forget"}, status=400)
-    removed = runtime.forget(str(body.get("serial") or "").strip())
+    removed = await runtime.forget_device(str(body.get("serial") or "").strip())
     return web.json_response({"ok": removed}, status=200 if removed else 404)
