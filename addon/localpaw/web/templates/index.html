@@ -33,9 +33,13 @@
     </select>
   </div>
   <section id="tab-devices" role="tabpanel">
-    <h2 class="pagetitle">Your <em>pets'</em> home</h2>
-    <p id="devSummary" class="mut pagesub">Loading…</p>
-    <div id="devCards" class="dgrid"><div class="empty mut">Loading…</div></div>
+    <div class="page-h">
+      <div><p class="eyebrow">Devices</p><h2 class="pagetitle">Your <em>pets'</em> home</h2>
+        <p id="devSummary" class="mut pagesub">Loading…</p></div>
+      <label id="devGroup" class="field" hidden>Group by
+        <select id="devGroupSel" data-change="dev-group"><option value="none">Nothing</option><option value="type">Type</option></select></label>
+    </div>
+    <div id="devCards"><div class="empty mut">Loading…</div></div>
     <div id="drawerScrim" class="scrim hidden" data-action="close-drawer"></div>
     <aside id="devDrawer" class="drawer" aria-hidden="true" aria-label="Device details">
       <div class="drawer-h"><div><b id="drTitle"></b><div id="drSub" class="mut"></div></div>

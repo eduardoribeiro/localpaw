@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.24.0
+
+- **The Devices page, redesigned (LPW-165, stage 2 of LPW-163).** Every device card has the same layout whoever made it:
+  a picture or category icon, one state badge, one connection chip (Wi-Fi, MQTT, Bluetooth or offline), the name and
+  model, the most urgent alert first, two facts, how it reaches LocalPaw and when it was last heard, then one main
+  action with the rest under a "more" menu (arrow keys, Escape, focus returns). A Petlibro device is the same card with
+  an Experimental badge. New: a "Group by" choice (nothing, or type), loading placeholders, and an error banner with a
+  Try again button. Offline and attention states differ by shape and word as well as colour. Only the page changed;
+  no action, setting or entity moved.
+
 ## 3.23.0
 
 - **A new look for the panel, first stage (LPW-164, story LPW-163, ADR-0018).** The panel now takes its colours from
