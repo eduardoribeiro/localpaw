@@ -24,55 +24,173 @@
  */
 
 /* ==== TOKENS ==== */
+/* Design tokens (ADR-0018, docs/design/SYSTEM.md). Colour roles read Home Assistant's theme
+   variables first and fall back to LocalPaw values, so the panel follows the host when embedded and
+   still looks right standalone. The older names below (--bg, --card, --fg ...) are aliases of
+   these, kept so every rule restyles at once; new rules use the --lp- names. */
 :root {
   color-scheme: light dark;
   /* Timeline time column. Overridden to a wider value by `sizeTimeColumn()` in
      timeline.js when the viewer's locale renders 12-hour times, which are 3-4
      characters longer and used to overrun this track onto the row's content. */
   --tl-time-w: 70px;
-  --bg: #f4f6f8;
-  --card: #fff;
-  --card2: #f9fafb;
-  --fg: #1c1e21;
-  --mut: #6b7280;
-  --line: #e3e6ea;
-  --accent: #0aa2e6;
-  --accent2: #0284c7;
-  --ok: #16a34a;
-  --bad: #ef4444;
-  --warn: #f59e0b;
+  --lp-bg: var(--primary-background-color, #f8fafc);
+  --lp-bg-2: var(--secondary-background-color, #eef3f7);
+  --lp-surface: var(--card-background-color, #ffffff);
+  --lp-line: var(--divider-color, #dce5eb);
+  --lp-line-strong: #b9c8d2;
+  --lp-text: var(--primary-text-color, #172c3c);
+  --lp-text-2: var(--secondary-text-color, #566e7d);
+  --lp-accent: var(--primary-color, #03a9f4);
+  --lp-accent-text: #006e9d;
+  --lp-accent-deep: #075c84;
+  --lp-accent-soft: #e1f3fc;
+  --lp-btn-bg: #006e9d;
+  --lp-btn-bg-hover: #075c84;
+  --lp-btn-fg: #ffffff;
+  --lp-focus: #006e9d;
+  --lp-ok-dot: var(--success-color, #2e9e57);
+  --lp-ok: #17703a;
+  --lp-ok-bg: #e4f4e9;
+  --lp-warn-dot: var(--warning-color, #f0a30a);
+  --lp-warn: #7a4e00;
+  --lp-warn-bg: #fff1d6;
+  --lp-err-dot: var(--error-color, #d93025);
+  --lp-err: #b3261e;
+  --lp-err-bg: #fde8e6;
+  --lp-info: #075c84;
+  --lp-info-bg: #e1f3fc;
+  --lp-off: #566e7d;
+  --lp-off-bg: #edf1f4;
+  --lp-exp: #5b4b9a;
+  --lp-exp-bg: #efebfa;
+  --lp-r-sm: 4px;
+  --lp-r: 6px;
+  --lp-r-lg: 8px;
+  --lp-shadow-1: 0 1px 2px rgba(23, 44, 60, 0.06);
+  --lp-shadow-2: 0 8px 24px rgba(23, 44, 60, 0.14);
+  --lp-scrim: rgba(12, 26, 38, 0.45);
+  --lp-font:
+    Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --lp-t-fast: 150ms;
+  --lp-t-med: 240ms;
+  --lp-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* legacy aliases */
+  --bg: var(--lp-bg);
+  --card: var(--lp-surface);
+  --card2: var(--lp-bg-2);
+  --fg: var(--lp-text);
+  --mut: var(--lp-text-2);
+  --line: var(--lp-line);
+  --accent: var(--lp-accent-text);
+  --accent2: var(--lp-accent-deep);
+  --ok: var(--lp-ok);
+  --bad: var(--lp-err);
+  --warn: var(--lp-warn);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1216;
-    --card: #1a1e24;
-    --card2: #20262d;
-    --fg: #e6e8eb;
-    --mut: #9aa4b2;
-    --line: #2a2f36;
+  :root:not([data-theme='light']) {
+    --lp-bg: var(--primary-background-color, #0d161d);
+    --lp-bg-2: var(--secondary-background-color, #121e27);
+    --lp-surface: var(--card-background-color, #172530);
+    --lp-line: var(--divider-color, #2a3c49);
+    --lp-line-strong: #3c5262;
+    --lp-text: var(--primary-text-color, #e8f0f5);
+    --lp-text-2: var(--secondary-text-color, #a3b6c3);
+    --lp-accent: var(--primary-color, #03a9f4);
+    --lp-accent-text: #5cc8f5;
+    --lp-accent-deep: #8ad8f8;
+    --lp-accent-soft: #123647;
+    --lp-btn-bg: #5cc8f5;
+    --lp-btn-bg-hover: #8ad8f8;
+    --lp-btn-fg: #04202e;
+    --lp-focus: #8ad8f8;
+    --lp-ok: #74d393;
+    --lp-ok-bg: #12301f;
+    --lp-warn: #f4bc4f;
+    --lp-warn-bg: #3a2a08;
+    --lp-err: #ff9189;
+    --lp-err-bg: #3e1714;
+    --lp-info: #8ad8f8;
+    --lp-info-bg: #123647;
+    --lp-off: #a3b6c3;
+    --lp-off-bg: #1e2d38;
+    --lp-exp: #bcaef2;
+    --lp-exp-bg: #2a2447;
+    --lp-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --lp-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --lp-scrim: rgba(0, 0, 0, 0.6);
   }
 }
 /* A manual choice (theme.js) beats the system preference in both directions. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0f1216;
-  --card: #1a1e24;
-  --card2: #20262d;
-  --fg: #e6e8eb;
-  --mut: #9aa4b2;
-  --line: #2a2f36;
+  --lp-bg: var(--primary-background-color, #0d161d);
+  --lp-bg-2: var(--secondary-background-color, #121e27);
+  --lp-surface: var(--card-background-color, #172530);
+  --lp-line: var(--divider-color, #2a3c49);
+  --lp-line-strong: #3c5262;
+  --lp-text: var(--primary-text-color, #e8f0f5);
+  --lp-text-2: var(--secondary-text-color, #a3b6c3);
+  --lp-accent: var(--primary-color, #03a9f4);
+  --lp-accent-text: #5cc8f5;
+  --lp-accent-deep: #8ad8f8;
+  --lp-accent-soft: #123647;
+  --lp-btn-bg: #5cc8f5;
+  --lp-btn-bg-hover: #8ad8f8;
+  --lp-btn-fg: #04202e;
+  --lp-focus: #8ad8f8;
+  --lp-ok: #74d393;
+  --lp-ok-bg: #12301f;
+  --lp-warn: #f4bc4f;
+  --lp-warn-bg: #3a2a08;
+  --lp-err: #ff9189;
+  --lp-err-bg: #3e1714;
+  --lp-info: #8ad8f8;
+  --lp-info-bg: #123647;
+  --lp-off: #a3b6c3;
+  --lp-off-bg: #1e2d38;
+  --lp-exp: #bcaef2;
+  --lp-exp-bg: #2a2447;
+  --lp-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lp-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --lp-scrim: rgba(0, 0, 0, 0.6);
 }
 :root[data-theme='dark'] .brand-logo {
   filter: invert(1);
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f4f6f8;
-  --card: #fff;
-  --card2: #f9fafb;
-  --fg: #1c1e21;
-  --mut: #6b7280;
-  --line: #e3e6ea;
+  --lp-bg: var(--primary-background-color, #f8fafc);
+  --lp-bg-2: var(--secondary-background-color, #eef3f7);
+  --lp-surface: var(--card-background-color, #ffffff);
+  --lp-line: var(--divider-color, #dce5eb);
+  --lp-line-strong: #b9c8d2;
+  --lp-text: var(--primary-text-color, #172c3c);
+  --lp-text-2: var(--secondary-text-color, #566e7d);
+  --lp-accent: var(--primary-color, #03a9f4);
+  --lp-accent-text: #006e9d;
+  --lp-accent-deep: #075c84;
+  --lp-accent-soft: #e1f3fc;
+  --lp-btn-bg: #006e9d;
+  --lp-btn-bg-hover: #075c84;
+  --lp-btn-fg: #ffffff;
+  --lp-focus: #006e9d;
+  --lp-ok-dot: var(--success-color, #2e9e57);
+  --lp-ok: #17703a;
+  --lp-ok-bg: #e4f4e9;
+  --lp-warn-dot: var(--warning-color, #f0a30a);
+  --lp-warn: #7a4e00;
+  --lp-warn-bg: #fff1d6;
+  --lp-err-dot: var(--error-color, #d93025);
+  --lp-err: #b3261e;
+  --lp-err-bg: #fde8e6;
+  --lp-info: #075c84;
+  --lp-info-bg: #e1f3fc;
+  --lp-off: #566e7d;
+  --lp-off-bg: #edf1f4;
+  --lp-exp: #5b4b9a;
+  --lp-exp-bg: #efebfa;
 }
 :root[data-theme='light'] .brand-logo {
   filter: none;
@@ -87,12 +205,85 @@ body {
 }
 body {
   margin: 0;
-  font:
-    14px/1.5 system-ui,
-    -apple-system,
-    Segoe UI,
-    Roboto,
-    sans-serif;
+  font: 14px/1.5 var(--lp-font);
+  background: var(--bg);
+  color: var(--fg);
+}
+header {
+  display: flex;
+  gap: 8px 20px;
+  align-items: stretch;
+  padding: 0 20px;
+  min-height: 56px;
+  background: var(--lp-surface);
+  border-bottom: 1px solid var(--lp-line);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-wrap: wrap;
+}
+header > * {
+  align-self: center;
+}
+header h1 {
+  font-size: 18px;
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.brand-logo {
+  filter: invert(1);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --lp-bg: var(--primary-background-color, #f8fafc);
+  --lp-bg-2: var(--secondary-background-color, #eef3f7);
+  --lp-surface: var(--card-background-color, #ffffff);
+  --lp-line: var(--divider-color, #dce5eb);
+  --lp-line-strong: #b9c8d2;
+  --lp-text: var(--primary-text-color, #172c3c);
+  --lp-text-2: var(--secondary-text-color, #566e7d);
+  --lp-accent: var(--primary-color, #03a9f4);
+  --lp-accent-text: #006e9d;
+  --lp-accent-deep: #075c84;
+  --lp-accent-soft: #e1f3fc;
+  --lp-btn-bg: #006e9d;
+  --lp-btn-bg-hover: #075c84;
+  --lp-btn-fg: #ffffff;
+  --lp-focus: #006e9d;
+  --lp-ok-dot: var(--success-color, #2e9e57);
+  --lp-ok: #17703a;
+  --lp-ok-bg: #e4f4e9;
+  --lp-warn-dot: var(--warning-color, #f0a30a);
+  --lp-warn: #7a4e00;
+  --lp-warn-bg: #fff1d6;
+  --lp-err-dot: var(--error-color, #d93025);
+  --lp-err: #b3261e;
+  --lp-err-bg: #fde8e6;
+  --lp-info: #075c84;
+  --lp-info-bg: #e1f3fc;
+  --lp-off: #566e7d;
+  --lp-off-bg: #edf1f4;
+  --lp-exp: #5b4b9a;
+  --lp-exp-bg: #efebfa;
+}
+:root[data-theme='light'] .brand-logo {
+  filter: none;
+}
+/* ==== BASE ==== */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  overflow-x: hidden;
+}
+body {
+  margin: 0;
+  font: 14px/1.5 var(--lp-font);
   background: var(--bg);
   color: var(--fg);
 }
@@ -129,25 +320,58 @@ header h1 {
 }
 nav {
   display: flex;
-  gap: 2px;
+  gap: 4px;
   flex-wrap: wrap;
 }
+/* Real tabs: text, an icon, and an underline on the active one. Never a filled pill. */
 nav button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
   background: none;
   border: 0;
-  color: var(--mut);
-  padding: 7px 13px;
-  border-radius: 9px;
+  color: var(--lp-text-2);
+  padding: 0 12px;
+  border-radius: var(--lp-r-sm);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
 }
 nav button:hover {
-  background: rgba(127, 127, 127, 0.08);
+  color: var(--lp-text);
 }
-nav button.on {
-  background: var(--accent);
-  color: #fff;
+nav button.on,
+nav button[aria-selected='true'] {
+  color: var(--lp-accent-text);
+}
+nav button.on::after,
+nav button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 3px;
+  background: var(--lp-accent);
+  border-radius: 3px 3px 0 0;
+}
+.mdi {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: currentColor;
+  vertical-align: -0.25em;
+}
+.mdi.inl {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+}
+[data-icon] {
+  display: inline-flex;
 }
 .grow {
   flex: 1;
@@ -415,10 +639,13 @@ pre {
    keep red, as an outline rather than a slab: enough to catch the eye without
    competing with the rest of the page. */
 .act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
   color: var(--fg);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--lp-r);
   padding: 7px 12px;
   cursor: pointer;
   font-size: 13px;
@@ -468,8 +695,8 @@ label.showall input {
   background: rgba(127, 127, 127, 0.08);
 }
 .mini {
-  background: var(--accent);
-  color: #fff;
+  background: var(--lp-btn-bg);
+  color: var(--lp-btn-fg);
   border: 0;
   border-radius: 7px;
   padding: 5px 10px;
@@ -1631,8 +1858,8 @@ details.tl-more .tl-row {
   background: var(--line);
 }
 .chip-btn.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--lp-btn-bg);
+  color: var(--lp-btn-fg);
 }
 .chip-n {
   font-variant-numeric: tabular-nums;
@@ -1789,10 +2016,40 @@ table.tl-dbgt td:first-child {
    drop the whole nav to its own full-width row below, so it never wraps into
    an orphaned pill. */
 @media (max-width: 680px) {
+  header {
+    padding: 8px 12px;
+  }
   header nav {
-    order: 3;
-    flex-basis: 100%;
-    margin-top: 8px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    justify-content: space-around;
+    flex-wrap: nowrap;
+    gap: 0;
+    background: var(--lp-surface);
+    border-top: 1px solid var(--lp-line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header nav button {
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 56px;
+    font-size: 12px;
+    justify-content: center;
+  }
+  header nav button.on::after,
+  header nav button[aria-selected='true']::after {
+    top: 0;
+    bottom: auto;
+    left: 25%;
+    right: 25%;
+    border-radius: 0 0 3px 3px;
+  }
+  main {
+    padding-bottom: 76px;
   }
 }
 /* ==== RESPONSIVE ==== */
@@ -1904,8 +2161,7 @@ button.help[aria-expanded='true'] {
   font-weight: 650;
 }
 .pagetitle em {
-  font-family: Georgia, serif;
-  font-weight: 400;
+  font-style: normal;
 }
 .pagesub {
   margin: 0 0 18px;
@@ -2226,12 +2482,20 @@ button.help[aria-expanded='true'] {
 }
 .setnav button {
   text-align: left;
-  border-radius: 9px;
   padding: 9px 12px;
 }
+.setnav button.on::after,
+.setnav button[aria-selected='true']::after {
+  left: 0;
+  right: auto;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  height: auto;
+  border-radius: 0 3px 3px 0;
+}
 .setnav button.on {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent2);
+  background: var(--lp-accent-soft);
 }
 .setbody {
   min-width: 0;
@@ -2679,9 +2943,9 @@ button.help[aria-expanded='true'] {
   margin: 4px 0 2px;
 }
 .act.primary {
-  background: var(--accent2);
-  border-color: var(--accent2);
-  color: #fff;
+  background: var(--lp-btn-bg);
+  border-color: var(--lp-btn-bg);
+  color: var(--lp-btn-fg);
 }
 .ptile {
   text-align: left;

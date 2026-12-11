@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { api, esc, toast, relTime, copyText } from './core.js';
 import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
@@ -63,7 +64,9 @@ async function loadDevices() {
     const grid = document.getElementById('devCards');
     if (grid)
       grid.innerHTML =
-        '<div class="empty"><div class="big">⚠</div><b>Cannot load devices</b>' +
+        '<div class="empty"><div class="big">' +
+        icon('alert') +
+        '</div><b>Cannot load devices</b>' +
         `<p class="mut">${esc(ds.error)}</p></div>`;
     return;
   }

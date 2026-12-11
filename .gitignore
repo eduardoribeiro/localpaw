@@ -45,3 +45,6 @@ uv.lock
 # Real device firmware images for patcher integration tests (multi-MB ELF blobs).
 # Run `pytest --firmware` after populating addon/tests/firmware/ — see the test file.
 addon/tests/firmware/
+
+# OpenDesign concept export: working material only; DESIGN.md and docs/design/SYSTEM.md carry what is kept.
+/design/

@@ -1,5 +1,8 @@
+import { icon } from './icons.js';
 import { api, esc, toast } from './core.js';
 import { onAction } from './delegate.js';
+
+const WARN = icon('alert', { cls: 'inl' });
 
 // ---------------- BLE provisioning (Web Bluetooth) ----------------
 //
@@ -139,12 +142,16 @@ async function loadProvision() {
 function provisionWarning(hasBt, secure) {
   if (!secure)
     return {
-      card: '⚠ Web Bluetooth only works on a <b>secure page</b>, and this one is plain HTTP. Serve Home Assistant over HTTPS with a trusted certificate, or access this panel through a localhost proxy on the computer with Bluetooth. You will need <b>Chrome or Edge</b> as well; a plain-HTTP page cannot tell whether you have one, because the browser hides Web Bluetooth entirely until the page is secure.',
+      card:
+        WARN +
+        ' Web Bluetooth only works on a <b>secure page</b>, and this one is plain HTTP. Serve Home Assistant over HTTPS with a trusted certificate, or access this panel through a localhost proxy on the computer with Bluetooth. You will need <b>Chrome or Edge</b> as well; a plain-HTTP page cannot tell whether you have one, because the browser hides Web Bluetooth entirely until the page is secure.',
       tooltip: 'Web Bluetooth needs a secure page, and this one is plain HTTP. See the note above.',
     };
   if (!hasBt)
     return {
-      card: "⚠ Web Bluetooth is only in <b>Chrome/Edge</b> (desktop or Android). Firefox, Safari and iOS can't provision.",
+      card:
+        WARN +
+        " Web Bluetooth is only in <b>Chrome/Edge</b> (desktop or Android). Firefox, Safari and iOS can't provision.",
       tooltip: 'This browser has no Web Bluetooth. Use Chrome or Edge, on desktop or Android.',
     };
   return { card: '', tooltip: '' };
@@ -234,7 +241,8 @@ function provisionUrlWarning(value) {
   // not be shown a stopped form.
   if (/\.local(?=[:/]|$)/i.test(value || '')) {
     out.push(
-      "⚠ The apiServers URL uses a <code>.local</code> mDNS host — most embedded PetKit devices can't resolve mDNS. Use your HA host's <b>IP</b> instead (e.g. <code>http://&lt;ha-host-ip&gt;/6/</code>).",
+      WARN +
+        " The apiServers URL uses a <code>.local</code> mDNS host — most embedded PetKit devices can't resolve mDNS. Use your HA host's <b>IP</b> instead (e.g. <code>http://&lt;ha-host-ip&gt;/6/</code>).",
     );
   }
   try {
@@ -242,7 +250,8 @@ function provisionUrlWarning(value) {
     const port = u.port || (u.protocol === 'http:' ? '80' : u.protocol === 'https:' ? '443' : '');
     if (port && port !== '80') {
       out.push(
-        '⚠ ESP32 devices such as T4, D4 and D4S require the API server on port <b>80</b>. Provisioning them will fail with this URL.',
+        WARN +
+          ' ESP32 devices such as T4, D4 and D4S require the API server on port <b>80</b>. Provisioning them will fail with this URL.',
       );
     }
   } catch (e) {
@@ -853,8 +862,7 @@ async function watchForDevice() {
     const ds = await api('devices');
     if (ds.length > before) {
       clearInterval(iv);
-      document.getElementById('p-status').textContent =
-        ' ✓ device connected! see the Devices page.';
+      document.getElementById('p-status').textContent = 'Device connected. See the Devices page.';
       plog('device connected: ' + ds[ds.length - 1].name + ' #' + ds[ds.length - 1].id);
     } else if (tries > 60) {
       clearInterval(iv);

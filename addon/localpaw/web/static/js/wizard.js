@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { api, esc, relTime } from './core.js';
 import { onAction, onInput } from './delegate.js';
 import { runProvision, provisionWarning, provisionUrlWarning, tzOptions } from './provision.js';
@@ -106,7 +107,7 @@ function progressHtml(w) {
   const pct = w.d.phase === 'found' ? 100 : STAGES[Math.max(cur, 0)][2];
   const items = STAGES.map(([, label], k) => {
     const state = w.d.phase === 'found' || k < cur ? 'done' : k === cur ? 'now' : '';
-    const mark = state === 'done' ? '✓' : state === 'now' ? '●' : '○';
+    const mark = state === 'done' ? icon('check') : state === 'now' ? '●' : '○';
     return `<li class="${state}"><span aria-hidden="true">${mark}</span> ${esc(label)}</li>`;
   }).join('');
   return `<div class="wiz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
@@ -161,7 +162,7 @@ const doneStep = {
   label: 'Done',
   render(w) {
     const f = w.d.found;
-    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">${icon('paw')}</div>
       <h3>${f ? esc(f.name) + ' is connected' : 'Device connected'}</h3>
       <p class="mut">${f && f.isNew ? `It registered as #${esc(f.id)}.` : 'It reconnected.'} Its card is on the Devices page.</p></div>`;
   },
@@ -397,7 +398,7 @@ const relayAccessoryStep = {
 const relayDoneStep = {
   label: 'Done',
   render(w) {
-    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">${icon('paw')}</div>
       <h3>Accessory added</h3>
       <p class="mut">${esc(w.d.result || '')}</p>
       <p class="mut">${esc(w.d.parentName || 'The device')} reads it over Bluetooth. A device that polls over HTTP picks up its new list on its next fetch, which can be up to a few minutes.</p></div>`;
@@ -640,7 +641,7 @@ const proxyDoneStep = {
   label: 'Done',
   render(w) {
     const a = w.d.added || {};
-    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">${icon('paw')}</div>
       <h3>${esc(a.name || 'Accessory')} is read through the proxy</h3>
       <p class="mut">${a.switched ? 'It was switched from its PetKit device.' : 'It was added.'} LocalPaw reads it now and then on its poll interval; the Read now button takes a reading straight away.</p></div>`;
   },
@@ -826,7 +827,7 @@ const plDoneStep = {
       .slice(0, 6)
       .map(([k, v]) => `<li><span class="mut">${esc(k)}</span> <b>${esc(v)}</b></li>`)
       .join('');
-    return `<div class="wiz-done"><div class="big" aria-hidden="true">🐾</div>
+    return `<div class="wiz-done"><div class="big" aria-hidden="true">${icon('paw')}</div>
       <h3>${esc(dev.model || 'Your Petlibro device')} is talking to LocalPaw</h3>
       ${r ? `<ul class="wiz-sum">${r}</ul>` : '<p class="mut">It has not reported readings yet; they arrive within a few seconds.</p>'}
       <p class="mut">Experimental. It appears on the Devices page and in Home Assistant.</p></div>`;
@@ -884,7 +885,7 @@ const METHODS = [
   {
     id: 'ble-wifi',
     brand: 'petkit',
-    icon: '📶',
+    icon: 'wifi',
     title: 'Set up over Bluetooth',
     desc: 'Send Wi-Fi details to a new feeder, litter box or fountain from this browser.',
     tag: 'Chrome / Edge',
@@ -905,7 +906,7 @@ const METHODS = [
   {
     id: 'relay',
     brand: 'petkit',
-    icon: '🔁',
+    icon: 'swap',
     title: 'Add through another device (relay)',
     desc: 'A fountain or purifier that talks Bluetooth, through a feeder or litter box you already have.',
     steps: [relayPickStep, relayAccessoryStep, relayDoneStep],
@@ -913,7 +914,7 @@ const METHODS = [
   {
     id: 'proxy',
     brand: 'petkit',
-    icon: '📡',
+    icon: 'proxy',
     title: 'Add through a Bluetooth proxy',
     desc: 'An ESPHome Bluetooth proxy near the device. No PetKit device needed.',
     // Switched off, with the reason, until a proxy is configured and reachable.
@@ -936,7 +937,7 @@ const METHODS = [
   {
     id: 'petlibro-local',
     brand: 'petlibro',
-    icon: '🔀',
+    icon: 'router',
     title: 'Point it at LocalPaw',
     desc: 'Redirect the device to LocalPaw at your router, then add it here. The pump and light can be switched from Home Assistant.',
     tag: 'Experimental',
@@ -952,7 +953,7 @@ const METHODS = [
   {
     id: 'redirect',
     brand: 'petkit',
-    icon: '🌐',
+    icon: 'web',
     title: 'Point a device that is already on Wi-Fi at LocalPaw',
     desc: 'For models with no Bluetooth set-up, using a DNS or router redirect.',
     disabled: 'Guide coming',
@@ -987,7 +988,7 @@ const methodStep = {
         const off = m.disabled || why;
         const tag = m.disabled || (why && why.tag) || m.tag;
         return `<button class="opt" data-action="wiz-method" data-id="${esc(m.id)}"${off ? ' disabled' : ''}>
-        <span class="optrow"><span class="optic" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><span class="mut">${esc(m.desc)}</span></span>
+        <span class="optrow"><span class="optic" aria-hidden="true">${icon(m.icon)}</span><span><b>${esc(m.title)}</b><span class="mut">${esc(m.desc)}</span></span>
         ${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span></button>${why ? `<div class="card notice wiz-why">${why.html}</div>` : ''}`;
       })
       .join('')}`,

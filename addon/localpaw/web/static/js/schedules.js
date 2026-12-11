@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { api, esc, toast } from './core.js';
 import { onAction, onChange, onSection } from './delegate.js';
 import { help } from './help.js';
@@ -132,7 +133,7 @@ function rangeRow(id, target, pair, idx, path) {
     <span class="sched-vals">${times}</span>
     <span class="sched-acts">
       <button class="link" data-action="sched-toggle-allday"${dat}>${allDay ? 'Pick times' : 'All day'}</button>
-      <button class="link danger" data-action="sched-drop-range"${dat} title="Remove this period" aria-label="Remove this period">✕</button>
+      <button class="link danger" data-action="sched-drop-range"${dat} title="Remove this period" aria-label="Remove this period">${icon('close')}</button>
     </span>
   </div>`;
 }
@@ -171,7 +172,7 @@ function renderWeeklyEditor(id, t, value) {
           ${weekdayBar(id, t.target, entry.rpt, i)}
         </span>
         <span class="sched-acts">
-          <button class="link danger"${dat} data-idx="${esc(i)}" data-action="sched-drop-weekly" title="Remove this entry" aria-label="Remove this entry">✕</button>
+          <button class="link danger"${dat} data-idx="${esc(i)}" data-action="sched-drop-weekly" title="Remove this entry" aria-label="Remove this entry">${icon('close')}</button>
         </span>
       </div>
       ${(entry.time || []).map((pair, j) => rangeRow(id, t.target, pair, j, String(i))).join('')}
@@ -201,7 +202,7 @@ function renderFeedEditor(id, t, value) {
       <div class="sched-row">
         <span class="sched-vals">${weekdayBar(id, t.target, group.re, gi)}</span>
         <span class="sched-acts">
-          <button class="link danger"${dat} data-idx="${esc(gi)}" data-action="sched-drop-feed-group" title="Remove these days" aria-label="Remove these days">✕</button>
+          <button class="link danger"${dat} data-idx="${esc(gi)}" data-action="sched-drop-feed-group" title="Remove these days" aria-label="Remove these days">${icon('close')}</button>
         </span>
       </div>
       ${
@@ -221,7 +222,7 @@ function renderFeedEditor(id, t, value) {
           }
         </span>
         <span class="sched-acts">
-          <button class="link danger"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}" data-action="sched-drop-meal" title="Remove this meal" aria-label="Remove this meal">✕</button>
+          <button class="link danger"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}" data-action="sched-drop-meal" title="Remove this meal" aria-label="Remove this meal">${icon('close')}</button>
         </span>
       </div>`,
               )
@@ -268,7 +269,7 @@ function renderPointsEditor(id, t, value) {
           ${section.type === null ? `<span class="mut sched-note">type ${esc(entry.type)}</span>` : ''}
         </span>
         <span class="sched-acts">
-          <button class="link danger" data-action="sched-drop-point"${dat} data-idx="${esc(i)}" title="Remove this time" aria-label="Remove this time">✕</button>
+          <button class="link danger" data-action="sched-drop-point"${dat} data-idx="${esc(i)}" title="Remove this time" aria-label="Remove this time">${icon('close')}</button>
         </span>
       </div>`,
               )

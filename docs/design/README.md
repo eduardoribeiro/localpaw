@@ -1,4 +1,9 @@
-# UI design prototype
+# UI design
+
+The current contract is [SYSTEM.md](SYSTEM.md) and [ADR-0018](../adr/0018-panel-design-system.md). The prototype below is the earlier
+2026-12-06 one and is kept as history; it is superseded.
+
+# Earlier UI prototype
 
 `prototype.html` is a static, offline, clickable prototype of the planned LocalPaw interface. It is
 **not** the application: the data is invented and nothing is wired up. Open it in a browser; the

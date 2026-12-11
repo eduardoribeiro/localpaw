@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { BASE, api, esc, toast } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { help } from './help.js';
@@ -29,7 +30,7 @@ const MAX_FACES = 6;
 // PetKit and in other services are links on it. The page works with no camera device at all.
 
 const SPECIES_LABEL = { cat: 'Cat', dog: 'Dog', other: 'Other' };
-const SPECIES_ICON = { cat: '🐈', dog: '🐕', other: '🐾' };
+const SPECIES_ICON = { cat: 'cat', dog: 'dog', other: 'paw' };
 //: The services the "other services" row offers by name; anything else is typed.
 const OTHER_MAKERS = [
   ['petlibro', 'Petlibro'],
@@ -58,11 +59,9 @@ function ageText(iso) {
 }
 
 function avatarHtml(p, big) {
-  const icon = SPECIES_ICON[p.species] || '🐾';
+  const glyph = SPECIES_ICON[p.species] || 'paw';
   return `<span class="pavatar${big ? ' big' : ''}">${
-    p.avatar_url
-      ? `<img src="${BASE}${esc(p.avatar_url)}" alt="">`
-      : `<span aria-hidden="true">${icon}</span>`
+    p.avatar_url ? `<img src="${BASE}${esc(p.avatar_url)}" alt="">` : `${icon(glyph)}`
   }</span>`;
 }
 
@@ -286,7 +285,7 @@ function mugshotsSection(p) {
           f => `<div class="tile">
         <img src="${BASE}${esc(f.url)}" alt="Mugshot ${esc(f.id)}">
         <button class="tile-x" title="Remove this photo"
-                data-action="delete-face" data-id="${esc(p.id)}" data-face="${esc(f.id)}">✕</button>
+                data-action="delete-face" data-id="${esc(p.id)}" data-face="${esc(f.id)}">${icon('close')}</button>
       </div>`,
         )
         .join('')}
