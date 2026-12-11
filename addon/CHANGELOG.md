@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.29.0
+
+- **Inside the device drawer, second slice (LPW-170).** The schedule editors use the same radii, hairlines and quiet link
+  buttons as the rest of the drawer, their weekday chips and time fields are tinted from the panel's tokens, and they no
+  longer push the drawer sideways on a phone (the editor's minimum width was 420 px). Notices ("Readings only through
+  this device", "The scan type is a guess", "Cannot be controlled right now") are one tinted block with a bar on the
+  left, from the status colours, in light and dark. An accessory's facts strip (address, relayed by, serial, last
+  reading) is a block like the others. Not yet checked with a real device: the camera and AI blocks, which a device
+  without them never shows. No control, setting or entity moved.
+
 ## 3.28.0
 
 - **Inside the device drawer, first slice (LPW-170, follow-up of LPW-163).** The State table now reads name, then value on

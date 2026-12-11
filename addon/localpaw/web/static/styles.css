@@ -810,7 +810,7 @@ a:hover {
    empty rectangle again. */
 .sched-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
   gap: 10px;
   align-items: start;
 }
@@ -3604,4 +3604,83 @@ details.adv > summary::before {
 }
 details.adv[open] > summary::before {
   transform: rotate(90deg);
+}
+
+/* LPW-170, schedules: the same radii, hairlines and quiet buttons as the rest of the drawer. */
+.sched {
+  border-radius: var(--lp-r);
+  background: var(--lp-bg-2, var(--card2));
+}
+.link {
+  color: var(--lp-accent-text, var(--accent));
+  border-radius: var(--lp-r-sm, 4px);
+  min-height: 28px;
+}
+.link.danger {
+  color: var(--lp-text-2, var(--mut));
+}
+.sched-days label {
+  border-radius: var(--lp-r-sm, 4px);
+  padding: 4px 8px;
+  background: var(--lp-surface);
+}
+.sched-days label.on {
+  border-color: var(--lp-accent-text, var(--accent));
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text, var(--accent));
+}
+.sched-row input[type='time'],
+.sched-portion {
+  background: var(--lp-surface);
+}
+.sched-raw summary {
+  min-height: 28px;
+  padding: 4px 0;
+}
+.sched-row input[type='time'] {
+  width: 128px;
+}
+@media (max-width: 680px) {
+  .link,
+  .sched-days label,
+  .sched-raw summary {
+    min-height: 44px;
+  }
+  .sched-days label {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 12px;
+  }
+}
+
+/* LPW-170, notices: a tinted block with a bar on the left, from the status tokens (never colour alone:
+   the first line of each notice is a sentence that says what it is). */
+.card.notice {
+  border: 1px solid var(--lp-line);
+  border-left: 3px solid var(--lp-warn-dot, var(--warn));
+  background: var(--lp-warn-bg, rgba(245, 158, 11, 0.1));
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+}
+.card.notice.stop {
+  border-left-color: var(--lp-err-dot, var(--bad));
+  background: var(--lp-err-bg, rgba(239, 68, 68, 0.1));
+}
+.drawer .card .card.notice {
+  box-shadow: none;
+  margin: 8px 0;
+  padding: 12px 14px;
+}
+
+/* The facts strip at the top of an accessory drawer is a block like the others, not loose text. */
+.drawer .meta {
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r-lg);
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.drawer > .card.notice,
+.drawer #dtabpanel > .card.notice {
+  margin-bottom: 16px;
 }
