@@ -4,7 +4,7 @@ import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
 import { SHOW_ALL, entityTable, controlRow } from './entities.js';
 import { DEVLOG_REASONS } from './log.js';
-import { renderCards, applySelection } from './cards.js';
+import { renderCards, applySelection, showSkeleton } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
 
 let DEVICES = [];
@@ -55,6 +55,7 @@ function linkBadge(d) {
 // WebSocket update on one device from throwing away another device's scroll
 // position, open sections and half-typed input.
 async function loadDevices() {
+  showSkeleton();
   const [ds, bleResp, cardList] = await Promise.all([api('devices'), api('ble'), api('cards')]);
   const box = document.getElementById('devPanels');
   // `/api/devices` answers a bare array, so an `{error}` is not an empty one:
@@ -63,11 +64,7 @@ async function loadDevices() {
   if (ds.error) {
     const grid = document.getElementById('devCards');
     if (grid)
-      grid.innerHTML =
-        '<div class="empty"><div class="big">' +
-        icon('alert') +
-        '</div><b>Cannot load devices</b>' +
-        `<p class="mut">${esc(ds.error)}</p></div>`;
+      grid.innerHTML = `<div class="banner" data-k="err" role="alert">${icon('alert-circle')}<div style="flex:1"><b>LocalPaw could not load your devices.</b><div>${esc(ds.error)}</div></div><button type="button" class="act" data-action="reload-devices">Try again</button></div>`;
     return;
   }
   renderCards(cardList);
@@ -1452,3 +1449,5 @@ export {
   scheduleRefresh,
   scheduleDetail,
 };
+
+onAction('reload-devices', () => loadDevices());

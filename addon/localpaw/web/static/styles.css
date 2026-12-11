@@ -1553,6 +1553,21 @@ body.hidehb .log .l[data-hb='1'] {
   font-size: 34px;
   margin-bottom: 8px;
 }
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.empty h3 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--lp-text);
+}
+.empty p {
+  margin: 0;
+  max-width: 46ch;
+}
 .toast {
   position: fixed;
   bottom: 18px;
@@ -2187,37 +2202,69 @@ button.help[aria-expanded='true'] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent2);
 }
+.page-h {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.page-h .pagesub {
+  margin-bottom: 0;
+}
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--lp-text-2);
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 180px;
+}
+.field select {
+  min-height: 40px;
+}
 .dgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
+  align-items: stretch;
 }
 .dgrid .empty {
   grid-column: 1 / -1;
 }
 .dcard {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r-lg);
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
+.dcard[data-st='attention'] {
+  border-color: var(--lp-warn-dot);
+}
+.dcard[data-st='offline'] .dart {
+  filter: grayscale(0.8);
+}
 .dart {
   height: 128px;
-  background: var(--card2);
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
   display: grid;
   place-items: center;
   position: relative;
 }
-.dicon svg {
-  width: 72px;
-  height: 72px;
-  stroke: var(--accent2);
-  fill: none;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.dicon .mdi {
+  width: 56px;
+  height: 56px;
 }
 .dimg {
   position: absolute;
@@ -2240,125 +2287,269 @@ button.help[aria-expanded='true'] {
 .dart.has-img .dicon {
   display: none;
 }
-.dbadge {
+.dtop {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+.dtop .badge,
+.dtop .linkchip {
+  background-color: var(--lp-surface);
+  box-shadow: var(--lp-shadow-1);
+}
+.linkchip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--lp-surface);
+  color: var(--lp-text-2);
+  border: 1px solid var(--lp-line);
+}
+.linkchip[data-k='offline'] {
+  color: var(--lp-off);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 3px 10px 3px 8px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  background: var(--lp-off-bg);
+  color: var(--lp-off);
 }
-.sdot {
+.badge .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--mut);
+  background: var(--lp-off-dot, var(--lp-off));
 }
-.sdot.ok {
-  background: var(--ok);
+.badge[data-k='ok'] {
+  background: var(--lp-ok-bg);
+  color: var(--lp-ok);
 }
-.sdot.warn {
-  background: var(--warn);
+.badge[data-k='ok'] .dot {
+  background: var(--lp-ok-dot);
 }
-.sdot.bad {
-  background: var(--bad);
+.badge[data-k='attention'] {
+  background: var(--lp-warn-bg);
+  color: var(--lp-warn);
+}
+.badge[data-k='attention'] .dot {
+  background: var(--lp-warn-dot);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.badge[data-k='offline'] .dot {
+  background: transparent;
+  border: 2px solid var(--lp-off);
+}
+.badge[data-k='exp'] {
+  background: var(--lp-exp-bg);
+  color: var(--lp-exp);
 }
 .dgear {
   position: absolute;
   top: 8px;
   right: 8px;
   margin: 0;
-  background: var(--card);
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  background: var(--lp-surface);
 }
 .dbody {
-  padding: 14px 16px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   flex: 1;
 }
 .dname {
-  font-weight: 700;
-  font-size: 16px;
+  font-weight: 650;
+  font-size: 18px;
+  letter-spacing: -0.015em;
 }
 .dmodel {
   font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .dalert {
-  padding: 8px 12px;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--lp-r);
+  background: var(--lp-warn-bg);
+  color: var(--lp-warn);
+  font-size: 14px;
   font-weight: 600;
-  font-size: 13px;
-  border: 1px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 .dalert.bad {
-  border-color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  background: var(--lp-err-bg);
+  color: var(--lp-err);
 }
 .dfacts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 12px;
 }
-.fact {
-  background: var(--card2);
-  border-radius: 8px;
-  padding: 7px 10px;
-  min-width: 0;
-}
-.fact small {
+.dfacts .fk {
   display: block;
-  color: var(--mut);
-  font-size: 11px;
+  font-size: 12px;
+  color: var(--lp-text-2);
 }
-.fact b {
-  font-size: 14px;
+.dfacts .fv {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 .dvia {
   font-size: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
 }
-.dactions {
+.dact {
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
 }
-.dactions .act {
-  flex: 1;
+.dact .act {
   margin: 0;
-  text-align: center;
+  min-height: 40px;
 }
-.dactions .act:not(.ghost):not(.danger) {
-  background: var(--accent2);
-  border-color: var(--accent2);
-  color: #fff;
+.more-wrap {
+  display: inline-flex;
+  flex: none;
+}
+.more-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 200px;
+  padding: 8px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong);
+  border-radius: var(--lp-r-lg);
+  box-shadow: var(--lp-shadow-2);
+}
+.more-menu[hidden] {
+  display: none;
+}
+.fm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: var(--lp-r-sm);
+  color: var(--lp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fm-item:hover,
+.fm-item:focus-visible {
+  background: var(--lp-bg-2);
+}
+.fm-item.danger {
+  color: var(--lp-err);
 }
 .dadd {
-  border: 2px dashed var(--line);
-  background: none;
-  color: var(--mut);
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 260px;
+  gap: 8px;
+  min-height: 280px;
+  padding: 24px;
+  border: 1px dashed var(--lp-line-strong);
+  background: none;
+  color: var(--lp-text-2);
   cursor: pointer;
   font: inherit;
 }
 .dadd:hover {
-  border-color: var(--accent);
-  color: var(--accent2);
+  border-color: var(--lp-accent-text);
+  background: var(--lp-accent-soft);
 }
-.dadd .plus {
-  font-size: 32px;
-  line-height: 1;
+.dadd .ring {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
+}
+.group-h {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 24px 0 12px;
+}
+.group-h:first-child {
+  margin-top: 0;
+}
+.group-h h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--lp-r-lg);
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
+}
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border-radius: var(--lp-r);
+  border: 1px solid var(--lp-line);
+}
+.banner[data-k='err'] {
+  background: var(--lp-err-bg);
+  border-color: var(--lp-err-dot);
+  color: var(--lp-err);
+}
+.sk {
+  background: linear-gradient(90deg, var(--lp-bg-2) 25%, var(--lp-line) 50%, var(--lp-bg-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: var(--lp-r);
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
 }
 .scrim {
   position: fixed;

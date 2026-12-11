@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { esc, relTime } from './core.js';
-import { onAction } from './delegate.js';
+import { onAction, onChange } from './delegate.js';
 import { fmtEntityValue } from './format.js';
 
 // The Devices page: a grid of cards, and a drawer that holds one device's full
@@ -9,60 +9,115 @@ import { fmtEntityValue } from './format.js';
 // The panel inside the drawer is the existing per-device panel, rebuilt by
 // devices.js, so nothing about editing a device changed.
 
-//: Simple line icons per category, used when no product image is present.
-const ICONS = {
-  litter:
-    '<svg viewBox="0 0 64 64"><rect x="10" y="8" width="44" height="48" rx="10"/><circle cx="32" cy="34" r="12"/><path d="M20 16h24"/></svg>',
-  feeder:
-    '<svg viewBox="0 0 64 64"><path d="M18 8h28l4 18H14z"/><rect x="14" y="26" width="36" height="28" rx="6"/><path d="M24 44h16"/></svg>',
-  fountain:
-    '<svg viewBox="0 0 64 64"><path d="M32 8c8 12 14 18 14 26a14 14 0 0 1-28 0c0-8 6-14 14-26z"/><path d="M24 36a8 8 0 0 0 8 8"/></svg>',
-  purifier:
-    '<svg viewBox="0 0 64 64"><rect x="16" y="8" width="32" height="48" rx="8"/><path d="M24 24h16M24 32h16M24 40h16"/></svg>',
-  other: '<svg viewBox="0 0 64 64"><rect x="12" y="12" width="40" height="40" rx="10"/></svg>',
+//: The mdi glyph per category, used when no product image is present.
+const CATEGORY_ICON = {
+  litter: 'litter',
+  feeder: 'bowl',
+  fountain: 'water',
+  purifier: 'purifier',
+  camera: 'camera',
 };
+const GROUPS = [
+  ['feeder', 'Feeders'],
+  ['litter', 'Litter boxes'],
+  ['fountain', 'Fountains'],
+  ['purifier', 'Air purifiers'],
+];
 
 let CARDS = [];
 let LAST_JSON = '';
 let SELECTED = null;
+let GROUP = 'none';
 
 const keyOf = c => (c.kind === 'device' ? 'd' : c.kind === 'petlibro' ? 'p' : 'a') + c.id;
+
+//: How the device reaches LocalPaw. One chip per card, the same for every manufacturer: the
+//: brand never changes the layout, only (for an unverified one) adds an Experimental badge.
+function linkOf(c) {
+  if (!c.online) return ['wifi-off', 'Offline', 'offline'];
+  if (c.kind === 'accessory') return ['bluetooth', 'Bluetooth', 'bluetooth'];
+  if (c.kind === 'petlibro' || c.mqtt) return ['broadcast', 'MQTT', 'mqtt'];
+  return ['wifi', 'Wi-Fi', 'wifi'];
+}
+
+function actionAttrs(c, a) {
+  if (c.kind === 'accessory')
+    return `data-action="press-entity" data-id="${esc(c.id)}" data-key="${esc(a.key)}" data-kind="ble" data-name="${esc(a.label)}"`;
+  return `data-action="send-action" data-id="${esc(c.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.label)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}`;
+}
 
 function cardHtml(c) {
   const key = keyOf(c);
   const level = c.status && c.status.level ? c.status.level : 'ok';
+  const st = !c.online ? 'offline' : c.alerts && c.alerts.length ? 'attention' : 'online';
   const alert = (c.alerts || [])[0];
+  const [linkIcon, linkText, linkKind] = linkOf(c);
   const facts = (c.facts || [])
-    .map(f => `<div class="fact"><small>${esc(f.name)}</small><b>${fmtEntityValue(f)}</b></div>`)
+    .map(
+      f =>
+        `<div><span class="fk">${esc(f.name)}</span><span class="fv">${fmtEntityValue(f)}</span></div>`,
+    )
     .join('');
-  const actions = (c.actions || [])
-    .map((a, i) => {
-      const cls = 'act' + (i ? ' ghost' : '') + (a.destructive ? ' danger' : '');
-      if (c.kind === 'accessory')
-        return `<button class="${cls}" data-action="press-entity" data-id="${esc(c.id)}" data-key="${esc(a.key)}" data-kind="ble" data-name="${esc(a.label)}">${esc(a.label)}</button>`;
-      return `<button class="${cls}" data-action="send-action" data-id="${esc(c.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.label)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}>${esc(a.label)}</button>`;
-    })
-    .join('');
-  const seen = c.last_seen ? ` · heard ${esc(relTime(c.last_seen))}` : '';
-  return `<article class="dcard" data-card="${esc(key)}">
-    <div class="dart"><span class="dicon">${ICONS[c.category] || ICONS.other}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">
-      <span class="dbadge"><i class="sdot ${esc(level)}"></i>${esc(c.status.text)}</span>
-      <button class="dgear ghost act" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}">${icon('cog')}</button></div>
-    <div class="dbody"><div><div class="dname">${esc(c.name)}</div><div class="mut dmodel">${esc(c.type.toUpperCase())} · #${esc(c.id)}</div></div>
-      ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">${icon('alert', { cls: 'inl' })} ${esc(alert.text)}</div>` : ''}
-      ${facts ? `<div class="dfacts">${facts}</div>` : ''}
-      <div class="mut dvia">${esc(c.via)}${seen}</div>
-      <div class="dactions">${actions}<button class="act ghost" data-action="open-device" data-key="${esc(key)}">Details</button></div></div>
+  const [first, ...rest] = c.actions || [];
+  const primary = first
+    ? `<button type="button" class="act primary" ${actionAttrs(c, first)}>${esc(first.label)}</button>`
+    : '';
+  const more = rest.length
+    ? `<span class="more-wrap"><button type="button" class="act" data-action="more-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(c.name)}">${icon('dots-v')}</button><div class="more-menu" role="menu" hidden>${rest
+        .map(
+          a =>
+            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}" ${actionAttrs(c, a)}>${esc(a.label)}</button>`,
+        )
+        .join('')}</div></span>`
+    : '';
+  const seen = c.last_seen ? ` · heard ${esc(relTime(c.last_seen))}` : ' · never heard from';
+  const badge = c.kind === 'petlibro' ? '<span class="badge" data-k="exp">Experimental</span>' : '';
+  const stText = esc(c.status.text);
+  return `<article class="dcard" data-st="${st}" data-card="${esc(key)}" aria-label="${esc(c.name)}">
+    <div class="dart"><span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device', { cls: 'xl' })}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">
+      <div class="dtop"><span class="badge" data-k="${st === 'online' ? 'ok' : st}"><span class="dot" aria-hidden="true"></span>${stText}</span>
+        <span class="linkchip" data-k="${linkKind}" role="img" aria-label="Connection: ${linkText}" title="${linkText}">${icon(linkIcon)}</span></div>
+      <button type="button" class="act dgear" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}" title="Open details">${icon('chevron-right')}</button></div>
+    <div class="dbody"><div><div class="dname">${esc(c.name)}</div><div class="mut dmodel">${esc(c.type.toUpperCase())} · #${esc(c.id)} ${badge}</div></div>
+      ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">${icon('alert', { cls: 'inl' })}<span>${esc(alert.text)}</span></div>` : ''}
+      ${facts ? `<div class="dfacts">${facts}</div>` : `<div class="dfacts"><div><span class="fk">Last heard</span><span class="fv">${c.last_seen ? esc(relTime(c.last_seen)) : 'Never'}</span></div></div>`}
+      <div class="mut dvia">${icon(linkIcon, { cls: 'inl' })}<span>${esc(c.via)}${seen}</span></div>
+      <div class="dact">${primary}${more}</div></div>
   </article>`;
 }
 
 function addCardHtml() {
-  return `<button class="dcard dadd" data-action="open-add"><span class="plus">+</span><b>Add a device</b><span class="mut">Bluetooth set-up, relay, proxy or Wi-Fi</span></button>`;
+  return `<button type="button" class="dcard dadd" data-action="open-add"><span class="ring">${icon('plus')}</span><b>Add a device</b><span class="mut">Bluetooth set-up, relay, proxy or Wi-Fi</span></button>`;
+}
+
+function skeletonHtml() {
+  return '<div class="dcard" aria-hidden="true"><div class="dart sk"></div><div class="dbody"><div class="sk" style="height:22px;width:60%"></div><div class="sk" style="height:14px;width:40%"></div><div class="sk" style="height:36px"></div><div class="sk" style="height:36px;width:50%"></div></div></div>';
+}
+
+function bodyHtml() {
+  if (!CARDS.length)
+    return (
+      '<div class="empty"><span class="avatar">' +
+      icon('paw', { cls: 'xl' }) +
+      '</span><h3>No devices connected yet</h3>' +
+      '<p>Set one up over Bluetooth, or point its server address (<code>apiServers</code>) at LocalPaw.</p>' +
+      `<button type="button" class="act primary" data-action="open-add">${icon('plus')}Add device</button></div>`
+    );
+  if (GROUP === 'none')
+    return `<div class="dgrid">${CARDS.map(cardHtml).join('')}${addCardHtml()}</div>`;
+  return (
+    GROUPS.map(([cat, label]) => {
+      const g = CARDS.filter(c => c.category === cat);
+      return g.length
+        ? `<section aria-label="${label}"><div class="group-h"><h2>${label}</h2><span class="mut">${g.length} device${g.length === 1 ? '' : 's'}</span></div><div class="dgrid">${g.map(cardHtml).join('')}</div></section>`
+        : '';
+    }).join('') + `<div class="dgrid">${addCardHtml()}</div>`
+  );
 }
 
 function renderCards(list) {
   CARDS = Array.isArray(list) ? list : [];
-  const sig = JSON.stringify(CARDS);
+  const sig = GROUP + JSON.stringify(CARDS);
   const box = document.getElementById('devCards');
   const sum = document.getElementById('devSummary');
   if (!box) return;
@@ -74,19 +129,80 @@ function renderCards(list) {
         (attention ? ` · ${attention} need${attention === 1 ? 's' : ''} attention` : '') +
         (offline ? ` · ${offline} offline` : '') +
         ' · all data stays on your network'
-      : 'Nothing connected yet';
+      : 'No devices yet · all data stays on your network';
+  const grp = document.getElementById('devGroup');
+  if (grp) grp.hidden = !CARDS.length;
   if (sig === LAST_JSON) return; // identical: leave the DOM (and any hover or focus) alone
   LAST_JSON = sig;
-  box.innerHTML =
-    (CARDS.length
-      ? ''
-      : '<div class="empty"><div class="big">' +
-        icon('paw') +
-        '</div><b>No devices connected yet</b>' +
-        '<p class="mut">Set one up over Bluetooth, or point its <code>apiServers</code> URL at this app.</p></div>') +
-    CARDS.map(cardHtml).join('') +
-    addCardHtml();
+  box.removeAttribute('aria-busy');
+  box.innerHTML = bodyHtml();
 }
+
+//: Shown by the first load, before the cards arrive.
+function showSkeleton() {
+  const box = document.getElementById('devCards');
+  if (box && !CARDS.length) {
+    box.setAttribute('aria-busy', 'true');
+    box.innerHTML = `<div class="dgrid">${skeletonHtml().repeat(3)}</div>`;
+  }
+}
+
+onChange('dev-group', el => {
+  GROUP = el.value;
+  LAST_JSON = '';
+  renderCards(CARDS);
+  const g = document.getElementById('devGroupSel');
+  if (g) g.focus();
+});
+
+// ---- the overflow menu -------------------------------------------------------
+function closeMore(focus) {
+  document.querySelectorAll('.more-menu:not([hidden])').forEach(m => {
+    m.hidden = true;
+    const b = m.previousElementSibling;
+    b.setAttribute('aria-expanded', 'false');
+    if (focus) b.focus();
+  });
+}
+onAction('more-menu', btn => {
+  const m = btn.nextElementSibling;
+  const was = !m.hidden;
+  closeMore();
+  if (was) return;
+  m.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  const r = btn.getBoundingClientRect();
+  const mw = m.offsetWidth;
+  const mh = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + 'px';
+  m.style.top =
+    (r.bottom + 6 + mh > innerHeight - 8 ? Math.max(8, r.top - 6 - mh) : r.bottom + 6) + 'px';
+  const f = m.querySelector('button');
+  if (f) f.focus({ preventScroll: true });
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.more-wrap') || e.target.closest('.more-menu button'))
+    setTimeout(closeMore, 0);
+});
+document.addEventListener(
+  'keydown',
+  e => {
+    const m = document.querySelector('.more-menu:not([hidden])');
+    if (!m) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeMore(true);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const it = [...m.querySelectorAll('button')];
+      const i = it.indexOf(document.activeElement);
+      it[(i + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus();
+    } else if (e.key === 'Tab') closeMore();
+  },
+  true,
+);
+window.addEventListener('scroll', () => closeMore(), true);
+window.addEventListener('resize', () => closeMore());
 
 // A product photo that loaded turns its art area into a white plate and hides the fallback icon: the
 // photos are shot on white (some on off-white), so they are multiplied into the plate. `load` does not
@@ -141,4 +257,4 @@ const selectedKey = () => SELECTED;
   if (m) SELECTED = m[1];
 }
 
-export { renderCards, applySelection, selectedKey, closeDrawer, openDevice };
+export { renderCards, showSkeleton, applySelection, selectedKey, closeDrawer, openDevice };
