@@ -19,7 +19,7 @@
   <button class="act ghost" data-action="toggle-theme" aria-label="Switch between light and dark" title="Light / dark"><span data-icon="theme"></span></button>
   <span id="wsState" class="pill">…</span>
 </header>
-<main>
+<main id="main-top" tabindex="-1">
   <div id="subActivity" class="actbar hidden">
     <h2 class="pagetitle">Activity</h2>
     <div class="viewswitch" data-group="activity" role="group" aria-label="Activity view">
@@ -41,9 +41,10 @@
     </div>
     <div id="devCards"><div class="empty mut">Loading…</div></div>
     <div id="drawerScrim" class="scrim hidden" data-action="close-drawer"></div>
-    <aside id="devDrawer" class="drawer" aria-hidden="true" aria-label="Device details">
-      <div class="drawer-h"><div><b id="drTitle"></b><div id="drSub" class="mut"></div></div>
-        <span class="grow"></span><button class="act ghost" data-action="close-drawer">Close</button></div>
+    <aside id="devDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drTitle" aria-hidden="true">
+      <div class="drawer-h"><span id="drIcon" class="dr-icon" aria-hidden="true"></span>
+        <div class="dr-t"><h2 id="drTitle"></h2><div id="drSub" class="mut"></div><div id="drState" class="dr-state"></div></div>
+        <button type="button" id="drClose" class="act ghost dr-close" data-action="close-drawer" aria-label="Close"><span data-icon="close"></span></button></div>
       <div id="devPanels" class="drawer-body"></div>
     </aside>
   </section>
