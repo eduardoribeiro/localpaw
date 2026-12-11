@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.31.0
+
+- **The stylesheet is tidied (LPW-172, follow-up of LPW-163).** `styles.css` had 20 selectors defined twice (a second
+  copy of the base block, the header, the notices, the links and the schedule chips, left over from the redesign
+  stages). Each pair is now one rule with the values that were actually winning, and the explanations that went with
+  them were kept. Checked by comparing the computed style of every visible element in 64 page states (every tab, the
+  drawers, the wizard, light and dark, 1280 and 390 px) before and after: no real difference. Nothing changes on
+  screen.
+
 ## 3.30.0
 
 - **A greyed-out action now says why (LPW-171, follow-up of LPW-163).** The cards API (`/api/cards`) sends

@@ -156,78 +156,11 @@
   --lp-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
   --lp-scrim: rgba(0, 0, 0, 0.6);
 }
-:root[data-theme='light'] {
-  color-scheme: light;
-  --lp-bg: var(--primary-background-color, #f8fafc);
-  --lp-bg-2: var(--secondary-background-color, #eef3f7);
-  --lp-surface: var(--card-background-color, #ffffff);
-  --lp-line: var(--divider-color, #dce5eb);
-  --lp-line-strong: #b9c8d2;
-  --lp-text: var(--primary-text-color, #172c3c);
-  --lp-text-2: var(--secondary-text-color, #566e7d);
-  --lp-accent: var(--primary-color, #03a9f4);
-  --lp-accent-text: #006e9d;
-  --lp-accent-deep: #075c84;
-  --lp-accent-soft: #e1f3fc;
-  --lp-btn-bg: #006e9d;
-  --lp-btn-bg-hover: #075c84;
-  --lp-btn-fg: #ffffff;
-  --lp-focus: #006e9d;
-  --lp-ok-dot: var(--success-color, #2e9e57);
-  --lp-ok: #17703a;
-  --lp-ok-bg: #e4f4e9;
-  --lp-warn-dot: var(--warning-color, #f0a30a);
-  --lp-warn: #7a4e00;
-  --lp-warn-bg: #fff1d6;
-  --lp-err-dot: var(--error-color, #d93025);
-  --lp-err: #b3261e;
-  --lp-err-bg: #fde8e6;
-  --lp-info: #075c84;
-  --lp-info-bg: #e1f3fc;
-  --lp-off: #566e7d;
-  --lp-off-bg: #edf1f4;
-  --lp-exp: #5b4b9a;
-  --lp-exp-bg: #efebfa;
-}
 /* ==== BASE ==== */
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  overflow-x: hidden;
-}
-body {
-  margin: 0;
-  font: 14px/1.5 var(--lp-font);
-  background: var(--bg);
-  color: var(--fg);
-}
-header {
-  display: flex;
-  gap: 8px 20px;
-  align-items: stretch;
-  padding: 0 20px;
-  min-height: 56px;
-  background: var(--lp-surface);
-  border-bottom: 1px solid var(--lp-line);
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  flex-wrap: wrap;
-}
+
 header > * {
   align-self: center;
 }
-header h1 {
-  font-size: 18px;
-  margin: 0;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 :root[data-theme='light'] {
   color-scheme: light;
   --lp-bg: var(--primary-background-color, #f8fafc);
@@ -276,6 +209,7 @@ body {
   color: var(--fg);
 }
 header {
+  min-height: 56px;
   display: flex;
   gap: 14px;
   align-items: center;
@@ -375,22 +309,6 @@ nav button[aria-selected='true']::after {
   color: var(--bad);
   border-color: var(--bad);
 }
-.badge {
-  /* inline-block, not inline: an inline box breaks between words and the
-     background breaks with it, leaving half a pill on each line. An atomic
-     inline-level box moves to the next line whole instead. Not `nowrap` —
-     some badges are a whole sentence ("Device IP unknown — wait for a
-     state_report"), and those still need to wrap INSIDE the pill rather than
-     widen the card. */
-  display: inline-block;
-  max-width: 100%;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(127, 127, 127, 0.14);
-  color: var(--mut);
-}
 .badge.ok {
   background: rgba(22, 163, 74, 0.16);
   color: var(--ok);
@@ -428,25 +346,6 @@ main {
   border-radius: 14px;
   padding: 16px;
   margin-bottom: 14px;
-}
-/* A warning card. The default `.card` is the same neutral grey as every other
-   panel on the page, so a warning printed into one reads as a caption — two
-   people missed the "this page is not HTTPS" note entirely and reported the
-   feature as broken.
-   Tints are rgba over the existing --warn/--bad, so one rule covers the light
-   and dark themes without a second palette. */
-.card.notice {
-  border-color: rgba(245, 158, 11, 0.55);
-  background: rgba(245, 158, 11, 0.1);
-  border-left: 4px solid var(--warn);
-}
-/* Advisory vs blocking. `.notice` alone is "read this"; `.stop` is "the form
-   below is switched off because of this", and the two must not look alike —
-   the mDNS hint appears on a perfectly working page. */
-.card.notice.stop {
-  border-color: rgba(239, 68, 68, 0.55);
-  background: rgba(239, 68, 68, 0.1);
-  border-left-color: var(--bad);
 }
 .card.notice a {
   color: inherit;
@@ -579,9 +478,6 @@ pre {
   background: #fff;
   border-radius: 50%;
   transition: 0.15s;
-}
-.sw input:checked + .sl {
-  background: var(--ok);
 }
 .sw input:checked + .sl:before {
   transform: translateX(18px);
@@ -814,12 +710,6 @@ a:hover {
   gap: 10px;
   align-items: start;
 }
-.sched {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: var(--card2);
-}
 .sched-raw .sched {
   margin-top: 10px;
 }
@@ -858,28 +748,8 @@ a:hover {
   font-size: 12px;
   margin-bottom: 6px;
 }
-.sched-raw summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--mut);
-}
-/* A button that is not a button: add/remove/discard are secondary to reading
-   the schedule, and this card has a lot of them. Filled pills made a list of
-   quiet hours look like a control panel. */
-.link {
-  background: none;
-  border: 0;
-  padding: 2px 4px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  color: var(--accent);
-}
 .link:hover {
   text-decoration: underline;
-}
-.link.danger {
-  color: var(--mut);
 }
 .link.danger:hover {
   color: var(--bad);
@@ -922,13 +792,6 @@ a:hover {
 .sched-note {
   font-size: 12px;
 }
-/* Inputs are `width: 100%` globally, which is right for a form field and wrong
-   for a clock sitting in a row of them. Fixed rather than `auto` so the clocks
-   line up down the card whatever the browser thinks a time input should be. */
-.sched-row input[type='time'] {
-  width: 108px;
-  padding: 5px 8px;
-}
 .sched-portion {
   width: 62px;
   padding: 5px 8px;
@@ -956,26 +819,6 @@ a:hover {
   gap: 3px;
   flex-wrap: wrap;
   margin: 4px 0;
-}
-.sched-days label {
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 3px 7px;
-  cursor: pointer;
-  user-select: none;
-  color: var(--mut);
-}
-/* Tinted, not filled. Seven solid pills on every row is a wall of colour, and
-   this file already learned that lesson once with the action buttons: a device
-   panel has no filled backgrounds anywhere else, so saturated ones become the
-   loudest thing on the page. The tint plus the accent text is enough to read
-   "on" at a glance. */
-.sched-days label.on {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
 }
 /* Visually hidden, NOT `display: none`: that drops the checkbox out of the
    accessibility tree and off the tab order, which left the weekday toggles
@@ -1527,16 +1370,14 @@ body.hidehb .log .l[data-hb='1'] {
 .k.blocked {
   background: #dc2626;
 }
-.empty {
-  text-align: center;
-  color: var(--mut);
-  padding: 40px 16px;
-}
 .empty .big {
   font-size: 34px;
   margin-bottom: 8px;
 }
 .empty {
+  text-align: center;
+  color: var(--mut);
+  padding: 40px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1611,20 +1452,8 @@ details.adv summary {
   margin-right: 5px;
   vertical-align: -3px;
 }
-
 /* ==== TIMELINE ==== */
-/* timeline — a left time-gutter with the content column beside it, so
-   timestamps line up and scan down the edge (like the official app).
-   The feed is a capped, centred column (like the app's phone-width column):
-   a wider card just leaves an empty right half, which is what made it read
-   as sparse on a big screen. The anchor thumbnail is a hero that fills the
-   content width; sub-event thumbnails stay small and sit a few across. */
-/* Wide enough that a visit's summary line — kind, pet, duration, weight,
-   waste — fits on one row. At 430px it wrapped mid-phrase. */
-#timelineView {
-  max-width: 1040px;
-  margin: 0 auto;
-}
+
 .tl-nb {
   white-space: nowrap;
 }
@@ -2311,6 +2140,7 @@ button.help[aria-expanded='true'] {
   color: var(--lp-off);
 }
 .badge {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2763,9 +2593,6 @@ body.drawer-open {
   padding: 0;
   border: 0;
 }
-.drawer .meta {
-  margin-top: 0;
-}
 .drawer .card.danger-zone {
   border-color: var(--lp-err-dot);
 }
@@ -3084,7 +2911,18 @@ body.drawer-open {
   width: auto;
   min-width: 170px;
 }
+/* timeline — a left time-gutter with the content column beside it, so
+   timestamps line up and scan down the edge (like the official app).
+   The feed is a capped, centred column (like the app's phone-width column):
+   a wider card just leaves an empty right half, which is what made it read
+   as sparse on a big screen. The anchor thumbnail is a hero that fills the
+   content width; sub-event thumbnails stay small and sit a few across. */
+/* Wide enough that a visit's summary line — kind, pet, duration, weight,
+   waste — fits on one row. At 430px it wrapped mid-phrase. */
+
 #timelineView {
+  max-width: 1040px;
+  margin: 0 auto;
   display: grid;
   margin-top: 18px;
   grid-template-columns: minmax(0, 1fr) 88px;
@@ -3608,10 +3446,22 @@ details.adv[open] > summary::before {
 
 /* LPW-170, schedules: the same radii, hairlines and quiet buttons as the rest of the drawer. */
 .sched {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
   border-radius: var(--lp-r);
   background: var(--lp-bg-2, var(--card2));
 }
+/* A button that is not a button: add/remove/discard are secondary to reading
+   the schedule, and this card has a lot of them. Filled pills made a list of
+   quiet hours look like a control panel. */
+
 .link {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
   color: var(--lp-accent-text, var(--accent));
   border-radius: var(--lp-r-sm, 4px);
   min-height: 28px;
@@ -3620,10 +3470,22 @@ details.adv[open] > summary::before {
   color: var(--lp-text-2, var(--mut));
 }
 .sched-days label {
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+  color: var(--mut);
   border-radius: var(--lp-r-sm, 4px);
   padding: 4px 8px;
   background: var(--lp-surface);
 }
+/* Tinted, not filled. Seven solid pills on every row is a wall of colour, and
+   this file already learned that lesson once with the action buttons: a device
+   panel has no filled backgrounds anywhere else, so saturated ones become the
+   loudest thing on the page. The tint plus the accent text is enough to read
+   "on" at a glance. */
+
 .sched-days label.on {
   border-color: var(--lp-accent-text, var(--accent));
   background: var(--lp-accent-soft);
@@ -3634,10 +3496,18 @@ details.adv[open] > summary::before {
   background: var(--lp-surface);
 }
 .sched-raw summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--mut);
   min-height: 28px;
   padding: 4px 0;
 }
+/* Inputs are `width: 100%` globally, which is right for a form field and wrong
+   for a clock sitting in a row of them. Fixed rather than `auto` so the clocks
+   line up down the card whatever the browser thinks a time input should be. */
+
 .sched-row input[type='time'] {
+  padding: 5px 8px;
   width: 128px;
 }
 @media (max-width: 680px) {
@@ -3652,17 +3522,29 @@ details.adv[open] > summary::before {
     padding: 0 12px;
   }
 }
+/* A warning card. The default `.card` is the same neutral grey as every other
+   panel on the page, so a warning printed into one reads as a caption — two
+   people missed the "this page is not HTTPS" note entirely and reported the
+   feature as broken.
+   Tints are rgba over the existing --warn/--bad, so one rule covers the light
+   and dark themes without a second palette. */
 
 /* LPW-170, notices: a tinted block with a bar on the left, from the status tokens (never colour alone:
    the first line of each notice is a sentence that says what it is). */
 .card.notice {
+  border-color: rgba(245, 158, 11, 0.55);
   border: 1px solid var(--lp-line);
   border-left: 3px solid var(--lp-warn-dot, var(--warn));
   background: var(--lp-warn-bg, rgba(245, 158, 11, 0.1));
   border-radius: var(--lp-r);
   color: var(--lp-text);
 }
+/* Advisory vs blocking. `.notice` alone is "read this"; `.stop` is "the form
+   below is switched off because of this", and the two must not look alike —
+   the mDNS hint appears on a perfectly working page. */
+
 .card.notice.stop {
+  border-color: rgba(239, 68, 68, 0.55);
   border-left-color: var(--lp-err-dot, var(--bad));
   background: var(--lp-err-bg, rgba(239, 68, 68, 0.1));
 }
@@ -3674,6 +3556,7 @@ details.adv[open] > summary::before {
 
 /* The facts strip at the top of an accessory drawer is a block like the others, not loose text. */
 .drawer .meta {
+  margin-top: 0;
   background: var(--lp-surface);
   border: 1px solid var(--lp-line);
   border-radius: var(--lp-r-lg);
