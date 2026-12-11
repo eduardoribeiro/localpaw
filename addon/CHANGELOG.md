@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.28.0
+
+- **Inside the device drawer, first slice (LPW-170, follow-up of LPW-163).** The State table now reads name, then value on
+  the right, with the raw key as a quiet second line under the name instead of a third column. A switch that is on uses
+  the panel's accent colour rather than green, and has a visible focus ring. Collapsible blocks (Diagnostics, Remove
+  device, raw command, Raw state) get a chevron that turns when open. The schedule editors, camera and AI blocks and the
+  Bluetooth accessory drawer are still in their older style and stay on LPW-170. No control, setting or entity moved.
+
 ## 3.27.0
 
 - **Phones, keyboards, sign-in (LPW-168, stage 6 of LPW-163).** On a phone every button, field, menu and tab is at least
