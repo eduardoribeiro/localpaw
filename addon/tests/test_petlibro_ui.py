@@ -79,3 +79,16 @@ def test_each_mode_that_sends_something_asks_first_and_the_card_says_what_was_de
     assert "PL_MODE_WARNING" in s and "observe:" in s and "relay:" in s
     assert "delivered to the device" in s and "x.why" in s
     assert "body: JSON.stringify({ mode })" in s
+
+
+def test_a_petlibro_drawer_lists_its_kept_readings_from_the_shared_history():
+    d = js("devices.js")
+    assert "history/readings?limit=20&device=" in d and "history_id" in d
+    assert "class=\"pl-history\"" in d, "the section is repainted in place, not with the whole body"
+    assert "Date.now() - old.at < 60000" in d, "at most one fetch a minute per device"
+    assert "Missing history is not proof the device was idle" in d
+
+
+def test_the_history_page_offers_petlibro_devices_under_their_history_id():
+    h = js("device-history.js")
+    assert "c.kind === 'petlibro'" in h and "c.petlibro.history_id" in h

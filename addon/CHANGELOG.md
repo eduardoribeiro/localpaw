@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.22.0
+
+- **Petlibro history in the panel (LPW-16, second slice).** A Petlibro device's drawer has a History section: its last
+  twenty kept readings (water in grams, battery in percent), newest first, read from the same history API the PetKit
+  devices use and refreshed at most once a minute. The Device history page's dropdown lists Petlibro devices that have
+  kept readings, under their local history id, so the Readings view can be filtered to one. Nothing changes for PetKit
+  devices. Events are still not recorded. The JS is checked by string tests only, not run in a browser here.
+
 ## 3.21.0
 
 - **Petlibro readings in the shared history (LPW-16, first slice).** A Dockstream's water weight (`water.level`, grams)
