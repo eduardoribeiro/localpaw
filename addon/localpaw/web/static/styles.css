@@ -2183,24 +2183,38 @@ button.help[aria-expanded='true'] {
 }
 .viewswitch {
   display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  overflow: hidden;
+  gap: 4px;
   margin-bottom: 14px;
-  background: var(--card);
 }
 .viewswitch button {
+  position: relative;
   border: 0;
   background: none;
-  color: var(--mut);
-  padding: 7px 16px;
+  color: var(--lp-text-2, var(--mut));
+  padding: 8px 12px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  border-radius: var(--lp-r-sm, 4px);
+}
+.viewswitch button:hover {
+  color: var(--lp-text, var(--fg));
 }
 .viewswitch button.on {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent2);
+  color: var(--lp-accent-text, var(--accent2));
+}
+.viewswitch:not(.setnav) button::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+}
+.viewswitch:not(.setnav) button.on::after {
+  background: var(--lp-accent, var(--accent));
 }
 .page-h {
   display: flex;

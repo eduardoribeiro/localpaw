@@ -73,7 +73,10 @@ function show(group, view) {
     sw.querySelectorAll('button').forEach(b => {
       const on = b.dataset.view === LAST[name];
       b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute(
+        b.getAttribute('role') === 'tab' ? 'aria-selected' : 'aria-pressed',
+        on ? 'true' : 'false',
+      );
     });
   });
   // The device dropdown narrows the Timeline and the Logs; the History page has its own pickers.
