@@ -207,6 +207,13 @@ without a parent: file it under the Epic or Story it belongs to.
 - **Device input never raises.** Untrusted scalars go through `utils/coerce`, untrusted path
   components through `utils/paths.safe_join` — `http/bucket.py` listens unauthenticated on 0.0.0.0.
 
+## Python skills
+
+`.claude/skills/` holds generic Python best-practice skills (coding-standards, testing, tooling). They are extra
+guidance and nothing more: **this file, the invariants above and the patterns already in the code win** wherever
+they disagree (device input goes through `utils/coerce`, protocol knowledge lives in `events/codes.py`, the toolchain is
+pip, ruff and pytest, not whatever a skill prefers). Do not refactor existing code to match a skill.
+
 ## Dev commands
 
 ```sh
