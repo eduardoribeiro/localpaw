@@ -2,12 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LocalPaw</title>
-<link rel="icon" type="image/svg+xml" href="static/logo.svg?v={{ asset_version }}">
+<link rel="icon" type="image/svg+xml" href="static/logo-app.svg?v={{ asset_version }}">
 <link rel="stylesheet" href="static/styles.css?v={{ asset_version }}">
 </head>
 <body>
+<script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
 <header>
-  <h1><img class="brand-logo" src="static/logo.svg?v={{ asset_version }}" alt=""> <span class="full">LocalPaw</span></h1>
+  <h1><img class="brand-logo" src="static/logo-app.svg?v={{ asset_version }}" alt=""> <span class="full">LocalPaw</span></h1>
   <nav id="mainNav" role="tablist" aria-label="Panel sections">
     <button data-tab="devices" role="tab" aria-selected="true" aria-controls="tab-devices" class="on"><span data-icon="devices"></span>Devices</button>
     <button data-tab="pets" role="tab" aria-selected="false" aria-controls="tab-pets"><span data-icon="cat"></span>Pets</button>
