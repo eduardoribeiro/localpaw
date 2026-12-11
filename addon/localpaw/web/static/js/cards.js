@@ -60,19 +60,21 @@ function cardHtml(c) {
     .join('');
   const [first, ...rest] = c.actions || [];
   const primary = first
-    ? `<button type="button" class="act primary" ${actionAttrs(c, first)}>${esc(first.label)}</button>`
+    ? `<button type="button" class="act primary" ${actionAttrs(c, first)}${first.disabled_reason ? ` disabled aria-describedby="why-${esc(keyOf(c))}"` : ''}>${esc(first.label)}</button>`
     : '';
   const more = rest.length
     ? `<span class="more-wrap"><button type="button" class="act" data-action="more-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(c.name)}">${icon('dots-v')}</button><div class="more-menu" role="menu" hidden>${rest
         .map(
           a =>
-            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}" ${actionAttrs(c, a)}>${esc(a.label)}</button>`,
+            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}" ${actionAttrs(c, a)}${a.disabled_reason ? ` disabled title="${esc(a.disabled_reason)}"` : ''}>${esc(a.label)}</button>`,
         )
         .join('')}</div></span>`
     : '';
   const seen = c.last_seen ? ` · heard ${esc(relTime(c.last_seen))}` : ' · never heard from';
   const badge = c.kind === 'petlibro' ? '<span class="badge" data-k="exp">Experimental</span>' : '';
   const stText = esc(c.status.text);
+  // Why the buttons are greyed out, said once in words: the server sends it with the action.
+  const why = ((c.actions || []).find(a => a.disabled_reason) || {}).disabled_reason;
   return `<article class="dcard" data-st="${st}" data-card="${esc(key)}" aria-label="${esc(c.name)}">
     <div class="dart"><span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device', { cls: 'xl' })}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">
       <div class="dtop"><span class="badge" data-k="${st === 'online' ? 'ok' : st}"><span class="dot" aria-hidden="true"></span>${stText}</span>
@@ -82,7 +84,8 @@ function cardHtml(c) {
       ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">${icon('alert', { cls: 'inl' })}<span>${esc(alert.text)}</span></div>` : ''}
       ${facts ? `<div class="dfacts">${facts}</div>` : `<div class="dfacts"><div><span class="fk">Last heard</span><span class="fv">${c.last_seen ? esc(relTime(c.last_seen)) : 'Never'}</span></div></div>`}
       <div class="mut dvia">${icon(linkIcon, { cls: 'inl' })}<span>${esc(c.via)}${seen}</span></div>
-      <div class="dact">${primary}${more}</div></div>
+      <div class="dact">${primary}${more}</div>
+      ${why ? `<p class="dwhy" id="why-${esc(key)}">${icon('info', { cls: 'inl' })}<span>${esc(why)}</span></p>` : ''}</div>
   </article>`;
 }
 

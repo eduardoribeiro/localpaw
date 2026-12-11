@@ -21,6 +21,22 @@ from localpaw.web.api.ble import _ble_view
 from localpaw.web.api.devices import ACTION_PROMPTS, DESTRUCTIVE_ACTIONS, resolved_entities
 
 
+OFFLINE_REASON = (
+    "Offline: LocalPaw has not heard from it, and a feed or clean that waits for it to come back is dropped."
+)
+RELAY_OFFLINE_REASON = "Offline: the device that relays for it is not connected."
+
+
+def with_disabled_reason(actions: list[dict[str, Any]], reason: str | None) -> list[dict[str, Any]]:
+    """Every action carries `disabled_reason`: null when it can run, a sentence when it cannot.
+
+    The panel shows the sentence beside the greyed button, so a disabled control never has to be
+    guessed at. One reason for the whole card today (the device is not connected); a per-action
+    reason slots into the same field.
+    """
+    return [{**a, "disabled_reason": reason} for a in actions]
+
+
 def device_card(d: Any, ble_registry: Any) -> dict[str, Any]:
     category = cards.category_of(d.device_type)
     ents = resolved_entities(d)
@@ -32,7 +48,10 @@ def device_card(d: Any, ble_registry: Any) -> dict[str, Any]:
         "mqtt": bool(d.mqtt_connected),
         "status": cards.status_for(bool(d.online), alerts), "alerts": alerts,
         "facts": cards.facts_for(category, ents),
-        "actions": cards.actions_for(category, ents, ALL_ACTIONS, DESTRUCTIVE_ACTIONS, ACTION_PROMPTS),
+        "actions": with_disabled_reason(
+            cards.actions_for(category, ents, ALL_ACTIONS, DESTRUCTIVE_ACTIONS, ACTION_PROMPTS),
+            None if d.online else OFFLINE_REASON,
+        ),
         "via": via, "last_seen": d.last_heartbeat or d.last_state_report or d.last_seen,
         "children": [b.petkit_id for b in (ble_registry.get_linked(d.petkit_id) if ble_registry else [])],
         # What this device can do as a Bluetooth parent. The "add a fountain"
@@ -65,7 +84,10 @@ def accessory_card(view: dict[str, Any]) -> dict[str, Any]:
         "name": view["name"], "online": online, "status": cards.status_for(online, alerts),
         "transport": view.get("transport", "relay"),
         "alerts": alerts, "facts": cards.facts_for(category, ents),
-        "actions": [{"key": b["key"], "label": b["name"], "destructive": False, "prompt": None} for b in buttons],
+        "actions": with_disabled_reason(
+            [{"key": b["key"], "label": b["name"], "destructive": False, "prompt": None} for b in buttons],
+            None if online else RELAY_OFFLINE_REASON,
+        ),
         "via": via, "last_seen": view["last_seen"], "children": [], "parent": view["link_with"],
         "relay": view["relay"], "control_blocked": view["control_blocked"],
     }

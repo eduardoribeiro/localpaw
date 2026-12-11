@@ -3684,3 +3684,21 @@ details.adv[open] > summary::before {
 .drawer #dtabpanel > .card.notice {
   margin-bottom: 16px;
 }
+
+/* LPW-171: why a button is greyed out, in words under the card's actions. */
+.dwhy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--lp-text-2, var(--mut));
+}
+.dwhy .mdi {
+  flex: none;
+  margin-top: 1px;
+}
+.fm-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
