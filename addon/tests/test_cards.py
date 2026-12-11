@@ -195,3 +195,13 @@ def test_bluetooth_setup_is_switched_off_on_the_choice_when_the_browser_cannot_d
     assert 'class="card notice wiz-why"' in js
     # the 'Get ready' step keeps its own warning for anyone who lands there anyway
     assert "provisionWarning(hasBt, window.isSecureContext)" in js
+
+
+def test_actions_say_why_they_are_disabled():
+    from localpaw.web.api.cards import OFFLINE_REASON, with_disabled_reason
+
+    acts = [{"key": "feed", "label": "Feed", "destructive": False, "prompt": None}]
+    off = with_disabled_reason(acts, OFFLINE_REASON)
+    assert off[0]["disabled_reason"] == OFFLINE_REASON and off[0]["key"] == "feed"
+    assert with_disabled_reason(acts, None)[0]["disabled_reason"] is None
+    assert "disabled_reason" not in acts[0]  # the input is not mutated

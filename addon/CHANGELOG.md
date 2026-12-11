@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.30.0
+
+- **A greyed-out action now says why (LPW-171, follow-up of LPW-163).** The cards API (`/api/cards`) sends
+  `disabled_reason` with every action: empty when it can run, a sentence when it cannot. A device card whose device is
+  offline (or whose Bluetooth accessory's relay is offline) greys out its actions and shows the sentence under them,
+  in words and an icon, not only colour. Before, those buttons stayed live and a feed or clean sent to an offline device
+  was queued and then dropped. Petlibro already explained itself in the drawer and is unchanged. The device drawer's own
+  action buttons are not greyed out by this release.
+
 ## 3.29.0
 
 - **Inside the device drawer, second slice (LPW-170).** The schedule editors use the same radii, hairlines and quiet link
