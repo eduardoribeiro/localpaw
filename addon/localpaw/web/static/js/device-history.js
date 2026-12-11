@@ -21,11 +21,22 @@ async function initialize() {
     result.textContent = 'Could not load devices: ' + (devices.error || 'unknown error');
     return;
   }
+  // Petlibro devices have no row in /api/devices; the ones with kept history come with the cards, under their
+  // local history id (LPW-16).
+  const cards = await api('cards');
+  const petlibro = (Array.isArray(cards) ? cards : []).filter(
+    c => c.kind === 'petlibro' && (c.petlibro || {}).history_id,
+  );
   const select = document.getElementById('deviceHistoryDevice');
   select.innerHTML =
     '<option value="">All devices</option>' +
     devices
       .map(d => `<option value="${esc(d.id)}">${esc(d.name)} (#${esc(d.id)})</option>`)
+      .join('') +
+    petlibro
+      .map(
+        c => `<option value="${esc(c.petlibro.history_id)}">${esc(c.name)} (${esc(c.id)})</option>`,
+      )
       .join('');
   const today = new Date();
   document.getElementById('deviceHistoryEnd').value = localDate(today);

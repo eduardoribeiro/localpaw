@@ -143,6 +143,7 @@ async function loadDevices() {
     if (!panel) continue;
     panel.querySelector('summary').innerHTML = plSummary(c);
     panel.querySelector('.devbody').innerHTML = plBody(c);
+    if (panel.open) loadPlHistory(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -305,6 +306,40 @@ function plFeed(c) {
         : 'The feeder is not connected, so nothing is sent.'
     }</p>`;
 }
+// A Petlibro device's recent readings from the shared history (LPW-16). Fetched at most once a minute per device
+// and kept here, because the panel body is repainted on every refresh and would otherwise blink empty.
+const PL_HISTORY = new Map();
+function plHistoryHtml(c) {
+  const h = PL_HISTORY.get(String(c.id));
+  if (!(c.petlibro || {}).history_id)
+    return '<p class="mut">Nothing is kept yet: water and battery are recorded from its next report.</p>';
+  if (!h) return '<p class="mut">Loading…</p>';
+  if (h.error) return `<p class="mut">History unavailable: ${esc(h.error)}</p>`;
+  if (!h.items.length) return '<p class="mut">No readings kept yet.</p>';
+  const name = { 'water.level': 'Water', 'device.battery': 'Battery' };
+  return `<table class="kv"><tbody>${h.items
+    .map(
+      r =>
+        `<tr><th>${esc(new Date(r.observed_at * 1000).toLocaleString())}</th><td>${esc(name[r.reading_type] || r.reading_type)}: ${esc(Math.round(r.value * 10) / 10)} ${esc(r.unit || '')}</td></tr>`,
+    )
+    .join('')}</tbody></table>
+    <p class="mut">Changes only, newest first. Missing history is not proof the device was idle.</p>`;
+}
+async function loadPlHistory(c) {
+  const id = (c.petlibro || {}).history_id;
+  const key = String(c.id);
+  const old = PL_HISTORY.get(key);
+  if (!id || (old && Date.now() - old.at < 60000)) return;
+  PL_HISTORY.set(key, { ...(old || { items: [] }), at: Date.now() });
+  const r = await api('history/readings?limit=20&device=' + encodeURIComponent(id));
+  PL_HISTORY.set(key, {
+    ...(r.error ? { error: r.error, items: [] } : { items: r.items || [] }),
+    at: Date.now(),
+  });
+  const slot = document.querySelector('.plpanel[data-id="' + CSS.escape(key) + '"] .pl-history');
+  if (slot) slot.innerHTML = plHistoryHtml(c);
+}
+
 function plBody(c) {
   const p = c.petlibro || {};
   const rows = [
@@ -330,6 +365,8 @@ function plBody(c) {
             .join('')}</tbody></table>`
         : '<p class="mut">Nothing yet. It reports a few seconds after it connects.</p>'
     }
+    <h4>History</h4>
+    <div class="pl-history">${plHistoryHtml(c)}</div>
     <div class="dactions"><button class="act ghost danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>
     <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>`;
 }
