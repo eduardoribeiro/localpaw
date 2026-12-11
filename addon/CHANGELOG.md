@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.22.1
+
+- **Fixed: forgetting a Petlibro device left its entities in Home Assistant (LPW-161).** "Forget this device" removed
+  it from LocalPaw but not from Home Assistant, whose entities stayed with their last values because the retained MQTT
+  topics were never cleared. Forgetting now publishes an empty retained payload to each of the device's discovery
+  topics (every entity its model can have, so it also works after a restart, plus the retired 3.10.0 binary sensors),
+  its state and its availability. If Home Assistant's broker is not connected at that moment nothing is removed and the
+  log says so; delete the device in Home Assistant then. Also: with `petlibro_enabled` off, devices enrolled earlier are
+  now published as `offline` at start, so Home Assistant shows them unavailable instead of frozen at their last value.
+  Their entities stay until the device is forgotten. Fixture-tested; not run against a real Home Assistant.
+
 ## 3.22.0
 
 - **Petlibro history in the panel (LPW-16, second slice).** A Petlibro device's drawer has a History section: its last

@@ -215,3 +215,47 @@ async def test_feed_now_cannot_be_started_from_a_home_assistant_topic():
     for payload in (b"1", b"2", b"ON", b"feed"):
         await ha.handle_command(f"localpaw/petlibro/{SERIAL}/cmd/feed_now", payload, command)
     assert calls == [], "a retained message there would feed again at every reconnect"
+
+
+async def test_forgetting_clears_every_retained_topic_of_the_device_even_after_a_restart():
+    """LPW-161: the entities stay in Home Assistant unless an empty retained payload goes to each topic. After a
+    restart nothing is remembered as announced, so the topics come from the model's whole entity table."""
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    assert await ha.remove(SERIAL, "PLWF116") is True
+    sent = dict(pub.sent)
+    assert all(payload == "" for payload in sent.values())
+    topics = set(sent)
+    for key in plha.entities_for("PLWF116"):
+        component = plha.entities_for("PLWF116")[key][0]
+        name = f"petlibro_{SERIAL}_{plha.CONTROL_OF.get(key, key) if component == 'switch' else key}"
+        assert f"homeassistant/{component}/{name}/config" in topics, key
+    assert f"homeassistant/binary_sensor/petlibro_{SERIAL}_pump_on/config" in topics  # the retired 3.10.0 sensors
+    assert f"localpaw/petlibro/{SERIAL}/state" in topics and f"localpaw/petlibro/{SERIAL}/availability" in topics
+    assert not any(SERIAL not in t for t in topics), "nothing of another device"
+
+
+async def test_removing_while_home_assistant_is_down_removes_nothing_and_says_false():
+    pub = FakePublisher(connected=False)
+    assert await plha.PetlibroHA(pub).remove(SERIAL, "PLWF116") is False and pub.sent == []
+
+
+async def test_a_removed_device_is_announced_afresh_if_it_comes_back():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    await ha.sync([dev()])
+    first = len(pub.sent)
+    await ha.sync([dev()])
+    assert len(pub.sent) == first, "unchanged: nothing re-sent"
+    await ha.remove(SERIAL, "PLWF116")
+    pub.sent.clear()
+    await ha.sync([dev()])
+    assert any(t.endswith("/config") and p for t, p in pub.sent), "its entities are announced again"
+
+
+async def test_a_switched_off_install_marks_its_devices_offline_once():
+    pub = FakePublisher()
+    ha = plha.PetlibroHA(pub)
+    await ha.mark_offline([SERIAL])
+    await ha.mark_offline([SERIAL])
+    assert pub.sent == [(f"localpaw/petlibro/{SERIAL}/availability", "offline")]

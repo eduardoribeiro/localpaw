@@ -157,6 +157,17 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
     return out
 
 
+def removal_topics(serial: str, model: str, prefix: str) -> list[str]:
+    """Every retained topic LocalPaw may have published for one device: the discovery config of each entity its model's
+    family can have (not only the ones announced since this start, which is empty after a restart), the retired 3.10.0
+    binary sensors, and the state and availability documents."""
+    dev = {"serial": serial, "model": model}
+    topics = [topic for topic, _ in discovery(dev, list(entities_for(model)), prefix)]
+    topics += [f"{prefix}/binary_sensor/petlibro_{serial}_{old}/config" for old in OLD_BINARY_SENSORS]
+    root = f"localpaw/petlibro/{serial}"
+    return list(dict.fromkeys(topics + [f"{root}/state", f"{root}/availability"]))
+
+
 class PetlibroHA:
     """Publishes Petlibro devices through the existing Home Assistant publisher's MQTT connection, and carries
     the pump and light switches' commands back (`handle_command`)."""
@@ -204,6 +215,40 @@ class PetlibroHA:
         self._announced.clear()
         self._state.clear()
         self._availability.clear()
+
+    async def remove(self, serial: str, model: str) -> bool:
+        """Take a device out of Home Assistant: an empty retained payload on each of its topics removes the entities
+        (discovery) and the last state and availability. Returns False, having removed nothing it can name, when the
+        broker is not connected. Never raises."""
+        try:
+            if not getattr(self._pub, "connected", False):
+                log.warning("Petlibro %s: Home Assistant is not connected, so its entities were not removed", serial)
+                return False
+            done = True
+            for topic in removal_topics(serial, model, self._prefix):
+                done = await self._pub.publish_raw(topic, "", retain=True) is not False and done
+            self._announced.pop(serial, None)
+            self._state.pop(serial, None)
+            self._availability.pop(serial, None)
+            self._cleared.discard(serial)
+            log.info("Removed the Home Assistant entities of Petlibro %s", serial)
+            return done
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Petlibro %s: its Home Assistant entities could not be removed: %s", serial, exc)
+            return False
+
+    async def mark_offline(self, serials: list[str]) -> None:
+        """Say `offline` for devices LocalPaw is not serving (Petlibro switched off), so Home Assistant shows them
+        unavailable and not frozen at their last value. Their entities stay until the device is forgotten."""
+        try:
+            if not getattr(self._pub, "connected", False):
+                return
+            for serial in serials:
+                if self._availability.get(serial) != "offline" and await self._pub.publish_raw(
+                        f"localpaw/petlibro/{serial}/availability", "offline", retain=True):
+                    self._availability[serial] = "offline"
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Petlibro availability could not be published: %s", exc)
 
     async def sync(self, devices: list[dict[str, Any]]) -> None:
         """Bring Home Assistant up to date with `devices` (the runtime's own view). Never raises."""

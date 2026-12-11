@@ -101,6 +101,8 @@ class PetlibroRuntime:
         if publisher is not None:
             async def replay() -> None:
                 exporter.reset()
+                if not self.enabled:  # switched off: show what is left as unavailable, not frozen at its last value
+                    await exporter.mark_offline(self.policy.enrolled())
                 await exporter.sync(self.devices())
             publisher.add_replay_hook(replay)
 
@@ -232,6 +234,13 @@ class PetlibroRuntime:
         self.service.devices.pop(serial, None)
         self.plans.forget(serial)
         return self.policy.forget(serial)
+
+    async def forget_device(self, serial: str) -> bool:
+        """Forget a device and take its entities and retained topics out of Home Assistant (LPW-161)."""
+        removed = self.forget(serial)
+        if removed and self.ha is not None:
+            await self.ha.remove(serial, protocol.model_for_serial(serial) or "")
+        return removed
 
     def plan(self, serial: str, now: float | None = None) -> dict[str, Any]:
         """A feeder's stored plan, its next meal in the local zone, and the fact that it is not on the device."""
