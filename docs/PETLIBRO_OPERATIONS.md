@@ -44,14 +44,17 @@ flow mode, a clock correction). Settings you changed that way stay as they are; 
 | Local history ids | `{data}/petlibro_history_ids.json` | keep it if you may come back: it is what keeps a device's history under the same id |
 | Proxy settings, blocked rules | `{data}/petlibro_proxy.json`, `petlibro_proxy_blocked.json` | delete the files |
 | History rows (`manufacturer = 'petlibro'`) | `{data}/petkit.db` | pruned by the shared-history retention cap; no separate delete is offered |
-| Home Assistant entities | the MQTT integration | **delete the device in Home Assistant by hand** (see below) |
+| Home Assistant entities | the MQTT integration | **Forget this device** (3.22.1 and later) removes them; before that, delete the device in Home Assistant by hand (see below) |
 
 Stop LocalPaw before deleting its files. A restore from an add-on backup brings the files back as they were.
 
-**Known gap (LPW-161).** Forgetting a device, or turning Petlibro off, does **not** clear the retained MQTT
-discovery, state and availability topics LocalPaw published, so Home Assistant keeps the entities, showing their last
-values. Delete the device in Home Assistant (Settings, Devices, the Petlibro device, Delete), or clear the retained
-topics `homeassistant/+/petlibro_<serial>_*/config` and `localpaw/petlibro/<serial>/#` with an MQTT client.
+**Home Assistant entities (fixed in 3.22.1, LPW-161).** **Forget this device** now removes the device's entities
+and clears its retained discovery, state and availability topics. If Home Assistant's broker was not connected at
+that moment, nothing is removed (the log says so): delete the device in Home Assistant (Settings, Devices, the
+Petlibro device, Delete), or clear the retained topics `homeassistant/+/petlibro_<serial>_*/config` and
+`localpaw/petlibro/<serial>/#` with an MQTT client. **Turning Petlibro off** (`petlibro_enabled` false) does not remove
+the entities: they show as unavailable (published `offline` at start) until you forget the devices first, so
+**forget each device before switching Petlibro off** if you want them gone. Versions before 3.22.1 never removed them.
 
 ### 4. Roll back a LocalPaw version
 
@@ -91,4 +94,4 @@ Dockstream 2 Cordless (2026-12-07/08). The matrix is `LOCALPAW_MASTER_SPEC.md` s
   notes and are `reported`.
 - A02, A04, A08, A09 and A12 are open for a rehearsal on a real Home Assistant install; the 2026-12-08 hardware run was a
   single fountain.
-- The retained-topic gap (LPW-161) is a known rollback defect.
+- The entity removal of 3.22.1 (LPW-161) is fixture-tested with a fake publisher, not run against a real Home Assistant.
