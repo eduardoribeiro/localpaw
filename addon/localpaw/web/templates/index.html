@@ -22,10 +22,10 @@
 <main id="main-top" tabindex="-1">
   <div id="subActivity" class="actbar hidden">
     <h2 class="pagetitle">Activity</h2>
-    <div class="viewswitch" data-group="activity" role="group" aria-label="Activity view">
-      <button data-view="timeline" class="on" aria-pressed="true">Timeline</button>
-      <button data-view="log" aria-pressed="false">Logs</button>
-      <button data-view="history" aria-pressed="false">History</button>
+    <div class="viewswitch" data-group="activity" role="tablist" aria-label="Activity view">
+      <button role="tab" data-view="timeline" class="on" aria-selected="true">Timeline</button>
+      <button role="tab" data-view="log" aria-selected="false">Logs</button>
+      <button role="tab" data-view="history" aria-selected="false">History</button>
     </div>
     <span class="grow"></span>
     <select id="actDevice" class="actdev" data-change="act-device" aria-label="Show one device only">

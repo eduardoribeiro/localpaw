@@ -320,6 +320,7 @@ document.addEventListener('keydown', ev => {
   ev.preventDefault();
   window.__tabKey = true;
   tabs[next].click();
+  tabs[next].isConnected && tabs[next].focus();
 });
 const selectedKey = () => SELECTED;
 

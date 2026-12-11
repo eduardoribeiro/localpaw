@@ -334,9 +334,9 @@ const relayAccessoryStep = {
   },
   render(w) {
     const how = w.d.how;
-    const tabs = `<div class="viewswitch wiz-how" role="group" aria-label="How to add it">${HOWS.map(
+    const tabs = `<div class="viewswitch wiz-how" role="tablist" aria-label="How to add it">${HOWS.map(
       ([k, label]) =>
-        `<button class="${k === how ? 'on' : ''}" aria-pressed="${k === how}" data-action="wiz-how" data-how="${k}">${esc(label)}</button>`,
+        `<button role="tab" class="${k === how ? 'on' : ''}" aria-selected="${k === how}" data-action="wiz-how" data-how="${k}">${esc(label)}</button>`,
     ).join('')}</div>`;
     const note = w.d.note ? `<p class="wiz-status" role="status">${esc(w.d.note)}</p>` : '';
     const busy = w.d.busy ? ' disabled' : '';

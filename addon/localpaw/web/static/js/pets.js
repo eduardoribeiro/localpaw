@@ -126,11 +126,11 @@ async function loadPets() {
             : 'Profiles live on your network, created here and not copied from any cloud.'
         }</p></div>
       <span class="grow"></span>
-      <button class="act primary" data-action="pet-new">+ Add a pet</button>
+      <button class="act primary" data-action="pet-new">${icon('plus', { cls: 'inl' })}Add a pet</button>
     </div>
     <div class="dgrid">
       ${pets.map(petTile).join('')}
-      <button class="dcard dadd" data-action="pet-new"><span class="plus">+</span><b>Add a pet</b>
+      <button class="dcard dadd" data-action="pet-new"><span class="plus">${icon('plus')}</span><b>Add a pet</b>
         <span class="mut">Name, photo, details, and links to PetKit or other services</span></button>
     </div>
     ${
@@ -294,7 +294,7 @@ function mugshotsSection(p) {
           ? ''
           : `<button class="tile tile-add" data-action="crop-open"
                      data-id="${esc(p.id)}" data-name="${esc(p.name)}">
-               <span class="plus">+</span><span>Add mugshot</span>
+               <span class="plus">${icon('plus')}</span><span>Add mugshot</span>
              </button>`
       }
     </div>

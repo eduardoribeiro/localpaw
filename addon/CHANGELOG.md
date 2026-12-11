@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.26.0
+
+- **Activity, Pets and Add device finish the new look (LPW-167, stages 4-5 of LPW-163).** The Activity views (Timeline,
+  Logs, History) and the Add device wizard's "how to add it" choice are now real tabs, underlined, and they move with the
+  arrow keys, Home and End; focus follows the selected tab. The "+" in the Pets page and the mugshot tile are icons like
+  the rest of the panel. Settings keeps its left menu from 3.23.0. No Preferences page yet: units, clock and language
+  are LPW-155, and the design does not add a page before it has something to hold. Only the look and the keyboard
+  behaviour change; no control, setting or entity moved.
+
 ## 3.25.0
 
 - **The device drawer, redesigned (LPW-166, stage 3 of LPW-163).** One drawer for every device, whoever made it: a header
