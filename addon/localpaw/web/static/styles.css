@@ -3521,3 +3521,87 @@ html.embedded .pagetitle {
   color: var(--lp-err, var(--bad));
   font-size: 13px;
 }
+
+/* ==== LPW-170: the blocks inside the drawer tabs ==== */
+/* A toggle that is on is the accent, not "ok" green: on is a choice, not a health state. */
+.sw input:checked + .sl {
+  background: var(--lp-btn-bg, var(--ok));
+}
+.sw input:focus-visible + .sl {
+  outline: 2px solid var(--lp-focus, #006e9d);
+  outline-offset: 2px;
+}
+/* The state table reads name -> value, with the raw key as a quiet second line under the name. */
+.drawer .stbl,
+.drawer .stbl tbody {
+  display: block;
+}
+.drawer .stbl tr {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--lp-line);
+}
+.drawer .stbl tr:last-child {
+  border-bottom: 0;
+}
+.drawer .stbl td {
+  display: block;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+.drawer .stbl td:first-child {
+  grid-column: 1;
+  color: var(--lp-text);
+}
+.drawer .stbl td:nth-child(2) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  text-align: right;
+  align-self: center;
+}
+.drawer .stbl td:nth-child(3) {
+  grid-column: 1;
+  text-align: left;
+  font-size: 11px;
+  color: var(--lp-text-2);
+}
+.drawer .stbl td[colspan] {
+  grid-column: 2;
+  grid-row: 1;
+}
+.drawer .stbl code {
+  background: none;
+  padding: 0;
+}
+/* Collapsible blocks: an icon chevron that turns, a readable label, a real tap height. */
+details.adv > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--lp-text);
+  font-weight: 600;
+}
+details.adv > summary::-webkit-details-marker {
+  display: none;
+}
+details.adv > summary::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: transform var(--lp-t-fast, 150ms);
+}
+details.adv[open] > summary::before {
+  transform: rotate(90deg);
+}
