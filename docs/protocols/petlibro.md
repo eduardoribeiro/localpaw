@@ -98,7 +98,7 @@ scheduled, 2 feed now, 3 the button), `WAREHOUSE_DOOR_EVENT`, `PET_IDENTIFY_EVEN
 
 LocalPaw (3.15.0, LPW-104 first slice) acknowledges `GRAIN_OUTPUT_EVENT` and `WET_GRAIN_OUTPUT_EVENT` repeating `execStep`, and keeps `finished`, `actualGrainNum` and `type` as the last meal; no feeder attribute name is read, because none is confirmed. Nothing that moves food is sent yet. All of it is `reported` and unseen on a feeder.
 
-**Feeding plan (3.16.0, LPW-104 second slice).** LocalPaw stores the owner's plan (local times, local weekdays, portions: 1 to 5 on the One RFID, 1 to 12 on the Granary) and shows the next meal. It is **not sent**: the feeder keeps running the plan it has, so the API says `on_device: false` and the LPW-110 clock guard does not trust it. `plans.utc_form` is the conversion the sender will need: the device's plan is UTC and `repeatDay` is the weekday of the UTC time, so a local time on the far side of UTC midnight moves a day (local 20:00 Monday in UTC-5 is 01:00 Tuesday), and because the device holds a fixed UTC time, the same local meal shifts an hour at a daylight-saving change until the plan is sent again.
+**Feeding plan (3.16.0, LPW-104 second slice).** LocalPaw stores the owner's plan (local times, local weekdays, portions: 1 to 5 on the One RFID, 1 to 12 on the Granary) and shows the next meal. It is **not sent** (the item format is in "Feeding plan item format" below): the feeder keeps running the plan it has, so the API says `on_device: false` and the LPW-110 clock guard does not trust it. `plans.utc_form` is the conversion the sender will need: the device's plan is UTC and `repeatDay` is the weekday of the UTC time, so a local time on the far side of UTC midnight moves a day (local 20:00 Monday in UTC-5 is 01:00 Tuesday), and because the device holds a fixed UTC time, the same local meal shifts an hour at a daylight-saving change until the plan is sent again.
 
 **Clock (`inferred`, LPW-110).** Every message carries `ts`, the sender's clock in milliseconds; LocalPaw reads it
 from heartbeats as the device's offset (shown as a diagnostic, for every model). A feeder more than 30 s out is
@@ -176,3 +176,43 @@ Readings only, from the attribute report a device just sent: `currentWeight` bec
 `filterNextReplacementTimestamp` is a date; none is recorded. Events (`GRAIN_OUTPUT_EVENT`, drinking sessions) are not
 projected until their meaning is confirmed on a device. A device's history id is a local integer issued once per serial
 (from 2,000,000,000) and kept across forgetting.
+
+## Feeding plan item format (`reported`, LPW-141)
+
+Read on 2026-12-11 from the published source of [smcneece/petlibro-local](https://github.com/smcneece/petlibro-local) (MIT;
+facts only, no code taken), which sends it to a **One RFID, firmware 3.0.72**. LocalPaw has not seen it on any feeder.
+
+`FEEDING_PLAN_SERVICE` on the `service` channel replaces the **whole** list:
+
+```json
+{"cmd": "FEEDING_PLAN_SERVICE", "ts": 1700000000000, "msgId": "<id>",
+ "plans": [{"planId": 5123456, "executionTime": "13:00", "repeatDay": [1, 3],
+            "enableAudio": false, "audioTimes": 1, "grainNum": 3, "syncTime": 1700000000000}]}
+```
+
+| Field | Meaning | Grade |
+|---|---|---|
+| `executionTime` | `HH:MM`, **UTC** (a plan sent as `17:54` fired at 19:54 CEST) | reported, confirmed on one device by the source |
+| `repeatDay` | UTC weekdays, **1 Monday to 7 Sunday** (LocalPaw's own are 0 to 6) | reported |
+| `grainNum` | portions | reported |
+| `planId` | an integer; the source uses random ids from 5,000,000 and keeps one per meal across edits | reported; whether a feeder needs it is **unknown** |
+| `enableAudio`, `audioTimes` | the feed sound and how many times | reported |
+| `syncTime` | milliseconds when the plan was written; the feeder echoes it back | reported |
+| `skipEndTime` | milliseconds; the feeder skips an occurrence before it (used at daylight-saving changes so a meal is not served twice) | reported, not used by LocalPaw |
+
+- **Acknowledgement.** The feeder answers `FEEDING_PLAN_SERVICE` with `code` 0 and the `plans` it now holds, with every
+  `planId` and `syncTime`; the source treats that echo as the proof the plan was taken (seen on a One RFID only).
+- **The feeder asks too.** `GET_FEEDING_PLAN_EVENT` from the device is answered, on the `sub` topic, with
+  `GET_FEEDING_PLAN_EVENT`, `code` 0 and the plan list. An empty list is accepted: the feeder reports code 2099 and keeps
+  running the schedule it has.
+- **Daylight saving.** The device holds a fixed UTC time, so the plan must be re-sent when the zone's offset changes;
+  the source shifts times and, on a fall back, sets `skipEndTime` once so a meal inside the repeated hour is not
+  served twice. LocalPaw does not send plans yet.
+- **Polar** uses a different command (`WET_GRAIN_FEEDING_PLAN_SERVICE`, one plan per feed) and is not covered here.
+
+Built in LocalPaw but **not sent**: `plans.wire_items` (the stored plan to these items, with UTC times and 1 to 7
+weekdays, one meal becoming two items in a week that crosses a clock change) and `feeder.plan_message` (the envelope;
+an empty list is refused unless asked for, since it would erase the feeder's schedule). Nothing calls them.
+The sender, its receipt, the panel confirmation and the daylight-saving re-send remain in LPW-104, hardware-gated,
+and never send to a real feeder without the owner's go-ahead. Still unknown: whether the id is needed, what a feeder
+answers to a malformed item, and the Granary's behaviour (the source documents the One RFID and the Polar).
