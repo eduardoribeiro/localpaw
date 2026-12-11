@@ -52,9 +52,8 @@ Stop LocalPaw before deleting its files. A restore from an add-on backup brings 
 and clears its retained discovery, state and availability topics. If Home Assistant's broker was not connected at
 that moment, nothing is removed (the log says so): delete the device in Home Assistant (Settings, Devices, the
 Petlibro device, Delete), or clear the retained topics `homeassistant/+/petlibro_<serial>_*/config` and
-`localpaw/petlibro/<serial>/#` with an MQTT client. **Turning Petlibro off** (`petlibro_enabled` false) does not remove
-the entities: they show as unavailable (published `offline` at start) until you forget the devices first, so
-**forget each device before switching Petlibro off** if you want them gone. Versions before 3.22.1 never removed them.
+`localpaw/petlibro/<serial>/#` with an MQTT client. **Turning Petlibro off** (`petlibro_enabled` false) does not remove the entities: they are published `offline` at
+start, so they show as unavailable. **Forget each device before switching Petlibro off** if you want them gone. Versions before 3.22.1 never removed them.
 
 ### 4. Roll back a LocalPaw version
 
