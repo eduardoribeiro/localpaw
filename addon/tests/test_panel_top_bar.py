@@ -58,3 +58,18 @@ def test_home_is_the_serif_accent_word():
 def test_the_page_starts_32px_under_the_bar_in_the_same_column():
     assert "main {\n  padding: 32px 24px 64px;\n  max-width: 1280px;" in CSS
     assert "padding: 0 max(24px, calc((100% - 1280px) / 2 + 24px));" in CSS
+
+
+def test_on_a_phone_the_bar_is_48px_and_leaves_add_device_to_the_devices_page():
+    css = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "styles.css").read_text()
+    phone = css[css.index("@media (max-width: 680px) {\n  header {"):]
+    phone = phone[:phone.index("\n}\n")]
+    assert "min-height: 48px" in phone
+    assert ".hdr-end .act.primary {\n    display: none;" in phone
+
+
+def test_group_by_sits_on_one_line():
+    css = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "styles.css").read_text()
+    rule = css[css.index("#devGroup:not([hidden]) {"):]
+    rule = rule[:rule.index("}")]
+    assert "flex-direction: row" in rule and "white-space: nowrap" in rule
