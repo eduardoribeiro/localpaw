@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.35.1
+
+- **On a phone the top bar is shorter and no longer has the Add device button (LPW-181, design review
+  LPW-176).** The bar was 56px with 44px buttons in it, under Home Assistant's own header, and read as heavy; it
+  is 48px now, with the logo, the connection dot and the light/dark button. Add device is not in the bar at 680px
+  and below, because the Devices page ends with an "Add a device" card (and shows one when there are no
+  devices). Wider screens are unchanged.
+
 ## 3.35.0
 
 - **The device drawer's Advanced tab follows the design (LPW-180, design review LPW-176).** It opens with a

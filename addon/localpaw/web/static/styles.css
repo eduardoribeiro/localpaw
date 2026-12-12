@@ -1932,7 +1932,7 @@ table.tl-dbgt td:first-child {
    an orphaned pill. */
 @media (max-width: 680px) {
   header {
-    min-height: 56px;
+    min-height: 48px;
     padding: 0 16px;
     gap: 12px;
   }
@@ -1950,10 +1950,10 @@ table.tl-dbgt td:first-child {
     width: 24px;
     height: 24px;
   }
+  /* No Add device in the bar on a phone: the Devices page ends with an "Add a device" card, and the bar
+     under Home Assistant's own header is already tall enough. */
   .hdr-end .act.primary {
-    width: 44px;
-    min-height: 44px;
-    padding: 0;
+    display: none;
   }
   header nav {
     position: fixed;
