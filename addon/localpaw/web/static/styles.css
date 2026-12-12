@@ -4243,3 +4243,93 @@ details.adv[open] > summary::before {
   height: 40px;
   box-sizing: border-box;
 }
+
+/* ==== DRAWER ADVANCED (the concept's .codebox, .tbl, .field and danger zone) ==== */
+.mono {
+  font-family: var(--lp-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+.codebox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: var(--lp-bg-2);
+  border-radius: var(--lp-r);
+}
+.codebox input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--lp-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r);
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tbl th {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lp-line);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--lp-text-2);
+}
+.tbl td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lp-line);
+  vertical-align: top;
+}
+.tbl tr:last-child td {
+  border-bottom: 0;
+}
+.cmd-raw {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  font-family: var(--lp-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+.field .hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--lp-text-2);
+}
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 550;
+}
+.drawer .block.warn-block {
+  border-color: var(--lp-warn-dot);
+}
+/* The one block that cannot be undone wears the error colour: a red frame and a red button. */
+.drawer .block.danger {
+  border-color: var(--lp-err-dot);
+}
+.drawer .block.danger .blk-t {
+  color: var(--lp-err);
+}
+.act.danger {
+  background: var(--lp-err-bg);
+  color: var(--lp-err);
+  border-color: var(--lp-err-dot);
+}
+.act.danger:hover:not(:disabled) {
+  background: var(--lp-err);
+  color: var(--lp-surface);
+}

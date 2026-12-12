@@ -1026,7 +1026,10 @@ onAction('ble-unpair', async el => {
 // An empty box means "no override", which is a real value here and not a
 // missing one — it hands the device back to whatever it reported for itself.
 onAction('set-product-key', async el => {
-  const key = el.closest('.ctrl').querySelector('[data-input="product-key"]').value.trim();
+  const key = el
+    .closest('.codebox, .ctrl')
+    .querySelector('[data-input="product-key"]')
+    .value.trim();
   const r = await api('devices/' + el.dataset.id + '/product-key', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1262,6 +1265,110 @@ function identityBlock(d) {
   );
 }
 
+// ---------------- Advanced ----------------
+// Same blocks as the rest of the drawer, in the concept's order: a warning that these tools talk to the device
+// directly, the product key, debug logging, diagnostics, what the panel does not understand, a raw command and,
+// last and in the error colour, the one thing that cannot be undone.
+function advancedTab(d, unrouted) {
+  return [
+    `<div class="banner" data-k="warn">${icon('alert')}<div><b>Advanced.</b> These tools talk to the device directly. A wrong value can stop it from working until it is reset.</div></div>`,
+    productKeyBlock(d),
+    debugBlock(d),
+    renderSection('raw-schedules', d),
+    diagnosticsBlock(d),
+    notShownBlock(d, unrouted),
+    rawCommandBlock(d),
+    dangerBlock(d),
+  ].join('\n');
+}
+
+function productKeyBlock(d) {
+  return block(
+    d.id,
+    'MQTT product key',
+    `<div class="codebox"><input type="text" maxlength="64" value="${esc(d.pk)}" aria-label="MQTT product key" data-input="product-key">
+      <button type="button" class="act" data-action="copy-url" data-url="${esc(d.pk)}">Copy</button>
+      <button type="button" class="act primary" data-action="set-product-key" data-id="${esc(d.id)}">Save</button></div>`,
+    {
+      sub: 'If your device requires its original product key, enter the value observed from PetKit. Disconnect it from MQTT first, then restart it after saving.',
+    },
+  );
+}
+
+function debugBlock(d) {
+  if (!d.logInfo) return '';
+  const why = d.logInfo.reason
+    ? ` <b>Cannot collect right now:</b> ${esc(DEVLOG_REASONS[d.logInfo.reason] || d.logInfo.reason)}.`
+    : '';
+  return block(
+    d.id,
+    'Debug logging',
+    `<div class="setrow"><div class="od-fill"><label class="t" for="dbg-${esc(d.id)}">Collect debug logs for this device</label>
+      <div class="h">The firmware's own view of what it was doing, in the <a data-action="goto-tab" data-tab="log">Log</a> tab.${why}${help(
+        'Lets the device upload its own devRun.log here instead of to PetKit. Needs the cacert patcher, since the upload is HTTPS to our self-signed bucket. The device decides when to send one — a reboot is the usual trigger.',
+      )}</div></div>
+      <div class="ctl"><label class="sw"><input type="checkbox" id="dbg-${esc(d.id)}" ${d.logInfo.log_upload_enabled ? 'checked' : ''} data-change="set-log-upload" data-id="${esc(d.id)}"><span class="sl"></span></label></div></div>`,
+  );
+}
+
+function diagnosticsBlock(d) {
+  const j = v => esc(JSON.stringify(v, null, 2));
+  return block(
+    d.id,
+    'Diagnostics',
+    `<div class="diag-grid">
+      <div><b>Last HTTP state_report</b><pre>${j(d.diag.last_state_report || { note: 'none yet' })}</pre></div>
+      <div><b>Last MQTT property.post</b><pre>${j(d.diag.last_property || { note: 'none yet' })}</pre></div></div>
+    <b>MQTT connection</b><pre>${j(d.diag.last_connect || { note: 'no MQTT connect seen — device is on HTTP heartbeat' })}</pre>`,
+    { sub: 'The last messages the device sent, as received.' },
+  );
+}
+
+function notShownBlock(d, unrouted) {
+  if (!unrouted.length) return '';
+  return block(
+    d.id,
+    'Not shown above',
+    `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Field</th><th>Kind</th><th>Key</th></tr></thead><tbody>${unrouted
+      .map(
+        e =>
+          `<tr><td>${esc(e.name)}</td><td class="mono">${esc(e.component)}</td><td class="mono">${esc(e.key)}</td></tr>`,
+      )
+      .join('')}</tbody></table></div>`,
+    {
+      sub: 'Entities published to Home Assistant that this panel has no card for, which means <code>ENTITY_SECTION</code> in <code>devices.js</code> is missing an entry. Please report it.',
+      cls: 'warn-block',
+    },
+  );
+}
+
+function rawCommandBlock(d) {
+  return block(
+    d.id,
+    'Raw command',
+    `<div class="field"><label for="raw-${esc(d.id)}">Command JSON</label>
+      <textarea class="cmd-raw" id="raw-${esc(d.id)}" rows="4" spellcheck="false"></textarea>
+      <span class="hint">Publishes VERBATIM — nothing is added. The firmware dispatches on <code>method</code>, so an envelope without one does nothing at all. Sent over MQTT if the device has a session, else queued for its heartbeat.</span></div>
+    <div class="blk-foot"><button type="button" class="act" data-action="send-raw" data-id="${esc(d.id)}">Send</button></div>
+    <p class="sub" style="margin-top:12px">Examples — click one to load it:</p>
+    <div class="blk-foot" style="flex-wrap:wrap;margin-top:4px">${RAW_EXAMPLES.map(
+      x =>
+        `<button type="button" class="act" data-action="load-raw-example" data-body="${esc(JSON.stringify(x.body))}">${esc(x.label)}</button>`,
+    ).join('')}</div>`,
+  );
+}
+
+function dangerBlock(d) {
+  return block(
+    d.id,
+    'Danger zone',
+    `<div class="setrow"><div class="od-fill"><div class="t">Remove this device</div>
+      <div class="h">Deletes it from the registry and removes all its Home Assistant entities. Events and media are kept.</div></div>
+      <div class="ctl"><button type="button" class="act danger" data-action="delete-device" data-id="${esc(d.id)}" data-name="${esc((d.type || '').toUpperCase() + ' ' + (d.serial_number || d.id))}">Remove device</button></div></div>`,
+    { cls: 'danger' },
+  );
+}
+
 // ---------------- Settings ----------------
 // Every card here is a `block` (collapsible, same spacing as the Overview) and every setting in it is a row:
 // its name and what it does on the left, the control on the right.
@@ -1463,29 +1570,6 @@ function renderPanelSections(d) {
   ${deferredBlock(d)}
   ${bleBlock(d)}
 
-  <!--tab:advanced--><div class="card"><h3>MQTT product key</h3>
-    <p class="sub">If your device requires its original product key, enter the value observed from PetKit. Disconnect it from MQTT first, then restart it after saving.</p>
-    <div class="ctrls"><label class="ctrl"><span>Product key</span><span class="cn">
-      <input type="text" maxlength="64" value="${esc(d.pk)}" data-input="product-key">
-      <button class="mini" data-action="set-product-key" data-id="${esc(d.id)}">Save</button>
-    </span></label></div></div>
-
-  <!--tab:advanced-->${
-    d.logInfo
-      ? `<div class="card"><h3>Debug log collection${help(
-          'Lets the device upload its own devRun.log here instead of to PetKit. Needs the cacert patcher, since the upload is HTTPS to our self-signed bucket. The device decides when to send one — a reboot is the usual trigger.',
-        )}</h3>
-    <p class="sub">The firmware's own view of what it was doing, in the <a data-action="goto-tab" data-tab="log">Log</a> tab.${
-      d.logInfo.reason
-        ? ` <b>Cannot collect right now:</b> ${esc(DEVLOG_REASONS[d.logInfo.reason] || d.logInfo.reason)}.`
-        : ''
-    }</p>
-    <div class="ctrls"><label class="ctrl"><span>Collect debug logs</span>
-      <span class="sw"><input type="checkbox" ${d.logInfo.log_upload_enabled ? 'checked' : ''} data-change="set-log-upload" data-id="${esc(d.id)}"><span class="sl"></span></span></label></div></div>`
-      : ''
-  }
-
-
   <!--tab:overview-->${
     media.length
       ? `<div class="card"><h3>Camera &amp; media${help(
@@ -1525,41 +1609,7 @@ function renderPanelSections(d) {
 
   ${identityBlock(d)}
 
-  <!--tab:advanced-->${
-    unrouted.length
-      ? `<div class="card" style="border-color:var(--warn)"><h3>Not shown above</h3>
-    <p class="sub">These entities are published to Home Assistant but this panel has no card for them, which means <code>ENTITY_SECTION</code> in <code>devices.js</code> is missing an entry. Please report it.</p>
-    <table class="stbl"><tbody>${unrouted
-      .map(
-        e => `<tr><td>${esc(e.name)}</td><td>${esc(e.component)}</td><td>${esc(e.key)}</td></tr>`,
-      )
-      .join('')}</tbody></table></div>`
-      : ''
-  }
-
-  <!--tab:advanced--><div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="diag" ${secOpen(d.id, 'diag', false) ? 'open' : ''}><summary>Diagnostics &amp; raw payloads</summary>
-    <div class="row" style="margin-top:8px">
-      <div class="col"><b>Last HTTP state_report</b><pre>${esc(JSON.stringify(d.diag.last_state_report || { note: 'none yet' }, null, 2))}</pre></div>
-      <div class="col"><b>Last MQTT property.post</b><pre>${esc(JSON.stringify(d.diag.last_property || { note: 'none yet' }, null, 2))}</pre></div>
-    </div>
-    <b>MQTT connection</b><pre>${esc(JSON.stringify(d.diag.last_connect || { note: 'no MQTT connect seen — device is on HTTP heartbeat' }, null, 2))}</pre>
-  </details></div>
-
-  <div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="danger" ${secOpen(d.id, 'danger', false) ? 'open' : ''}><summary>Remove device</summary>
-    <p class="sub">Permanently delete this device from the registry and remove all its Home Assistant entities. Events and media are kept.</p>
-    <button class="act danger" data-action="delete-device" data-id="${esc(d.id)}" data-name="${esc((d.type || '').toUpperCase() + ' ' + (d.serial_number || d.id))}">Delete device</button>
-  </details></div>
-
-  <div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="raw" ${secOpen(d.id, 'raw', false) ? 'open' : ''}><summary>Advanced: send raw command</summary>
-    <p class="sub">Publishes VERBATIM — nothing is added. The firmware dispatches on <code>method</code>, so an envelope without one does nothing at all. Sent over MQTT if the device has a session, else queued for its heartbeat.</p>
-    <textarea class="cmd-raw" rows="3" spellcheck="false"></textarea>
-    <div style="margin-top:8px"><button class="act" data-action="send-raw" data-id="${esc(d.id)}">Send raw</button></div>
-    <p class="sub" style="margin-top:10px">Examples — click one to load it:</p>
-    <div>${RAW_EXAMPLES.map(
-      x =>
-        `<button class="act mini-ex" data-action="load-raw-example" data-body="${esc(JSON.stringify(x.body))}">${esc(x.label)}</button>`,
-    ).join('')}</div>
-  </details></div>`;
+  <!--tab:advanced-->${advancedTab(d, unrouted)}`;
 }
 
 //: Worked examples for the raw-command box. They were a `placeholder` before,
@@ -1606,7 +1656,7 @@ const RAW_EXAMPLES = [
 ];
 
 onAction('load-raw-example', el => {
-  const box = el.closest('details');
+  const box = el.closest('.block');
   const ta = box && box.querySelector('.cmd-raw');
   if (!ta) return;
   try {

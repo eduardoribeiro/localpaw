@@ -80,10 +80,27 @@ def test_a_feeder_schedule_is_days_above_and_a_row_per_meal():
     assert 'type="number" class="sched-portion"' in SCHEDULES and 'data-change="sched-meal-time"' in editor
 
 
-def test_the_raw_schedule_json_moved_to_advanced_and_still_has_its_save():
-    render = SCHEDULES[SCHEDULES.index("function renderSchedules("):]
-    assert "<!--tab:advanced-->" in render and "<!--tab:settings-->" in render
-    assert 'data-action="save-schedule"' in render
+def test_the_raw_schedule_json_lives_in_advanced_and_still_has_its_save():
+    raw = SCHEDULES[SCHEDULES.index("function renderRawSchedules("):]
+    assert "block(" in raw and 'data-action="save-schedule"' in raw
+    assert "onSection('raw-schedules', renderRawSchedules)" in SCHEDULES
+    advanced = DEVICES[DEVICES.index("function advancedTab("):DEVICES.index("function productKeyBlock(")]
+    assert "renderSection('raw-schedules', d)" in advanced
+
+
+def test_advanced_is_a_warning_then_blocks_ending_in_the_danger_zone():
+    advanced = DEVICES[DEVICES.index("function advancedTab("):DEVICES.index("function productKeyBlock(")]
+    order = ["banner", "productKeyBlock(d)", "debugBlock(d)", "diagnosticsBlock(d)", "notShownBlock(d, unrouted)",
+             "rawCommandBlock(d)", "dangerBlock(d)"]
+    positions = [advanced.index(item) for item in order]
+    assert positions == sorted(positions)
+    for name in ("productKeyBlock", "debugBlock", "diagnosticsBlock", "notShownBlock", "rawCommandBlock", "dangerBlock"):
+        body = DEVICES[DEVICES.index(f"function {name}("):]
+        assert "block(" in body[:body.index("\n}\n")], name
+    # no bare card or disclosure is left in the tab, and the one-way action is in the error colour
+    sections = DEVICES[DEVICES.index("function renderPanelSections"):DEVICES.index("//: Worked examples")]
+    assert 'data-sec="diag"' not in sections and 'data-sec="raw"' not in sections
+    assert "{ cls: 'danger' }" in DEVICES and ".drawer .block.danger" in CSS and 'class="act danger"' in DEVICES
 
 
 def test_deferred_feeds_can_be_cancelled_from_a_list():

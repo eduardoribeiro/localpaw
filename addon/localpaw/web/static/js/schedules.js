@@ -387,7 +387,6 @@ function renderSchedules(d, sectionEntities) {
   const targets = d.schedules || [];
   const all = sectionEntities || [];
   const times = all.filter(e => e.component === 'time');
-  const texts = all.filter(e => e.component !== 'time');
   if (!targets.length && !all.length) return '';
   // A `time` entity is one moment of the day and a schedule target is a list of ranges — the same question to
   // the person reading, different enough underneath that the units are spelled out.
@@ -396,26 +395,30 @@ function renderSchedules(d, sectionEntities) {
         sub: 'Each is a single time of day. The periods in the schedules are ranges, a start and an end, which is why they look different.',
       })
     : '';
-  // The raw JSON is the way to edit a shape the editors do not know, so it stays — in Advanced, where the
-  // other raw things are, rather than between the cards a person actually uses.
-  const raw = texts.length
-    ? `<!--tab:advanced-->${block(
-        d.id,
-        'Raw schedules',
-        texts
-          .map(
-            e => `<div class="sched"><div class="sched-head"><span class="sched-name">${esc(e.name)}</span></div>
+  return `${targets.map(t => renderTarget(d, t)).join('')}${timesBlock}`;
+}
+
+// The raw JSON is the way to edit a shape the editors do not know, so it stays — in Advanced, where the other
+// raw things are, rather than between the cards a person actually uses.
+function renderRawSchedules(d) {
+  const texts = scheduleEntities(d).filter(e => e.component !== 'time');
+  if (!texts.length) return '';
+  return block(
+    d.id,
+    'Raw schedules',
+    texts
+      .map(
+        e => `<div class="sched"><div class="sched-head"><span class="sched-name">${esc(e.name)}</span></div>
         <textarea class="sched-json" rows="4" data-id="${esc(d.id)}" data-key="${esc(e.key)}">${esc(typeof e.value === 'string' ? e.value : JSON.stringify(e.value ?? '', null, 2))}</textarea>
         <button class="act" data-action="save-schedule" data-id="${esc(d.id)}" data-key="${esc(e.key)}">Save ${esc(e.name)}</button></div>`,
-          )
-          .join(''),
-        {
-          sub: 'What the device is actually served. Nothing here rewrites a field it does not understand.',
-        },
-      )}<!--tab:settings-->`
-    : '';
-  return `${targets.map(t => renderTarget(d, t)).join('')}${timesBlock}${raw}`;
+      )
+      .join(''),
+    {
+      sub: 'What the device is actually served. Nothing here rewrites a field it does not understand.',
+    },
+  );
 }
+onSection('raw-schedules', renderRawSchedules);
 
 // The Schedules card is part of a device panel, and `devices.js` draws it —
 // but this module reads that module's cached detail, so the render is offered

@@ -124,7 +124,7 @@ onAction('press-entity', el =>
 );
 onAction('send-raw', el => sendRaw(el, Number(el.dataset.id)));
 async function sendRaw(el, id) {
-  const box = el.closest('details');
+  const box = el.closest('.block');
   const ta = box && box.querySelector('.cmd-raw');
   let b;
   try {
