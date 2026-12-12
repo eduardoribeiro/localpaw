@@ -4333,3 +4333,17 @@ details.adv[open] > summary::before {
   background: var(--lp-err);
   color: var(--lp-surface);
 }
+
+/* "Group by" and its choice on one line, at every width; it only shows when there is something to group. */
+#devGroup:not([hidden]) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+#devGroup select {
+  width: auto;
+  min-width: 0;
+}

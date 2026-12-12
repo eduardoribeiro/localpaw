@@ -6,7 +6,8 @@
   LPW-176).** The bar was 56px with 44px buttons in it, under Home Assistant's own header, and read as heavy; it
   is 48px now, with the logo, the connection dot and the light/dark button. Add device is not in the bar at 680px
   and below, because the Devices page ends with an "Add a device" card (and shows one when there are no
-  devices). Wider screens are unchanged.
+  devices). The "Group by" label and its choice sit on one line at every width. Wider screens are otherwise
+  unchanged.
 
 ## 3.35.0
 
