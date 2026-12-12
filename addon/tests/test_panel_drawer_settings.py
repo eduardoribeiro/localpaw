@@ -90,11 +90,11 @@ def test_the_raw_schedule_json_lives_in_advanced_and_still_has_its_save():
 
 def test_advanced_is_a_warning_then_blocks_ending_in_the_danger_zone():
     advanced = DEVICES[DEVICES.index("function advancedTab("):DEVICES.index("function productKeyBlock(")]
-    order = ["banner", "productKeyBlock(d)", "debugBlock(d)", "diagnosticsBlock(d)", "notShownBlock(d, unrouted)",
+    order = ["advancedBanner()", "productKeyBlock(d)", "debugBlock(d)", "diagnosticsBlock(d)", "notShownBlock(d, unrouted)",
              "rawCommandBlock(d)", "dangerBlock(d)"]
     positions = [advanced.index(item) for item in order]
     assert positions == sorted(positions)
-    for name in ("productKeyBlock", "debugBlock", "diagnosticsBlock", "notShownBlock", "rawCommandBlock", "dangerBlock"):
+    for name in ("productKeyBlock", "debugBlock", "diagnosticsBlock", "notShownBlock", "rawCommandBlock", "dangerZone"):
         body = DEVICES[DEVICES.index(f"function {name}("):]
         assert "block(" in body[:body.index("\n}\n")], name
     # no bare card or disclosure is left in the tab, and the one-way action is in the error colour

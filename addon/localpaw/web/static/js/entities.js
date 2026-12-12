@@ -280,7 +280,7 @@ function controlRow(id, e, kind) {
 // A setting in the drawer: the name and what it does on the left, the control on the right, and under the
 // control the receipt of the last write. The same switch, select, number and time as `controlRow`, laid out
 // the way the concept's `.setrow` is.
-function settingRow(id, e, kind, { desc, disabled = false } = {}) {
+function settingRow(id, e, kind, { desc, disabled = false, change = 'set-entity-switch' } = {}) {
   const key = e.key;
   const k = kind ? ` data-kind="${esc(kind)}"` : '';
   const dom = 'c-' + String(id).replace(/\W/g, '') + '-' + String(key).replace(/\W/g, '');
@@ -299,7 +299,7 @@ function settingRow(id, e, kind, { desc, disabled = false } = {}) {
       pending !== undefined
         ? String(pending).toUpperCase() === 'ON'
         : e.value === 1 || e.value === true || e.value === '1';
-    ctl = `<label class="sw"><input type="checkbox" id="${dom}" ${on ? 'checked' : ''}${dis} class="${dirty.trim()}" data-change="set-entity-switch" data-id="${esc(id)}" data-key="${esc(key)}"${k}><span class="sl"></span></label>`;
+    ctl = `<label class="sw"><input type="checkbox" id="${dom}" ${on ? 'checked' : ''}${dis} class="${dirty.trim()}" data-change="${esc(change)}" data-id="${esc(id)}" data-key="${esc(key)}"${k}><span class="sl"></span></label>`;
   } else if (e.component === 'number') {
     if (e.min != null && e.max != null)
       hint = `${esc(e.min)} to ${esc(e.max)}${e.unit ? ' ' + esc(e.unit) : ''}`;

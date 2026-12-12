@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.36.0
+
+- **A Bluetooth accessory's drawer and a Petlibro device's drawer are the same drawer as every other
+  device's (LPW-180, design review LPW-176).** They had been built separately from the old cards; a card now
+  looks and behaves the same whatever the device or its connection, and only what is in it changes. Every
+  block folds from its chevron, **Actions** is the first block and sticks to the top once it scrolls away, and
+  the tabs hold the same blocks under the same names: **State** as tiles, **Identity**, **Controls** as setting
+  rows (the name and what it does on the left, the switch, select or number on the right, and the receipt of
+  the last write under it), and an **Advanced** tab with the same warning and a **Danger zone** in the error
+  colour. A **Bluetooth accessory** has Actions (Read now and its own buttons, greyed with the reason in a note
+  when its parent cannot pass commands on), State, Connection and Identity, Controls under Settings, and Unpair
+  in the Danger zone. A **Petlibro** fountain's pump and light are two switches in Controls under Settings,
+  with the same receipts as every other write; a
+  feeder has Feed now and its portions in Actions; both have State, Identity and History, and Forget this
+  device in the Danger zone.
+
 ## 3.35.1
 
 - **On a phone the top bar is shorter and no longer has the Add device button (LPW-181, design review

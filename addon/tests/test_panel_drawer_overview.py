@@ -66,11 +66,13 @@ def test_the_actions_bar_sticks_to_the_top_once_the_block_scrolls_away():
 
 def test_state_is_a_grid_of_tiles_with_raw_json_and_every_entity_behind_disclosures():
     state = DEVICES[DEVICES.index("function stateBlock("):DEVICES.index("function identityBlock(")]
-    assert 'class="stats"' in state and 'class="stat-k"' in state and 'class="stat-v' in state
+    tile = DEVICES[DEVICES.index("function statTile("):DEVICES.index("const advancedBanner")]
+    assert 'class="stats"' in state and "statTile(" in state
+    assert 'class="stat-k"' in tile and 'class="stat-v' in tile
     assert "<summary>Raw JSON</summary>" in state and "All entities (" in state
     assert "Show every entity" not in DEVICES
     # a reading nobody has reported is Unknown, not a blank or a zero
-    assert "'Unknown'" in state and "data-k=\"unknown\"" in state
+    assert "'Unknown'" in state and "data-k=\"unknown\"" in tile
     assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in _rule(".stats")
 
 
