@@ -1,10 +1,10 @@
-import { icon } from './icons.js';
+import { icon, outlineIcon } from './icons.js';
 import { api, esc, toast } from './core.js';
 import { onAction, onChange, onSection } from './delegate.js';
 import { help } from './help.js';
-import { DEV_DETAIL, devPanel, ENTITY_SECTION, scheduleDetail } from './devices.js';
+import { DEV_DETAIL, devPanel, ENTITY_SECTION, scheduleDetail, block } from './devices.js';
 import { setEntity } from './commands.js';
-import { controlRow } from './entities.js';
+import { settingRow } from './entities.js';
 
 onAction('save-schedule', el => {
   const box = el.closest('.sched');
@@ -84,7 +84,8 @@ function schedEdit(id, target, fn, repaint = true) {
   const value = schedValue(Number(id), t);
   const next = fn(value);
   SCHEDULE_EDITS.set(schedKey(Number(id), target), next === undefined ? value : next);
-  if (repaint) repaintSchedules(Number(id));
+  SCHED_SENT.delete(schedKey(Number(id), target));
+  if (repaint) repaintSchedule(Number(id), target);
 }
 
 // A value typed into a text or number field: store the edit and reveal Save
@@ -97,18 +98,43 @@ function schedEdit(id, target, fn, repaint = true) {
 function schedEditLive(el, fn) {
   schedEdit(el.dataset.id, el.dataset.target, fn, false);
   const sched = el.closest('.sched');
-  if (!sched || sched.classList.contains('dirty')) return;
-  sched.classList.add('dirty');
-  const head = sched.querySelector('.sched-head');
-  if (head && !head.querySelector('.sched-actions'))
-    head.insertAdjacentHTML('beforeend', schedActions(el.dataset.id, el.dataset.target));
+  if (sched) markDirty(sched);
 }
 
-function repaintSchedules(id) {
-  const panel = devPanel(id);
-  const card = panel && panel.querySelector('.sched-card');
-  const d = DEV_DETAIL.get(id);
-  if (card && d) card.outerHTML = renderSchedules(d, scheduleEntities(d));
+// What the footer says and which of its buttons are live. Changed in place, because a text field being typed
+// in cannot be repainted under the cursor.
+function markDirty(sched) {
+  sched.classList.add('dirty');
+  for (const b of sched.querySelectorAll(
+    '[data-action="sched-save"], [data-action="sched-revert"]',
+  ))
+    b.disabled = false;
+  const st = sched.querySelector('.sched-status');
+  if (st) st.innerHTML = STATUS.dirty;
+}
+
+// Where a schedule stands. There is no way to read a schedule back from the device, so "in sync" is never
+// claimed: what can be said is that there are changes here, or that the last Save was sent and how.
+const STATUS = {
+  dirty:
+    '<span class="badge" data-k="attention"><span class="dot" aria-hidden="true"></span>Unsaved changes</span>',
+  queued:
+    '<span class="badge" data-k="pending"><span class="dot" aria-hidden="true"></span>Saved, waiting for the device</span>',
+  sent: '<span class="badge" data-k="pending"><span class="dot" aria-hidden="true"></span>Sent to the device</span>',
+};
+// The last Save of each schedule this session, until the next edit.
+const SCHED_SENT = new Map();
+
+function repaintSchedule(id, target) {
+  const d = DEV_DETAIL.get(Number(id));
+  const panel = devPanel(Number(id));
+  const t = d && (d.schedules || []).find(s => s.target === target);
+  const el =
+    panel &&
+    [...panel.querySelectorAll('.sched-block')].find(
+      b => b.dataset.target === target && b.dataset.id === String(id),
+    );
+  if (el && t) el.outerHTML = renderTarget(d, t);
 }
 
 // Everything routed to this card: the raw-JSON `text` entities and now the
@@ -189,51 +215,48 @@ function renderWeeklyEditor(id, t, value) {
 // is `{id, t, a1, a2}`, one portion per hopper (`t.dual`); a D4H/D4H2 is
 // `{id, t, a}` (`t.amount_key === 'a'`); other single hoppers keep `a1`. Sending the wrong key runs the feed and dispenses
 // nothing (`err_code 8`), so the control is bound to whichever the model reads.
+function stepper(dat, path, mi, field, value, label) {
+  const at = `${dat} data-path="${esc(path)}" data-idx="${esc(mi)}" data-field="${field}"`;
+  return `<span class="stepper" role="group" aria-label="${esc(label)}">
+    <button type="button" aria-label="Fewer" data-action="sched-step" data-dir="-1"${at}>−</button>
+    <input type="number" class="sched-portion" min="0" max="255" step="1" value="${esc(value)}" aria-label="${esc(label)}" data-change="sched-meal-${field}"${at}>
+    <button type="button" aria-label="More" data-action="sched-step" data-dir="1"${at}>+</button></span>`;
+}
+
 function renderFeedEditor(id, t, value) {
   const groups = Array.isArray(value.schedule) ? value.schedule : [];
   const dat = ` data-id="${esc(id)}" data-target="${esc(t.target)}"`;
-  const add = `<button class="link"${dat} data-action="sched-add-feed-group">+ Add days</button>`;
   if (!groups.length)
-    return `<p class="sub">No meals set — the feeder dispenses only when you press Feed.</p>${add}`;
-
-  return `${groups
-    .map(
-      (group, gi) => `<div class="sched-entry">
-      <div class="sched-row">
-        <span class="sched-vals">${weekdayBar(id, t.target, group.re, gi)}</span>
-        <span class="sched-acts">
-          <button class="link danger"${dat} data-idx="${esc(gi)}" data-action="sched-drop-feed-group" title="Remove these days" aria-label="Remove these days">${icon('close')}</button>
-        </span>
-      </div>
-      ${
-        (group.it || []).length
-          ? (group.it || [])
-              .map(
-                (meal, mi) => `<div class="sched-row">
-        <span class="sched-vals">
-          <input type="time" value="${esc(secToClock(meal.t))}" data-change="sched-meal-time"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}">
-          <label class="sw-inline"><span>${t.dual ? 'Hopper 1' : t.amount_key === 'a' ? 'Amount' : 'Portions'}</span>
-            <input type="number" class="sched-portion" min="0" max="255" step="1" value="${esc(t.amount_key === 'a' ? (meal.a ?? meal.a1 ?? 0) : (meal.a1 ?? 0))}" data-change="${t.amount_key === 'a' ? 'sched-meal-a' : 'sched-meal-a1'}"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}"></label>
-          ${
-            t.dual
-              ? `<label class="sw-inline"><span>Hopper 2</span>
-            <input type="number" class="sched-portion" min="0" max="255" step="1" value="${esc(meal.a2 ?? 0)}" data-change="sched-meal-a2"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}"></label>`
-              : ''
-          }
-        </span>
-        <span class="sched-acts">
-          <button class="link danger"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}" data-action="sched-drop-meal" title="Remove this meal" aria-label="Remove this meal">${icon('close')}</button>
-        </span>
-      </div>`,
-              )
-              .join('')
-          : '<p class="sub">No meals on these days.</p>'
-      }
-      <button class="link"${dat} data-path="${esc(gi)}" data-action="sched-add-meal">+ Add meal</button>
-    </div>`,
-    )
-    .join('')}
-    ${add}`;
+    return `<p class="sub">No meals set. The feeder dispenses only when you press Feed.</p>`;
+  const perGroupAdd = groups.length > 1;
+  return groups
+    .map((group, gi) => {
+      const meals = group.it || [];
+      const rows = meals
+        .map((meal, mi) => {
+          const key = t.amount_key === 'a' ? 'a' : 'a1';
+          const unit = t.dual
+            ? 'portions, hopper 1 and 2'
+            : t.amount_key === 'a'
+              ? 'amount'
+              : 'portions';
+          return `<div class="meal-row">
+        <input type="time" class="meal-time" value="${esc(secToClock(meal.t))}" aria-label="Meal ${esc(mi + 1)} time" data-change="sched-meal-time"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}">
+        <div class="meal-amt">${stepper(dat, gi, mi, key, t.amount_key === 'a' ? (meal.a ?? meal.a1 ?? 0) : (meal.a1 ?? 0), t.dual ? 'Hopper 1' : 'Portions')}${
+          t.dual ? stepper(dat, gi, mi, 'a2', meal.a2 ?? 0, 'Hopper 2') : ''
+        }<span class="xs mut">${unit}</span></div>
+        <button type="button" class="act icon-btn" data-action="sched-drop-meal"${dat} data-path="${esc(gi)}" data-idx="${esc(mi)}" title="Remove this meal" aria-label="Remove meal ${esc(mi + 1)}">${outlineIcon('trash')}</button>
+      </div>`;
+        })
+        .join('');
+      return `<div class="sched-group">
+      <div class="group-head"><span class="group-label">Days</span>${weekdayBar(id, t.target, group.re, gi)}
+        <button type="button" class="act icon-btn" data-action="sched-drop-feed-group"${dat} data-idx="${esc(gi)}" title="Remove these days and their meals" aria-label="Remove these days">${outlineIcon('trash')}</button></div>
+      ${rows || '<p class="sub">No meals on these days.</p>'}
+      ${perGroupAdd ? `<button type="button" class="act" data-action="sched-add-meal"${dat} data-path="${esc(gi)}">${icon('plus')}Add meal</button>` : ''}
+    </div>`;
+    })
+    .join('');
 }
 
 // `type` 0 is a cleaning and 1 a deodorizing, and BOTH live in one array — so
@@ -282,14 +305,6 @@ function renderPointsEditor(id, t, value) {
     .join('');
 }
 
-// A dirty schedule's Save/Discard pair. Also injected in place by schedEditLive
-// when a text field is edited, so it is a function rather than inline markup.
-function schedActions(id, target) {
-  const dat = ` data-id="${esc(id)}" data-target="${esc(target)}"`;
-  return `<span class="sched-actions"><button class="act"${dat} data-action="sched-save">Save</button>
-    <button class="link"${dat} data-action="sched-revert">Discard</button></span>`;
-}
-
 function invalidScheduleControl(input, message) {
   // Live edits intentionally do not repaint: doing so destroys a time field
   // halfway through typing. That also means an invalid visual value can be
@@ -327,59 +342,79 @@ function validateScheduleControls(saveButton) {
   return true;
 }
 
+// The footer every schedule ends with: what can be added, where it stands, and the two ways out. Save and
+// Discard are always there and only live once something has changed, so the way to send a change to the
+// device is never behind a disclosure.
+function schedFoot(id, t, dirty, value) {
+  const dat = ` data-id="${esc(id)}" data-target="${esc(t.target)}"`;
+  let add = '';
+  if (t.kind === 'feed') {
+    const groups = Array.isArray(value.schedule) ? value.schedule : [];
+    const one = groups.length === 1;
+    add = `${one ? `<button type="button" class="act"${dat} data-path="0" data-action="sched-add-meal">${icon('plus')}Add meal</button>` : ''}<button type="button" class="act"${dat} data-action="sched-add-feed-group">${icon('plus')}Add days</button>`;
+  } else if (t.kind === 'ranges')
+    add = `<button type="button" class="act"${dat} data-action="sched-add-range">${icon('plus')}Add period</button>`;
+  else if (t.kind === 'weekly')
+    add = `<button type="button" class="act"${dat} data-action="sched-add-weekly">${icon('plus')}Add entry</button>`;
+  const sent = SCHED_SENT.get(schedKey(id, t.target));
+  const status = dirty ? STATUS.dirty : sent ? STATUS[sent] : '';
+  return `<div class="sched-foot">${add}<span class="od-fill"></span><span class="sched-status" role="status">${status}</span>
+    <button type="button" class="act"${dat} data-action="sched-revert"${dirty ? '' : ' disabled'}>Discard</button>
+    <button type="button" class="act primary"${dat} data-action="sched-save"${dirty ? '' : ' disabled'}>Save to device</button></div>`;
+}
+
+function renderTarget(d, t) {
+  const value = schedValue(d.id, t);
+  const dirty = SCHEDULE_EDITS.has(schedKey(d.id, t.target));
+  let body;
+  if (t.kind === 'ranges') body = renderRangesEditor(d.id, t, value);
+  else if (t.kind === 'weekly') body = renderWeeklyEditor(d.id, t, value);
+  else if (t.kind === 'points') body = renderPointsEditor(d.id, t, value);
+  else body = renderFeedEditor(d.id, t, value);
+  return block(
+    d.id,
+    t.name,
+    `<div class="sched${dirty ? ' dirty' : ''}" data-target="${esc(t.target)}">${body}${schedFoot(d.id, t, dirty, value)}</div>`,
+    {
+      sub: t.kind === 'feed' ? 'Times are in the device timezone.' : '',
+      cls: 'sched-block',
+      attr: `data-id="${esc(d.id)}" data-target="${esc(t.target)}"`,
+    },
+  );
+}
+
 function renderSchedules(d, sectionEntities) {
   const targets = d.schedules || [];
   const all = sectionEntities || [];
-  // Two different shapes share this card. A `time` entity is one moment; a
-  // schedule target is a list of ranges. They are the same question to the
-  // person reading it, and different enough underneath that the units are
-  // spelled out rather than left to be inferred from the controls.
   const times = all.filter(e => e.component === 'time');
   const texts = all.filter(e => e.component !== 'time');
   if (!targets.length && !all.length) return '';
-  const editors = targets
-    .map(t => {
-      const value = schedValue(d.id, t);
-      const dirty = SCHEDULE_EDITS.has(schedKey(d.id, t.target));
-      let body;
-      if (t.kind === 'ranges') body = renderRangesEditor(d.id, t, value);
-      else if (t.kind === 'weekly') body = renderWeeklyEditor(d.id, t, value);
-      else if (t.kind === 'points') body = renderPointsEditor(d.id, t, value);
-      else body = renderFeedEditor(d.id, t, value);
-      // Save appears only once there is something to save. Five permanent Save
-      // buttons in one card read as five things demanding attention; a button
-      // that shows up when you have changed something reads as one.
-      return `<div class="sched${dirty ? ' dirty' : ''}">
-      <div class="sched-head"><span class="sched-name">${esc(t.name)}</span>
-        ${dirty ? schedActions(d.id, t.target) : ''}</div>
-      ${body}</div>`;
-    })
-    .join('');
-
-  return `<div class="card sched-card"><h3>Schedules${help(
-    'The device runs these on its own clock — this app answers when it asks. Times are local, and nothing is set for you: a schedule you have not filled in is empty, and the device is simply not restricted. A period that ends before it starts runs through midnight, which is normal and is how PetKit’s own app writes quiet hours.',
-  )}</h3>
-    ${
-      times.length
-        ? `<div class="ctrls">${times.map(e => controlRow(d.id, e)).join('')}</div>
-    <p class="sub">Those two are a single time of day. The periods below are RANGES — a start and an end — which is why they look different.</p>`
-        : ''
-    }
-    <div class="sched-grid">${editors}</div>
-    ${
-      texts.length
-        ? `<details class="sched-raw"><summary>Raw JSON</summary>
-      <p class="sub">What the device is actually served. Also the only way to edit a shape the
-        editor above does not know — nothing here rewrites a field it does not understand.</p>
-      ${texts
-        .map(
-          e => `<div class="sched"><div class="sched-head"><span class="sched-name">${esc(e.name)}</span></div>
+  // A `time` entity is one moment of the day and a schedule target is a list of ranges — the same question to
+  // the person reading, different enough underneath that the units are spelled out.
+  const timesBlock = times.length
+    ? block(d.id, 'Times of day', times.map(e => settingRow(d.id, e)).join(''), {
+        sub: 'Each is a single time of day. The periods in the schedules are ranges, a start and an end, which is why they look different.',
+      })
+    : '';
+  // The raw JSON is the way to edit a shape the editors do not know, so it stays — in Advanced, where the
+  // other raw things are, rather than between the cards a person actually uses.
+  const raw = texts.length
+    ? `<!--tab:advanced-->${block(
+        d.id,
+        'Raw schedules',
+        texts
+          .map(
+            e => `<div class="sched"><div class="sched-head"><span class="sched-name">${esc(e.name)}</span></div>
         <textarea class="sched-json" rows="4" data-id="${esc(d.id)}" data-key="${esc(e.key)}">${esc(typeof e.value === 'string' ? e.value : JSON.stringify(e.value ?? '', null, 2))}</textarea>
-        <button class="ghost act" data-action="save-schedule" data-id="${esc(d.id)}" data-key="${esc(e.key)}">Save ${esc(e.name)}</button></div>`,
-        )
-        .join('')}</details>`
-        : ''
-    }</div>`;
+        <button class="act" data-action="save-schedule" data-id="${esc(d.id)}" data-key="${esc(e.key)}">Save ${esc(e.name)}</button></div>`,
+          )
+          .join(''),
+        {
+          sub: 'What the device is actually served. Nothing here rewrites a field it does not understand.',
+        },
+      )}<!--tab:settings-->`
+    : '';
+  return `${targets.map(t => renderTarget(d, t)).join('')}${timesBlock}${raw}`;
 }
 
 // The Schedules card is part of a device panel, and `devices.js` draws it —
@@ -561,7 +596,16 @@ onChange('sched-meal-a', el => mealAmount(el, 'a'));
 
 onAction('sched-revert', el => {
   SCHEDULE_EDITS.delete(schedKey(Number(el.dataset.id), el.dataset.target));
-  repaintSchedules(Number(el.dataset.id));
+  repaintSchedule(Number(el.dataset.id), el.dataset.target);
+  toast('Changes discarded');
+});
+// The − and + beside a portion count. The field is a real number input (so Save validates it like any other),
+// and these only move it by one inside 0 to 255.
+onAction('sched-step', el => {
+  const box = el.parentElement.querySelector('input');
+  const next = Math.max(0, Math.min(255, (Number(box.value) || 0) + Number(el.dataset.dir)));
+  box.value = next;
+  box.dispatchEvent(new Event('change', { bubbles: true }));
 });
 onAction('sched-save', async el => {
   const id = Number(el.dataset.id),
@@ -577,9 +621,10 @@ onAction('sched-save', async el => {
     });
     if (res && res.error) return toast(res.error);
     SCHEDULE_EDITS.delete(schedKey(id, target));
-    toast(
-      `Saved — ${res && res.delivered === 'mqtt' ? 'sent to the device' : 'the device picks it up on its next poll'}`,
-    );
+    const viaMqtt = res && res.delivered === 'mqtt';
+    SCHED_SENT.set(schedKey(id, target), viaMqtt ? 'sent' : 'queued');
+    toast(viaMqtt ? 'Sent to the device' : 'Saved. The device picks it up on its next poll');
+    repaintSchedule(id, target);
     scheduleDetail(id);
   } catch (e) {
     toast('Save failed: ' + e.message);

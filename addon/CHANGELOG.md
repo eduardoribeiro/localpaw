@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.34.0
+
+- **The device drawer's Settings tab follows the design (LPW-180, design review LPW-176).** Every card is now a
+  block that folds from its chevron, with the same spacing as the Overview. **Controls** is a list: each setting
+  has its name and a line saying what it does on the left and its switch, choice or number on the right (a
+  number's Set button appears only once it differs from the device's, so a click on the arrows is never a
+  write), and under the control a line says where the last write stands: waiting for the device to ask for it,
+  sent, the device replied, or **confirmed by its report**. That line follows the command's receipt and says
+  only what the receipt does; a write over MQTT stays at "Sent" because the broker reports nothing. The
+  **Feeding schedule** is the weekdays on top and one row per meal (time, portions with − and + for each hopper,
+  a bin), with **Add meal** and **Add days** in a footer that also holds the status (*Unsaved changes*, then
+  *Saved, waiting for the device* or *Sent to the device*), **Discard** and **Save to device**. Save used to
+  appear only after an edit and the raw JSON sat in the same card; the JSON is now under Advanced. The other
+  schedules get the same footer. **Timezone**, **Sounds**, **Deferred feeds** and **Bluetooth accessories** are
+  rows and lists in the same layout: a deferred feed can be cancelled from its row, and each paired accessory
+  has a button that opens its drawer. The Settings cards follow the design's order. The card that was called BLE
+  accessories is now Bluetooth accessories.
+
 ## 3.33.0
 
 - **The device drawer's frame and its Overview tab follow the design (LPW-180, design review LPW-176).** This

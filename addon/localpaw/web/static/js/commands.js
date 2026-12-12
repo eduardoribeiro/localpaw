@@ -1,6 +1,6 @@
 import { api, toast } from './core.js';
 import { onAction, onChange } from './delegate.js';
-import { PENDING_EDITS, editKey } from './entities.js';
+import { PENDING_EDITS, editKey, watchReceipt } from './entities.js';
 import { loadDevices, scheduleRefresh, scheduleDetail } from './devices.js';
 
 onChange('set-entity-switch', el =>
@@ -95,6 +95,7 @@ async function setEntity(id, key, value, onAccepted, kind) {
     r => {
       if (r.ok) {
         if (onAccepted) onAccepted();
+        watchReceipt(id, key, r);
       } else if (hold) {
         PENDING_EDITS.delete(editKey(id, key));
       }

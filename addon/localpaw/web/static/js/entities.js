@@ -1,4 +1,4 @@
-import { esc } from './core.js';
+import { api, esc } from './core.js';
 import { onInput } from './delegate.js';
 import { fmtEntityValue } from './format.js';
 import { help } from './help.js';
@@ -35,6 +35,120 @@ const ENTITY_HELP = {
   vomit_detection:
     'Watches for vomiting. A detection result carries a `vomit_info` list, which stays empty while this is off.',
 };
+
+//: One line under a control's name, keyed by entity key — what it does, in the owner's words. Kept here
+//: and not in the entity definitions because it is panel copy: Home Assistant never sees it. An entity
+//: with no entry simply has no line; a guess would be worse than a gap, so only what the name and the
+//: firmware notes settle is written.
+const ENTITY_DESC = {
+  auto_work: 'Cleans by itself after a visit.',
+  child_lock: 'Locks the buttons on the device.',
+  display: 'Turns the display on the device on or off.',
+  disturb_mode: 'Keeps the device quiet during its do-not-disturb hours.',
+  deep_clean: 'Runs a longer, more thorough cleaning cycle.',
+  bury: 'Covers the waste with litter after a cleaning.',
+  fixed_time_clear: 'Cleans at set times of day, chosen under Schedules.',
+  auto_spray: 'Deodorizes after a visit.',
+  fixed_time_spray: 'Deodorizes at set times of day, chosen under Schedules.',
+  deep_spray: 'Runs a longer deodorizing cycle.',
+  camera: 'Turns the camera on or off.',
+  microphone: 'Turns the microphone on or off.',
+  night_vision: 'Lets the camera see in the dark.',
+  video_timestamp: 'Prints the time on recorded video.',
+  time_display: 'Prints the time on recorded video.',
+  voice_prompt: 'Plays spoken prompts on the device.',
+  voice_disturb_mode: 'Mutes spoken prompts during do-not-disturb hours.',
+  food_warn: 'Alerts when the food is running low.',
+  indicator_light: 'The status light on the device.',
+  feed_sound: 'Plays a sound when food is dispensed.',
+  feed_picture: 'Takes a picture at each feed.',
+  eat_video: 'Records a video while the pet eats.',
+  clean_water_lack_light: 'Lights up when the clean water is low.',
+  clean_water_empty_light: 'Lights up when the clean water is empty.',
+  waste_water_full_light: 'Lights up when the waste water tank is full.',
+  sand_type: 'The kind of litter in the box.',
+  cleaning_delay: 'How long the device waits after a visit before it cleans.',
+  cleaning_interval: 'How long to wait before cleaning again.',
+  flow_mode: 'How the fountain moves the water.',
+  voice_language: 'The language of the spoken prompts.',
+  volume: 'How loud the device’s sounds are.',
+  water_change_cycle: 'Days between draining and refilling.',
+  flush_cycle: 'Days between draining and flushing.',
+  water_change_time: 'The time of day it drains and refills.',
+  flush_time: 'The time of day it drains and flushes.',
+  // The media switches in the Media block, keyed by capability.
+  fullVideo: 'Stops the device uploading the full recording.',
+  eventImage: 'Stops the device uploading a snapshot for each event.',
+  highLight: 'Stops the device uploading highlight clips.',
+  dynamicVideo: 'Stops the device uploading motion clips.',
+};
+
+//: What a control says about the write it just made, keyed "<id>:<key>". This is the command receipt
+//: (ADR-0008) and nothing else: `confirmed` is shown only when a report from the device showed the effect,
+//: and a transport with no way to hear back stays at "Sent". The map outlives a repaint, so the line does
+//: not vanish when the panel redraws; `watchReceipt` keeps it current.
+const RECEIPTS = new Map();
+const RECEIPT_TEXT = {
+  requested: ['pending', 'Sending…'],
+  queued: ['pending', 'Waiting for the device to ask for it'],
+  sent: ['sent', 'Sent to the device'],
+  acknowledged: ['sent', 'The device replied'],
+  confirmed: ['ok', 'Confirmed by its report'],
+  failed: ['fail', 'The device did not accept it'],
+  rejected: ['fail', 'Refused before sending'],
+  expired: ['fail', 'Dropped — it waited too long'],
+  unknown: ['sent', 'Sent, no answer yet'],
+};
+const receiptKey = (id, key) => id + ':' + key;
+function receiptHtml(id, key) {
+  const r = RECEIPTS.get(receiptKey(id, key));
+  const [kind, text] = (r && RECEIPT_TEXT[r.state]) || [];
+  return `<span class="rcpt" data-rk="${esc(receiptKey(id, key))}"${kind ? ` data-s="${kind}"` : ' hidden'} role="status">${text ? esc(text) : ''}</span>`;
+}
+function paintReceipt(rk) {
+  const r = RECEIPTS.get(rk);
+  for (const el of document.querySelectorAll('.rcpt')) {
+    if (el.dataset.rk !== rk) continue;
+    const [kind, text] = (r && RECEIPT_TEXT[r.state]) || [];
+    el.hidden = !text;
+    if (kind) el.dataset.s = kind;
+    else delete el.dataset.s;
+    el.textContent = text || '';
+  }
+}
+const RECEIPT_DONE = new Set(['confirmed', 'failed', 'rejected', 'expired']);
+// Follow the receipt a write returned until it settles (or two minutes pass), repainting just its line.
+// A confirmed one fades after a few seconds; a failed one stays until the next write, because that is the
+// one worth noticing.
+async function watchReceipt(id, key, response) {
+  if (!response || !response.request_id) return;
+  const rk = receiptKey(id, key);
+  const mine = response.request_id;
+  RECEIPTS.set(rk, { request_id: mine, state: response.state || 'sent' });
+  paintReceipt(rk);
+  for (let i = 0; i < 60; i++) {
+    const cur = RECEIPTS.get(rk);
+    if (!cur || cur.request_id !== mine) return; // a newer write took over
+    if (RECEIPT_DONE.has(cur.state)) break;
+    await new Promise(r => setTimeout(r, 2000));
+    const got = await api('commands/' + encodeURIComponent(mine));
+    const now = RECEIPTS.get(rk);
+    if (!now || now.request_id !== mine) return;
+    if (got && got.state) {
+      now.state = got.state;
+      paintReceipt(rk);
+    }
+  }
+  const last = RECEIPTS.get(rk);
+  if (last && last.request_id === mine && last.state === 'confirmed')
+    setTimeout(() => {
+      const again = RECEIPTS.get(rk);
+      if (again && again.request_id === mine) {
+        RECEIPTS.delete(rk);
+        paintReceipt(rk);
+      }
+    }, 8000);
+}
 
 //: Values typed into a number control but not yet sent, keyed "<id>:<key>".
 //
@@ -163,4 +277,73 @@ function controlRow(id, e, kind) {
     <span class="cn"><select class="${pending !== undefined ? 'dirty' : ''}" data-change="set-entity-select" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}>${opts}</select></span></label>`;
 }
 
-export { entityTable, controlRow, PENDING_EDITS, editKey };
+// A setting in the drawer: the name and what it does on the left, the control on the right, and under the
+// control the receipt of the last write. The same switch, select, number and time as `controlRow`, laid out
+// the way the concept's `.setrow` is.
+function settingRow(id, e, kind, { desc, disabled = false } = {}) {
+  const key = e.key;
+  const k = kind ? ` data-kind="${esc(kind)}"` : '';
+  const dom = 'c-' + String(id).replace(/\W/g, '') + '-' + String(key).replace(/\W/g, '');
+  const pk = editKey(id, key);
+  let pending = PENDING_EDITS.get(pk);
+  if (pending !== undefined && pendingMatchesDevice(pending, e)) {
+    PENDING_EDITS.delete(pk);
+    pending = undefined;
+  }
+  const dirty = pending !== undefined ? ' dirty' : '';
+  const dis = disabled ? ' disabled' : '';
+  let ctl;
+  let hint = '';
+  if (e.component === 'switch') {
+    const on =
+      pending !== undefined
+        ? String(pending).toUpperCase() === 'ON'
+        : e.value === 1 || e.value === true || e.value === '1';
+    ctl = `<label class="sw"><input type="checkbox" id="${dom}" ${on ? 'checked' : ''}${dis} class="${dirty.trim()}" data-change="set-entity-switch" data-id="${esc(id)}" data-key="${esc(key)}"${k}><span class="sl"></span></label>`;
+  } else if (e.component === 'number') {
+    if (e.min != null && e.max != null)
+      hint = `${esc(e.min)} to ${esc(e.max)}${e.unit ? ' ' + esc(e.unit) : ''}`;
+    else if (e.unit) hint = esc(e.unit);
+    const shown = pending !== undefined ? pending : (e.value ?? '');
+    ctl = `<span class="cn"><input type="number" id="${dom}" class="inp-num${dirty}"${dis} value="${esc(shown)}" min="${esc(e.min)}" max="${esc(e.max)}" step="${esc(e.step)}"
+        data-input="entity-number" data-id="${esc(id)}" data-key="${esc(key)}" data-device-value="${esc(e.value ?? '')}">
+      <button type="button" class="act set-btn" data-action="set-entity-number" data-id="${esc(id)}" data-key="${esc(key)}"${k}>Set</button></span>`;
+  } else if (e.component === 'time') {
+    const device = secondsToClock(e.value);
+    const shown = pending !== undefined ? pending : device;
+    ctl = `<span class="cn"><input type="time" id="${dom}" step="${esc(e.step || 60)}" class="${dirty.trim()}"${dis} value="${esc(shown)}"
+        data-input="entity-number" data-id="${esc(id)}" data-key="${esc(key)}" data-device-value="${esc(device)}">
+      <button type="button" class="act set-btn" data-action="set-entity-time" data-id="${esc(id)}" data-key="${esc(key)}"${k}>Set</button></span>`;
+  } else {
+    const values =
+      e.option_values && e.option_values.length
+        ? e.option_values
+        : (e.options || []).map((_, idx) => idx);
+    const sel =
+      pending !== undefined
+        ? (e.options || []).findIndex(o => String(o) === String(pending))
+        : values.findIndex(v => String(v) === String(e.value));
+    const opts = (e.options || [])
+      .map((o, idx) => `<option ${idx === sel ? 'selected' : ''}>${esc(o)}</option>`)
+      .join('');
+    ctl = `<span class="cn"><select id="${dom}" class="${dirty.trim()}"${dis} data-change="set-entity-select" data-id="${esc(id)}" data-key="${esc(key)}"${k}>${opts}</select></span>`;
+  }
+  const text = desc !== undefined ? desc : ENTITY_DESC[key] || '';
+  const h = [text ? esc(text) : '', hint ? `<span class="mut">${hint}</span>` : '']
+    .filter(Boolean)
+    .join(' ');
+  const help_ = ENTITY_HELP[key] ? help(ENTITY_HELP[key]) : '';
+  return `<div class="setrow"><div class="od-fill"><label class="t" for="${dom}">${esc(e.name)}${help_}</label>${h ? `<div class="h">${h}</div>` : ''}</div>
+    <div class="ctl">${ctl}${receiptHtml(id, key)}</div></div>`;
+}
+
+export {
+  entityTable,
+  controlRow,
+  settingRow,
+  PENDING_EDITS,
+  editKey,
+  ENTITY_DESC,
+  watchReceipt,
+  receiptHtml,
+};
