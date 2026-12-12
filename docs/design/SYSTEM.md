@@ -73,9 +73,10 @@ Each is a ticket, a release and a screen-checked PR.
 | 1 | LPW-164 | 3.23.0 | Tokens, icons, header tabs, bottom bar, buttons, no emoji |
 | 2 | LPW-165 | 3.24.0 | Devices page and cards |
 | 3 | LPW-166 | 3.25.0 | Device drawer, capability-driven for every manufacturer |
-| 4-5 | LPW-167 | 3.26.0 | Settings with Preferences, Activity, Pets, Add device wizard |
+| 4-5 | LPW-167 | 3.26.0 | Activity, Pets, Add device wizard tabs and icons (Preferences moved to LPW-155) |
 | 6 | LPW-168 | 3.27.0 | Phone and accessibility pass, sign-in, states, Ingress |
-| follow-up | LPW-170, LPW-171, LPW-172, LPW-173 | 3.28.0-3.31.0 | Inner blocks of the drawer tabs; reasons for disabled actions |
+| follow-up | LPW-170, LPW-171, LPW-172, LPW-173 | 3.28.0-3.32.0 | Inner blocks of the drawer tabs; reasons for disabled actions; `styles.css` cleanup; drawer offline warning |
+| follow-up | LPW-174 | open | Camera and AI drawer blocks checked on a real device (hardware) |
 
 ## Verification owed at each stage
 
