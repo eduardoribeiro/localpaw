@@ -33,8 +33,8 @@ def test_nothing_is_saved_until_the_test_passed_and_a_known_accessory_is_switche
 
 def test_the_accessory_page_has_a_connection_card_to_switch_transport():
     dev = (JS / "devices.js").read_text()
-    assert "function connectionCard(a)" in dev and "onAction('ble-set-transport'" in dev
-    assert "'Reached through' : 'Relayed by'" in dev
+    assert "function connectionBlock(a)" in dev and "onAction('ble-set-transport'" in dev
+    assert "direct ? 'Reached through' : 'Relayed by'" in dev
     assert "Use the Bluetooth proxy" in dev
 
 

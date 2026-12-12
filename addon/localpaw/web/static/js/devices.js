@@ -146,11 +146,7 @@ async function loadDevices() {
     PLCARDS.set(String(c.id), c);
     // Only the open drawer is painted: a hidden one is painted when it opens.
     if (!panel.open) continue;
-    if (!typingIn(panel)) {
-      const wasTab = !!document.activeElement.closest('.dtabs');
-      panel.querySelector('.devbody').innerHTML = plBody(c);
-      refocusTab(wasTab);
-    }
+    if (!typingIn(panel)) paintBody(panel, plBody(c));
     loadPlHistory(c);
   }
   for (const a of ACCESSORIES) {
@@ -161,12 +157,20 @@ async function loadDevices() {
     // No lazy detail fetch: /api/ble already carries the whole accessory,
     // entities and resolved values included.
     panel.querySelector('summary').innerHTML = accSummary(a);
-    if (panel.open && !typingIn(panel)) {
-      const wasTab = !!document.activeElement.closest('.dtabs');
-      panel.querySelector('.devbody').innerHTML = accBody(a);
-      refocusTab(wasTab);
-    }
+    if (panel.open && !typingIn(panel)) paintBody(panel, accBody(a));
   }
+}
+
+// Put a drawer's markup in its body and carry what a repaint would otherwise lose: the keyboard's place on the
+// tab bar and whether the sticky Actions bar is showing.
+function paintBody(panel, html) {
+  const body = panel.querySelector('.devbody');
+  if (!body) return;
+  const wasTab = !!document.activeElement.closest('.dtabs');
+  const wasStuck = !!body.querySelector('.pin-bar.is-stuck');
+  body.innerHTML = html;
+  refocusTab(wasTab);
+  setupPin(body, wasStuck);
 }
 
 const devPanel = id =>
@@ -188,12 +192,12 @@ onAction('copy-url', el => {
 
 onAction('ble-read-now', async el => {
   // A direct read waits for a Bluetooth connection, which can take half a minute: say so, and say how it ended.
-  const label = el.textContent;
+  const label = el.innerHTML;
   el.disabled = true;
   el.textContent = 'Reading…';
   const r = await api('ble/' + el.dataset.id + '/poll', { method: 'POST' });
   el.disabled = false;
-  el.textContent = label;
+  el.innerHTML = label;
   if (r && r.ok)
     toast(
       r.via === 'bluetooth proxy'
@@ -210,7 +214,7 @@ onToggle('pl-panel', el => {
   }
   const c = PLCARDS.get(el.dataset.id);
   if (!c) return;
-  el.querySelector('.devbody').innerHTML = plBody(c);
+  paintBody(el, plBody(c));
   loadPlHistory(c);
 });
 onToggle('acc-panel', el => {
@@ -219,7 +223,7 @@ onToggle('acc-panel', el => {
   if (!el.open) TAB_OF.delete(el.dataset.id);
   if (el.open) {
     const a = ACCESSORIES.find(x => x.petkit_id === id);
-    if (a) el.querySelector('.devbody').innerHTML = accBody(a);
+    if (a) paintBody(el, accBody(a));
   }
 });
 
@@ -292,62 +296,88 @@ function plReceiptText(serial, key) {
 }
 // Update one control's text and button at once, without waiting for the next full redraw.
 function plPaint(serial, control) {
-  const span = document.querySelector(
-    '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-receipt="' + control + '"]',
-  );
-  if (span) {
+  const panel = '.plpanel[data-id="' + CSS.escape(serial) + '"] ';
+  for (const span of document.querySelectorAll(panel + '[data-receipt="' + control + '"]')) {
     span.innerHTML = plReceiptHtml(serial, control);
     const r0 = PL_RECEIPTS.get(serial + ':' + control);
     if (r0) span.dataset.s = r0.state;
   }
-  const btn = document.querySelector(
-    '.plpanel[data-id="' + CSS.escape(serial) + '"] [data-control="' + control + '"]',
-  );
   const r = PL_RECEIPTS.get(serial + ':' + control);
-  if (btn) btn.disabled = !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
+  for (const btn of document.querySelectorAll(panel + '[data-control="' + control + '"]'))
+    btn.disabled = !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
 }
-function plControls(c) {
+// What can be pressed on a Petlibro device, as the Actions block's list: a fountain's pump and light (each a
+// button saying what it will do), or a feeder's Feed now. A button for a switch shows what the device
+// reports, so it moves a moment after the command is accepted.
+const plBusy = (c, key) => {
+  const r = PL_RECEIPTS.get(c.id + ':' + key);
+  return !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
+};
+function plActionList(c) {
   const readings = (c.petlibro || {}).readings || {};
-  const rows = PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean');
-  if (!rows.length || c.category !== 'fountain') return '';
-  const offline = !c.online;
-  return `<h4>Controls</h4>
-    <table class="kv"><tbody>${rows
-      .map(k => {
-        const on = readings[k.reading];
-        const pending = PL_RECEIPTS.get(c.id + ':' + k.key);
-        const busy = pending && ['requested', 'sent', 'acknowledged'].includes(pending.state);
-        return `<tr><th>${esc(k.label)}</th><td>
-          <button class="act ghost" role="switch" aria-checked="${on}" data-action="petlibro-control"
-            data-serial="${esc(c.id)}" data-control="${k.key}" data-on="${!on}"${offline || busy ? ' disabled' : ''}>
-            ${esc(on ? k.on : k.off)} — turn ${on ? 'off' : 'on'}</button>
-          <span class="receipt" role="status" data-receipt="${k.key}" data-s="${esc((PL_RECEIPTS.get(c.id + ':' + k.key) || {}).state || '')}">${plReceiptHtml(c.id, k.key)}</span></td></tr>`;
-      })
-      .join('')}</tbody></table>
-    <p class="mut">${
-      offline
-        ? 'The fountain is not connected, so nothing is sent.'
-        : 'The switch shows what the fountain reports, so it moves a moment after the command is accepted.'
-    }</p>`;
-}
-function plFeed(c) {
+  if (c.category === 'fountain')
+    return PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean').map(k => {
+      const on = readings[k.reading];
+      return {
+        key: k.key,
+        name: `${on ? 'Turn ' + k.label.toLowerCase() + ' off' : 'Turn ' + k.label.toLowerCase() + ' on'}`,
+        icon: k.key === 'pump' ? 'water' : 'bulb',
+        group: 'Controls',
+        disabled: !c.online || plBusy(c, k.key),
+        attrs: `data-action="petlibro-control" data-serial="${esc(c.id)}" data-control="${k.key}" data-on="${!on}"`,
+        state: on ? k.on : k.off,
+        label: k.label,
+      };
+    });
   const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
-  if (c.category !== 'feeder' || limit < 1) return '';
-  const busy = PL_RECEIPTS.get(c.id + ':feed_now');
-  const waiting = busy && ['requested', 'sent', 'acknowledged'].includes(busy.state);
-  const options = Array.from(
-    { length: limit },
-    (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
-  ).join('');
-  return `<h4>Feed now</h4>
-    <p><label>Portions <select data-feed-portions="${esc(c.id)}">${options}</select></label>
-      <button class="act ghost" data-action="petlibro-feed" data-serial="${esc(c.id)}"${c.online && !waiting ? '' : ' disabled'}>Feed now</button>
-      <span class="receipt" role="status" data-receipt="feed_now" data-s="${esc((PL_RECEIPTS.get(c.id + ':feed_now') || {}).state || '')}">${plReceiptHtml(c.id, 'feed_now')}</span></p>
-    <p class="mut">${
-      c.online
-        ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
-        : 'The feeder is not connected, so nothing is sent.'
-    }</p>`;
+  if (c.category === 'feeder' && limit >= 1)
+    return [
+      {
+        key: 'feed_now',
+        name: 'Feed now',
+        icon: 'bowl',
+        group: 'Feeding',
+        primary: true,
+        disabled: !c.online || plBusy(c, 'feed_now'),
+        attrs: `data-action="petlibro-feed" data-serial="${esc(c.id)}" data-control="feed_now"`,
+      },
+    ];
+  return [];
+}
+function plActionsBlock(c) {
+  const list = plActionList(c);
+  if (!list.length) return '';
+  const id = 'p' + c.id;
+  const receipt = key =>
+    `<span class="receipt" role="status" data-receipt="${key}" data-s="${esc((PL_RECEIPTS.get(c.id + ':' + key) || {}).state || '')}">${plReceiptHtml(c.id, key)}</span>`;
+  let extra;
+  let sub;
+  if (c.category === 'fountain') {
+    extra = list
+      .map(
+        a =>
+          `<div class="setrow"><div class="od-fill"><div class="t">${esc(a.label)}</div><div class="h">Reported ${esc(a.state)}.</div></div><div class="ctl">${receipt(a.key)}</div></div>`,
+      )
+      .join('');
+    sub = c.online
+      ? 'The button shows what the fountain reports, so it changes a moment after a command is accepted.'
+      : 'The fountain is not connected, so nothing is sent.';
+  } else {
+    const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
+    const options = Array.from(
+      { length: limit },
+      (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
+    ).join('');
+    extra = `<div class="setrow"><div class="od-fill"><label class="t" for="pl-por-${esc(c.id)}">Portions</label><div class="h">This model allows 1 to ${limit}.</div></div>
+      <div class="ctl"><select id="pl-por-${esc(c.id)}" data-feed-portions="${esc(c.id)}">${options}</select>${receipt('feed_now')}</div></div>`;
+    sub = c.online
+      ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
+      : 'The feeder is not connected, so nothing is sent.';
+  }
+  return actionsBlock({ id, actions: list }, { note: '', sub: sub }).replace(
+    '<span class="cmd-out mut"></span>',
+    extra,
+  );
 }
 // A Petlibro device's recent readings from the shared history (LPW-16). Fetched at most once a minute per device
 // and kept here, because the panel body is repainted on every refresh and would otherwise blink empty.
@@ -355,18 +385,18 @@ const PL_HISTORY = new Map();
 function plHistoryHtml(c) {
   const h = PL_HISTORY.get(String(c.id));
   if (!(c.petlibro || {}).history_id)
-    return '<p class="mut">Nothing is kept yet: water and battery are recorded from its next report.</p>';
-  if (!h) return '<p class="mut">Loading…</p>';
-  if (h.error) return `<p class="mut">History unavailable: ${esc(h.error)}</p>`;
-  if (!h.items.length) return '<p class="mut">No readings kept yet.</p>';
+    return '<p class="sub">Nothing is kept yet: water and battery are recorded from its next report.</p>';
+  if (!h) return '<p class="sub">Loading…</p>';
+  if (h.error) return `<p class="sub">History unavailable: ${esc(h.error)}</p>`;
+  if (!h.items.length) return '<p class="sub">No readings kept yet.</p>';
   const name = { 'water.level': 'Water', 'device.battery': 'Battery' };
-  return `<table class="kv"><tbody>${h.items
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Reading</th><th>Value</th></tr></thead><tbody>${h.items
     .map(
       r =>
-        `<tr><th>${esc(new Date(r.observed_at * 1000).toLocaleString())}</th><td>${esc(name[r.reading_type] || r.reading_type)}: ${esc(Math.round(r.value * 10) / 10)} ${esc(r.unit || '')}</td></tr>`,
+        `<tr><td>${esc(new Date(r.observed_at * 1000).toLocaleString())}</td><td>${esc(name[r.reading_type] || r.reading_type)}</td><td>${esc(Math.round(r.value * 10) / 10)} ${esc(r.unit || '')}</td></tr>`,
     )
-    .join('')}</tbody></table>
-    <p class="mut">Changes only, newest first. Missing history is not proof the device was idle.</p>`;
+    .join('')}</tbody></table></div>
+    <p class="sub" style="margin-top:12px">Changes only, newest first. Missing history is not proof the device was idle.</p>`;
 }
 async function loadPlHistory(c) {
   const id = (c.petlibro || {}).history_id;
@@ -385,7 +415,8 @@ async function loadPlHistory(c) {
 
 function plBody(c) {
   const p = c.petlibro || {};
-  const rows = [
+  const id = 'p' + c.id;
+  const facts = [
     ['Serial', c.id],
     ['Firmware', p.software || '—'],
     ['Hardware', p.hardware || '—'],
@@ -393,28 +424,33 @@ function plBody(c) {
     ['Last heard', c.last_seen ? relTime(c.last_seen) : 'never'],
   ];
   const readings = Object.entries(p.readings || {});
-  const controls = plControls(c) + plFeed(c);
+  const note = `<div class="banner" data-k="exp">${icon('info')}<div><b>Experimental.</b> Petlibro support is written from another project's notes and checked so far on one Dockstream 2 Cordless. Expect gaps.</div></div>`;
   return withTabs(
     String(c.id),
-    `<!--tab:overview-->
-    <div class="banner" data-k="exp">${icon('info')}<div>Petlibro support is experimental: written from another project's notes and
-      checked so far on one Dockstream 2 Cordless.</div></div>
-    ${controls ? `<div class="card">${controls}</div>` : ''}
-    <div class="card"><h4>What it reported</h4>${
+    `<!--tab:overview-->${note}
+    ${plActionsBlock(c)}
+    ${block(
+      id,
+      'What it reported',
       readings.length
-        ? `<table class="kv"><tbody>${readings
-            .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
-            .join('')}</tbody></table>`
-        : '<p class="mut">Nothing yet. It reports a few seconds after it connects.</p>'
-    }</div>
-    <div class="card"><h4>History</h4><div class="pl-history">${plHistoryHtml(c)}</div></div>
-    <!--tab:advanced-->
-    <div class="card"><h4>Device</h4><table class="kv"><tbody>${rows
-      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
-      .join('')}</tbody></table></div>
-    <div class="card danger-zone"><h4>Forget this device</h4>
-      <p class="mut">Forgetting removes it and the login LocalPaw learned for it. To use it again, add it again.</p>
-      <button type="button" class="act danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div>`,
+        ? `<div class="stats">${readings
+            .map(
+              ([k, v]) =>
+                `<div class="stat"><div class="stat-k">${esc(k)}</div><div class="stat-v${String(v).length > 12 ? ' long' : ''}">${esc(v)}</div><div class="stat-s">Device-reported</div></div>`,
+            )
+            .join('')}</div>`
+        : '<p class="sub">Nothing yet. It reports a few seconds after it connects.</p>',
+    )}
+    ${block(id, 'Facts', `<dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}
+    ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
+    <!--tab:advanced-->${note}
+    ${block(
+      id,
+      'Forget this device',
+      `<div class="setrow"><div class="od-fill"><div class="t">Forget ${esc(c.name)}</div><div class="h">Removes it and the login LocalPaw learned for it, so the device is refused until you add it again. Kept history stays.</div></div>
+        <div class="ctl"><button type="button" class="act danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div></div>`,
+      { cls: 'danger' },
+    )}`,
     false,
   );
 }
@@ -637,11 +673,11 @@ onAction('drawer-tab', el => {
   const render = () => {
     if (panel.classList.contains('accpanel')) {
       const a = ACCESSORIES.find(x => x.petkit_id === Number(panel.dataset.id));
-      if (a) panel.querySelector('.devbody').innerHTML = accBody(a);
+      if (a) paintBody(panel, accBody(a));
     } else if (panel.classList.contains('plpanel')) {
       const c = PLCARDS.get(panel.dataset.id);
       if (c) {
-        panel.querySelector('.devbody').innerHTML = plBody(c);
+        paintBody(panel, plBody(c));
         loadPlHistory(c);
       }
     } else paintPanelBody(Number(panel.dataset.id));
@@ -687,25 +723,38 @@ function directDetail(link) {
   return ' ' + parts.join(' ');
 }
 
-function connectionCard(a) {
+// How this accessory is reached, and the one switch that changes it.
+function connectionBlock(a) {
   const direct = a.transport === 'direct';
   const link = a.direct || {};
   const state = direct
     ? `Read directly through the Bluetooth proxy.${directDetail(link)}`
     : `Relayed by ${a.parent_name ? esc(a.parent_name) : 'no device'}.`;
-  let action = '';
+  const dat = ` data-id="${esc(a.petkit_id)}"`;
+  let action;
   if (direct)
     action = a.link_with
-      ? `<button class="act" data-action="ble-set-transport" data-id="${esc(a.petkit_id)}" data-transport="relay">Relay through ${esc(a.parent_name || 'its device')} again</button>`
+      ? `<button type="button" class="act"${dat} data-action="ble-set-transport" data-transport="relay">Relay through ${esc(a.parent_name || 'its device')} again</button>`
       : '<span class="mut">It was added directly, so there is no device to go back to.</span>';
   else if (a.proxy_configured)
-    action = `<button class="act" data-action="ble-set-transport" data-id="${esc(a.petkit_id)}" data-transport="direct">Use the Bluetooth proxy</button>`;
+    action = `<button type="button" class="act"${dat} data-action="ble-set-transport" data-transport="direct">Use the Bluetooth proxy</button>`;
   else
     action =
       '<span class="mut">To read it directly, set up a Bluetooth proxy (Add device, Bluetooth proxy).</span>';
-  return `<div class="card"><h3>Connection${help(
-    'A fountain accepts one Bluetooth connection at a time, so it is either relayed by a PetKit device or read directly through a proxy, never both. Switching tells the device to stop scanning for it.',
-  )}</h3><p class="sub" style="margin:0 0 10px">${state}</p><div>${action}</div></div>`;
+  return block(
+    'a' + a.petkit_id,
+    'Connection',
+    `<dl class="dl"><dt>${direct ? 'Reached through' : 'Relayed by'}</dt><dd>${
+      direct
+        ? 'Bluetooth proxy'
+        : a.parent_name
+          ? esc(a.parent_name) + ' #' + esc(a.link_with)
+          : '—'
+    }</dd><dt>Last reading</dt><dd>${a.last_seen ? esc(relTime(a.last_seen)) : 'never'}</dd><dt>Poll interval</dt><dd>${esc(a.interval)}s</dd></dl>
+    <div class="setrow"><div class="od-fill"><div class="t">How it is reached</div><div class="h">${state}${help(
+      'A fountain accepts one Bluetooth connection at a time, so it is either relayed by a PetKit device or read directly through a proxy, never both. Switching tells the device to stop scanning for it.',
+    )}</div></div><div class="ctl">${action}</div></div>`,
+  );
 }
 onAction('ble-set-transport', async el => {
   el.disabled = true;
@@ -719,6 +768,32 @@ onAction('ble-set-transport', async el => {
   loadDevices();
 });
 
+// The accessory's drawer is the PetKit one with fewer parts: the same blocks, Actions first and sticky, then
+// State, with Connection and Identity under them, and Settings for what can be changed. What differs is only
+// what an accessory has to show.
+function accActions(a, actions, canWrite) {
+  const list = [
+    {
+      key: 'read_now',
+      name: a.direct && a.direct.last_ok === false ? 'Retry now' : 'Read now',
+      icon: 'refresh',
+      group: 'Reading',
+      primary: true,
+      disabled: !canWrite,
+      attrs: `data-action="ble-read-now" data-id="${esc(a.petkit_id)}"`,
+    },
+    ...actions.map(e => ({
+      key: e.key,
+      name: e.name,
+      icon: 'tune',
+      group: 'Device',
+      disabled: !canWrite,
+      attrs: `data-action="press-entity" data-id="${esc(a.petkit_id)}" data-key="${esc(e.key)}" data-kind="ble" data-name="${esc(e.name)}"`,
+    })),
+  ];
+  return list;
+}
+
 function accSections(a) {
   const ents = a.entities || [];
   const sensors = ents.filter(e => e.component === 'sensor' || e.component === 'binary_sensor');
@@ -727,67 +802,57 @@ function accSections(a) {
   // Everything below that writes, or asks the parent for a reading, needs a parent on
   // MQTT. Offering it otherwise only produces a refusal.
   const canWrite = a.relay === 'full';
-  return `<!--tab:overview--><div class="dh"></div>
-  <div class="meta">
-    <div><div class="m-k">Bluetooth address</div><div class="m-v"><code>${esc(a.mac)}</code></div></div>
-    <div><div class="m-k">${a.transport === 'direct' ? 'Reached through' : 'Relayed by'}</div><div class="m-v">${
-      a.transport === 'direct'
-        ? 'Bluetooth proxy'
-        : a.parent_name
-          ? esc(a.parent_name) + ' #' + esc(a.link_with)
-          : '—'
-    }</div></div>
-    <div><div class="m-k">Serial</div><div class="m-v">${esc(a.serial_number || '—')}</div></div>
-    <div><div class="m-k">Last reading</div><div class="m-v">${a.last_seen ? esc(relTime(a.last_seen)) : 'never'}</div></div>
-    <div><div class="m-k">Poll interval</div><div class="m-v">${esc(a.interval)}s</div></div>
-    <div><div class="m-k">Scan type</div><div class="m-v">${esc(a.wire_entry ? a.wire_entry.type : '—')}</div></div>
-  </div>
-  ${
-    a.scan_type_is_guessed
-      ? `<div class="card notice"><b>The scan type for this model is a guess.</b>
-    <p class="sub" style="margin:6px 0 0">Nobody has captured what a real ${esc(a.ble_type.toUpperCase())} pairing carries, so
-    <code>${esc(a.wire_entry ? a.wire_entry.type : '?')}</code> is borrowed from its product line. If this accessory never reports,
-    that number is the first thing to change — unpair and pair again with a different <b>Scan type</b> under Advanced,
-    and please say which value worked.</p></div>`
-      : ''
-  }
-  ${
+  const id = 'a' + a.petkit_id;
+  const adapter = { id, actions: accActions(a, actions, canWrite) };
+  const guessed = a.scan_type_is_guessed
+    ? `<div class="banner" data-k="exp">${icon('alert')}<div><b>The scan type for this model is a guess.</b> Nobody has captured what a real ${esc(a.ble_type.toUpperCase())} pairing carries, so <code>${esc(a.wire_entry ? a.wire_entry.type : '?')}</code> is borrowed from its product line. If this accessory never reports, that number is the first thing to change: unpair and pair again with a different <b>Scan type</b>, and please say which value worked.</div></div>`
+    : '';
+  const readOnly =
     a.relay === 'readings_only'
-      ? `<div class="card notice"><b>Readings only.</b>
-    <p class="sub" style="margin:6px 0 0">${esc(a.parent_name)} ${esc(READINGS_ONLY_NOTE)}</p></div>`
+      ? `${esc(a.parent_name)} ${esc(READINGS_ONLY_NOTE)}`
       : !canWrite && a.control_blocked
-        ? `<div class="card notice"><b>Cannot be controlled right now.</b>
-    <p class="sub" style="margin:6px 0 0">${esc(a.control_blocked)}.</p></div>`
-        : ''
-  }
-  ${
-    canWrite
-      ? `<div class="card"><h3>Actions${help(
-          'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away. The rest are the accessory’s own — a filter reset carries no settings and is the one write that works before it has ever reported.',
-        )}</h3>
-    ${offlineNote(a.petkit_id, 'accessory')}<div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">${a.direct && a.direct.last_ok === false ? 'Retry now' : 'Read now'}</button>${actions
-      .map(
-        e =>
-          `<button class="act" data-action="press-entity" data-id="${esc(a.petkit_id)}" data-key="${esc(e.key)}" data-kind="ble" data-name="${esc(e.name)}">${esc(e.name)}</button>`,
+        ? `${esc(a.control_blocked)}.`
+        : '';
+  const lock = readOnly
+    ? `<div class="banner" data-k="info">${icon('lock')}<div><b>${a.relay === 'readings_only' ? 'Readings only.' : 'Cannot be controlled right now.'}</b> ${readOnly}</div></div>`
+    : '';
+  const state = sensors.length
+    ? stateBlock(
+        { id, state: a.state, state_restored: false, state_updated_at: a.last_seen },
+        sensors,
+        ents,
       )
-      .join('')}</div></div>`
-      : ''
-  }
-  ${
-    sensors.length
-      ? `<div class="card"><h3>State</h3>
-    ${entityTable({ id: a.petkit_id, entities: ents }, sensors)}
-    <details class="adv"><summary>Raw parsed state JSON</summary><pre>${esc(JSON.stringify(a.state, null, 2))}</pre></details></div>`
-      : `<div class="card"><h3>State</h3><p class="mut" style="margin:0">Nothing reported yet. An accessory only speaks when its parent is asked to open a Bluetooth session to it.</p></div>`
-  }
-  <!--tab:settings-->
-  ${connectionCard(a)}
-  ${
-    controls.length && canWrite
-      ? `<div class="card"><h3>Controls</h3><div class="ctrls">${controls
-          .map(e => controlRow(a.petkit_id, e, 'ble'))
-          .join('')}</div>
-    <p class="sub" style="margin:8px 0 0">Settings travel as one block, so a change needs a reading first — before the accessory has reported, a write is refused rather than guessed at.</p></div>`
+    : block(
+        id,
+        'State',
+        '<p class="sub">Nothing reported yet. An accessory only speaks when its parent is asked to open a Bluetooth session to it.</p>',
+      );
+  const rows = [
+    ['Bluetooth address', `<code>${esc(a.mac)}</code>`],
+    ['Serial', esc(a.serial_number || '—')],
+    ['Scan type', esc(a.wire_entry ? a.wire_entry.type : '—')],
+    ['Entities', esc(ents.length)],
+  ];
+  return `<!--tab:overview-->${guessed}${lock}
+  ${actionsBlock(adapter, {
+    note: offlineNote(a.petkit_id, 'accessory'),
+    sub: canWrite
+      ? 'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away.'
+      : 'Nothing can be sent to it until it can be reached; see the note above.',
+  })}
+  ${state}
+  ${connectionBlock(a)}
+  ${block(id, 'Identity', `<dl class="dl">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`)}
+  <!--tab:settings-->${
+    controls.length
+      ? block(
+          id,
+          'Controls',
+          controls.map(e => settingRow(a.petkit_id, e, 'ble', { disabled: !canWrite })).join(''),
+          {
+            sub: 'Settings travel as one block, so a change needs a reading first: before the accessory has reported, a write is refused rather than guessed at.',
+          },
+        )
       : ''
   }`;
 }
@@ -821,7 +886,7 @@ onToggle('dev-panel', el => {
   }
 });
 onToggle('dev-sec', el => {
-  setSecOpen(Number(el.dataset.id), el.dataset.sec, el.open);
+  setSecOpen(el.dataset.id, el.dataset.sec, el.open);
 });
 
 // One request per device: the sidecars the detail view needs are folded into
@@ -1137,9 +1202,10 @@ onAction('toggle-block', el => {
 // eleven buttons reads as Cleaning, Maintenance, Device. The cleaning and feeding ones are the filled ones.
 const PRIMARY_ACTIONS = new Set(['cleaning_start', 'feed']);
 const actionAttrs = (d, a) =>
+  a.attrs ||
   `data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}`;
 const actionBtn = (d, a) =>
-  `<button type="button" class="act${a.destructive ? ' danger' : ''}${PRIMARY_ACTIONS.has(a.key) ? ' primary' : ''}" ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`;
+  `<button type="button" class="act${a.destructive ? ' danger' : ''}${PRIMARY_ACTIONS.has(a.key) || a.primary ? ' primary' : ''}"${a.disabled ? ' disabled' : ''} ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`;
 
 // What sticks to the top of the drawer once the Actions block has scrolled away: the first two actions and a
 // menu for the rest (the concept's `pin-bar`). Three or fewer all fit, so they all go in the bar.
@@ -1151,14 +1217,14 @@ function pinBar(d) {
     ? `<span class="more-wrap"><button type="button" class="act" data-action="more-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">${icon('dots-v')}</button><div class="more-menu" role="menu" hidden>${rest
         .map(
           a =>
-            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}" ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`,
+            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}"${a.disabled ? ' disabled' : ''} ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`,
         )
         .join('')}</div></span>`
     : '';
   return `<div class="pin-bar" data-pinbar><div class="pin-bar-in" role="group" aria-label="Actions">${shown.map(a => actionBtn(d, a)).join('')}${more}</div></div>`;
 }
 
-function actionsBlock(d) {
+function actionsBlock(d, { sub, note } = {}) {
   if (!d.actions.length) return '';
   const groups = [];
   for (const a of d.actions) {
@@ -1170,7 +1236,7 @@ function actionsBlock(d) {
   const via = d.mqtt_connected
     ? 'It has a live MQTT session, so a command reaches it at once.'
     : 'It is not on MQTT, so a command waits for its next HTTP heartbeat, about 10 seconds.';
-  const body = `${offlineNote(d.id, 'device')}<div class="pin-body">${groups
+  const body = `${note === undefined ? offlineNote(d.id, 'device') : note}<div class="pin-body">${groups
     .map(
       g =>
         `<div class="pin-grp"><span class="eyebrow">${esc(g.name)}</span><div class="pin-acts">${g.items.map(a => actionBtn(d, a)).join('')}</div></div>`,
@@ -1179,7 +1245,7 @@ function actionsBlock(d) {
   return (
     pinBar(d) +
     block(d.id, 'Actions', body, {
-      sub: `Actions that cannot be undone ask before they run. ${via}`,
+      sub: sub || `Actions that cannot be undone ask before they run. ${via}`,
       attr: 'data-pincard',
     })
   );

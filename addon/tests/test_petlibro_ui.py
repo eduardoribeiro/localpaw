@@ -35,13 +35,13 @@ def test_a_petlibro_card_has_its_own_key_and_a_drawer_panel_with_forget():
     assert "!ds.length && !plCards.length" in d, "a Petlibro-only install still shows its devices"
 
 
-def test_the_drawer_has_pump_and_light_switches_that_follow_what_the_fountain_reports():
+def test_the_drawer_has_pump_and_light_actions_that_follow_what_the_fountain_reports():
     d = js("devices.js")
-    assert "plControls" in d and "role=\"switch\"" in d and "data-action=\"petlibro-control\"" in d
+    assert "plActionList" in d and "data-action=\"petlibro-control\"" in d
     assert "PL_CONTROLS" in d and "reading: 'pump_on'" in d and "reading: 'light_on'" in d
-    assert "typeof readings[k.reading] === 'boolean'" in d, "a switch only for a reading the device has sent"
-    assert "c.category !== 'fountain'" in d, "feeders get no fountain switches"
-    assert "offline || busy ? ' disabled'" in d, "nothing is sent to an offline device or while one is in flight"
+    assert "typeof readings[k.reading] === 'boolean'" in d, "a control only for a reading the device has sent"
+    assert "c.category === 'fountain'" in d, "feeders get no fountain controls"
+    assert "disabled: !c.online || plBusy(c, k.key)" in d, "nothing is sent to an offline device or while one is in flight"
 
 
 def test_a_command_goes_through_the_api_and_its_receipt_is_followed_and_shown():
