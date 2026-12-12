@@ -32,7 +32,11 @@ export function whyDisabled(id, kind) {
   return ((c && c.actions) || []).map(a => a.disabled_reason).find(Boolean) || '';
 }
 
-let LAST_JSON = '';
+//: What the grid was last built from: the grouping and which cards, in which order and group. While
+//: it holds, an update patches the cards that changed and leaves every other node alone.
+let LAST_LAYOUT = null;
+//: Per card, the data it was last painted from.
+const CARD_SIG = new Map();
 let SELECTED = null;
 let GROUP = 'none';
 
@@ -127,7 +131,6 @@ function bodyHtml() {
 
 function renderCards(list) {
   CARDS = Array.isArray(list) ? list : [];
-  const sig = GROUP + JSON.stringify(CARDS);
   const box = document.getElementById('devCards');
   const sum = document.getElementById('devSummary');
   if (!box) return;
@@ -142,16 +145,55 @@ function renderCards(list) {
       : 'No devices yet · all data stays on your network';
   const grp = document.getElementById('devGroup');
   if (grp) grp.hidden = !CARDS.length;
-  if (sig === LAST_JSON) return; // identical: leave the DOM (and any hover or focus) alone
-  LAST_JSON = sig;
-  box.removeAttribute('aria-busy');
-  box.innerHTML = bodyHtml();
+  // A device's last_seen moves with every message it sends, so comparing the whole list rebuilt the
+  // whole grid every few seconds: every image reloaded, and a hover, a focused button or an open
+  // menu was thrown away (LPW-177). Rebuild only when the set of cards or their grouping changes.
+  const layout = GROUP + '|' + CARDS.map(c => keyOf(c) + ':' + c.category).join(',');
+  if (layout !== LAST_LAYOUT || !patchCards(box)) {
+    LAST_LAYOUT = layout;
+    CARD_SIG.clear();
+    for (const c of CARDS) CARD_SIG.set(keyOf(c), JSON.stringify(c));
+    box.removeAttribute('aria-busy');
+    box.innerHTML = bodyHtml();
+  }
+}
+
+// Repaint, in place, only the cards whose data changed. Only the parts that move are replaced, so the
+// product photo is never reloaded. A card being used (focus inside it, or its menu open) is skipped and
+// stays stale until the next update finds it free. False if a card is missing: the caller rebuilds.
+function patchCards(box) {
+  // An error banner may stand where the grid was; an empty list has nothing to patch it with.
+  if (!CARDS.length) return !!box.querySelector('.empty');
+  for (const c of CARDS) {
+    const key = keyOf(c);
+    const sig = JSON.stringify(c);
+    if (CARD_SIG.get(key) === sig) continue;
+    const el = box.querySelector('[data-card="' + CSS.escape(key) + '"]');
+    if (!el) return false;
+    if (el.contains(document.activeElement) || el.querySelector('.more-menu:not([hidden])'))
+      continue;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = cardHtml(c).trim();
+    const fresh = tpl.content.firstElementChild;
+    el.dataset.st = fresh.dataset.st;
+    el.setAttribute('aria-label', fresh.getAttribute('aria-label'));
+    for (const sel of ['.dtop', '.dbody']) {
+      const from = fresh.querySelector(sel);
+      const to = el.querySelector(sel);
+      if (!from || !to) return false;
+      if (to.innerHTML !== from.innerHTML) to.innerHTML = from.innerHTML;
+    }
+    CARD_SIG.set(key, sig);
+  }
+  return true;
 }
 
 //: Shown by the first load, before the cards arrive.
 function showSkeleton() {
   const box = document.getElementById('devCards');
-  if (box && !CARDS.length) {
+  // Only before the first answer: shown again on a later refresh it replaced the "No devices" card,
+  // and an unchanged answer then left the skeleton standing.
+  if (box && LAST_LAYOUT === null) {
     box.setAttribute('aria-busy', 'true');
     box.innerHTML = `<div class="dgrid">${skeletonHtml().repeat(3)}</div>`;
   }
@@ -159,7 +201,6 @@ function showSkeleton() {
 
 onChange('dev-group', el => {
   GROUP = el.value;
-  LAST_JSON = '';
   renderCards(CARDS);
   const g = document.getElementById('devGroupSel');
   if (g) g.focus();

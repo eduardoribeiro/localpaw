@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.32.1
+
+- **Live updates no longer redraw the Devices page or reset the open drawer to Overview (LPW-177).** Every device
+  message, and the keep-alive every 25 s, refreshes the page. The selected drawer tab was one value shared by every
+  drawer, and each refresh also repainted the hidden Petlibro panels, so the open drawer jumped back to Overview
+  every few seconds. Each drawer now keeps its own tab, only the open drawer is repainted, and a drawer that is
+  closed opens again on Overview. The card grid was rebuilt whenever any card's data changed, and a card's "last
+  heard" changes with every message, so every product photo reloaded and a hover, a focused button or an open menu
+  was lost. Now only the cards that changed are updated in place, never their photo, and a card you are using (focus
+  inside it, or its menu open) is updated once you leave it. An accessory drawer is no longer repainted while you are
+  typing in it, and the loading placeholders are shown only for the first load.
+
 ## 3.32.0
 
 - **The device drawer says when the device is offline (LPW-173, follow-up of LPW-171).** The cards grey out their

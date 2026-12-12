@@ -54,6 +54,6 @@ def test_a_devices_timeline_tab_is_the_activity_timeline_filtered_to_it():
     assert "function unmountTimeline()" in timeline and "TL_DEVICE = EMBED.prevDevice" in timeline
     assert devices.count("unmountTimeline()") >= 2  # before a repaint replaces its slot, and on closing
     # the panel's periodic repaint must not tear a mounted timeline down
-    assert "DRAWER_TAB === 'timeline' && body.querySelector('#timelineView')" in devices
+    assert "tabOf(id) === 'timeline' && body.querySelector('#timelineView')" in devices
     # live refreshes keep reaching it while it is in the drawer
     assert "!EMBED && (!tab || tab.classList.contains('hidden'))" in timeline
