@@ -3,18 +3,10 @@ import { onInput } from './delegate.js';
 import { fmtEntityValue } from './format.js';
 import { help } from './help.js';
 
-//: Device ids whose State card is showing every entity rather than just the
-//: sensors. Not persisted: it is a "let me check something" mode, and coming
-//: back later to a wall of 67 rows is not what anyone meant by it.
-const SHOW_ALL = new Set();
-
-// The State table, and — behind the toggle — the whole entity list. These were
-// two tables: "State" and a collapsed "All Home Assistant entities" that was a
-// strict superset of it, re-listing every sensor plus every control, button and
-// event. One table with a switch says the same thing without the duplication.
-function entityTable(d, sensors) {
-  const all = SHOW_ALL.has(d.id);
-  const rows = all ? d.entities || [] : sensors;
+// A table of entities: name, value and where the value lives in the state. The drawer's State block shows
+// the sensors as tiles and keeps this table behind its "All entities" disclosure, with `all` adding each
+// entity's component.
+function entityTable(d, rows, all = false) {
   return `<table class="stbl"><tbody>${rows
     .map(
       e => `<tr><td>${esc(e.name)}</td>
@@ -171,4 +163,4 @@ function controlRow(id, e, kind) {
     <span class="cn"><select class="${pending !== undefined ? 'dirty' : ''}" data-change="set-entity-select" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}>${opts}</select></span></label>`;
 }
 
-export { SHOW_ALL, entityTable, controlRow, PENDING_EDITS, editKey };
+export { entityTable, controlRow, PENDING_EDITS, editKey };

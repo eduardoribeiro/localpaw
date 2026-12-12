@@ -99,6 +99,38 @@ ACTION_PROMPTS = {
 }
 
 
+#: How the drawer's Actions block groups and draws each action (the concept's drawer.js `groupsFor`): what it
+#: does to the device, not which family has it. A group's order is its position here; a key missing from
+#: either table falls to "Other" and a plain icon, so a new action still shows up and a test names it.
+ACTION_GROUPS = {
+    "cleaning_start": "Cleaning", "deodorize": "Cleaning", "dump_litter": "Cleaning",
+    "level_litter": "Cleaning", "pack_waste": "Cleaning", "open_sealed_door": "Cleaning",
+    "fountain_flush": "Cleaning", "fountain_refill": "Cleaning", "fountain_deep_clean": "Cleaning",
+    "feed": "Feeding", "feed_hopper_1": "Feeding", "feed_hopper_2": "Feeding",
+    "cancel_manual_feed": "Feeding", "play_sound": "Feeding",
+    "pause_fountain": "Pump", "resume_fountain": "Pump", "fountain_reset_circulation_pump": "Pump",
+    "pause": "Cycle", "resume": "Cycle", "reset": "Cycle",
+    "maintenance_start": "Maintenance", "maintenance_stop": "Maintenance",
+    "finish_litter_calibration": "Maintenance", "reset_n50": "Maintenance", "reset_n60": "Maintenance",
+    "food_replenished": "Consumables", "reset_desiccant": "Consumables", "reset_filter": "Consumables",
+    "light": "Device", "power_on": "Device", "power_off": "Device",
+}
+ACTION_GROUP_ORDER = ("Cleaning", "Feeding", "Pump", "Cycle", "Maintenance", "Consumables", "Device", "Other")
+#: Names of the drawer's outline icons (`icons.js` OUTLINE).
+ACTION_ICONS = {
+    "cleaning_start": "scoop", "deodorize": "spray", "dump_litter": "dumpster", "level_litter": "litter",
+    "pack_waste": "trash", "open_sealed_door": "litter", "fountain_flush": "water",
+    "fountain_refill": "water", "fountain_deep_clean": "spray",
+    "feed": "bowl", "feed_hopper_1": "bowl", "feed_hopper_2": "bowl", "cancel_manual_feed": "stop",
+    "play_sound": "volume", "pause_fountain": "pause", "resume_fountain": "play",
+    "fountain_reset_circulation_pump": "refresh", "pause": "pause", "resume": "play", "reset": "stop",
+    "maintenance_start": "tune", "maintenance_stop": "stop", "finish_litter_calibration": "check",
+    "reset_n50": "refresh", "reset_n60": "refresh", "food_replenished": "bowl",
+    "reset_desiccant": "refresh", "reset_filter": "refresh", "light": "bulb", "power_on": "power",
+    "power_off": "power",
+}
+
+
 def _state_doc(d: Device) -> dict[str, Any]:
     """Same shape the HA publisher publishes, for value resolution.
 
@@ -301,16 +333,19 @@ async def api_device_detail(request: web.Request) -> web.Response:
         # `dev_multi_config` cannot show different things.
         "schedules": defaults.schedule_targets(d),
         "entities": resolved_entities(d, entities, doc),
-        # Destructive LAST, otherwise in declaration order (`sorted` is stable).
+        # Grouped by what the action does (`ACTION_GROUPS`), and within a group the
+        # destructive ones LAST, otherwise in declaration order (`sorted` is stable).
         # They were interleaved -- Enter/Exit Maintenance and Dump Litter sat
         # third to fifth in a row of eleven -- so the buttons you would not want
         # to hit by accident were in the middle of the ones you press daily.
         "actions": sorted(
             ({"key": e.key, "name": e.name,
               "destructive": e.key in DESTRUCTIVE_ACTIONS,
-              "prompt": ACTION_PROMPTS.get(e.key)}
+              "prompt": ACTION_PROMPTS.get(e.key),
+              "group": ACTION_GROUPS.get(e.key, "Other"),
+              "icon": ACTION_ICONS.get(e.key, "tune")}
              for e in entities if e.component == "button" and e.key in ALL_ACTIONS),
-            key=lambda a: a["destructive"]),
+            key=lambda a: (ACTION_GROUP_ORDER.index(a["group"]), a["destructive"])),
         # The sidecars, so rendering one device costs one request. With a panel
         # per device refreshing on every WebSocket tick, four requests each was
         # the difference between idle and a steady stream of them.

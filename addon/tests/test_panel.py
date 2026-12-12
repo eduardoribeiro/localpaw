@@ -405,9 +405,17 @@ async def test_only_costly_actions_are_flagged_destructive_and_they_sort_last():
         safe = {a["key"] for a in actions if not a["destructive"]}
         assert {"reset", "maintenance_stop", "cleaning_start", "resume"} <= safe
 
-        # Destructive last, so a mis-click lands on something harmless.
-        flags = [a["destructive"] for a in actions]
-        assert flags == sorted(flags), f"destructive actions are interleaved: {flags}"
+        # Actions come grouped (Cleaning, Maintenance...), and within a group the destructive ones are
+        # last, so a mis-click lands on something harmless.
+        by_group: dict[str, list[bool]] = {}
+        for a in actions:
+            by_group.setdefault(a["group"], []).append(a["destructive"])
+        for group, flags in by_group.items():
+            assert flags == sorted(flags), f"destructive actions are interleaved in {group}: {flags}"
+        # ... and a group is one run, not scattered through the list.
+        seen = [a["group"] for a in actions]
+        assert seen == sorted(seen, key=lambda g: seen.index(g)) and all(
+            seen[i] == seen[i + 1] or seen[i + 1] not in seen[: i + 1] for i in range(len(seen) - 1))
     finally:
         await c.close()
 

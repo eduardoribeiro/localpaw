@@ -263,7 +263,7 @@ document.addEventListener(
   ev => {
     const t = ev.target;
     if (t && t.classList && t.classList.contains('dimg')) {
-      const art = t.closest('.dart');
+      const art = t.closest('.dart, .dr-icon');
       if (art) art.classList.add('has-img');
     }
   },
@@ -302,9 +302,16 @@ function applySelection() {
   const c = CARDS.find(x => keyOf(x) === SELECTED);
   document.getElementById('drTitle').textContent = c ? c.name : '';
   document.getElementById('drSub').textContent = c ? `${c.type.toUpperCase()} · #${c.id}` : '';
-  document.getElementById('drIcon').innerHTML = c
-    ? icon(CATEGORY_ICON[c.category] || 'device')
-    : '';
+  // The device's photo when there is one (the icon underneath until it loads, and for good when there is
+  // none), as on its card. Rebuilt only for a different device, or it would reload on every repaint.
+  const iconBox = document.getElementById('drIcon');
+  if (iconBox.dataset.key !== (c ? keyOf(c) : '')) {
+    iconBox.dataset.key = c ? keyOf(c) : '';
+    iconBox.classList.remove('has-img');
+    iconBox.innerHTML = c
+      ? `<span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device')}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">`
+      : '';
+  }
   document.getElementById('drState').innerHTML = c ? headerState(c) : '';
   if (open && !DRAWER_OPEN) {
     RETURN_TO = document.activeElement;
