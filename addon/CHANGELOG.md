@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.37.0
+
+- **The Pets page and the pet drawer follow the design (LPW-182, design review LPW-176).** The page opens with
+  the eyebrow and "Who lives *here*" (the last word in italic blue, like "home" on Devices) and an **Add pet**
+  button; the placeholder "Add a pet" card stays after the pets. Each pet is a card with its photo (or first
+  letter) beside the name, kind and breed, its **last weight** and **age** under that, and a line naming **the
+  last device it used** and when, which is new in the pets list (`last_visit`). The drawer is the device
+  drawer's frame with four tabs. **Profile** has the photo, the fields, the spayed or neutered switch and notes,
+  the Weight history card (still the design's "Planned" sample, not real readings), and **Delete pet** and
+  **Save changes** at the foot. **Links** keeps what works today, PetKit identity (link and unlink) and Other
+  services (recorded links, with Petlibro, Tuya and others marked coming soon). **Recognition photos** is
+  there when a camera device recognises pets and disabled, with the reason on hover, when none does.
+  **Unrecognised** lists the PetKit pets no profile matches, with a count on the tab, and attaches one to a
+  pet; the same list no longer repeats on the page. Every card in the drawer folds. Spayed or neutered is a
+  switch now, so a pet whose value was never set shows as off. Reassigning one recorded visit to another pet,
+  and a real weight chart, need new backend work and are filed as LPW-183 and LPW-184.
+
 ## 3.36.0
 
 - **A Bluetooth accessory's drawer and a Petlibro device's drawer are the same drawer as every other

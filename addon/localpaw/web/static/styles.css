@@ -4347,3 +4347,172 @@ details.adv[open] > summary::before {
   width: auto;
   min-width: 0;
 }
+
+/* ================= PETS (LPW-182) =================
+   The page and the pet drawer follow the concept: a card per pet with the photo beside the name, the quick facts
+   under it and the last device used; a drawer with Profile, Links, Recognition photos and Unrecognised tabs. */
+.pgrid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.pcard,
+.pgrid .dadd {
+  min-height: 0;
+}
+.pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r-lg);
+}
+.pcard:hover {
+  border-color: var(--lp-accent-text);
+}
+.pc-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pc-id {
+  min-width: 0;
+}
+.pc-sub {
+  font-size: 13px;
+}
+.pc-dev {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pc-dev .mdi {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+/* The pet's photo, or its first letter, in the concept's rounded square. */
+.pavatar {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--lp-r-lg);
+  border: 0;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
+  font-size: 24px;
+  font-weight: 700;
+}
+.pavatar.big {
+  width: 80px;
+  height: 80px;
+}
+.dr-icon .ini {
+  font-weight: 700;
+  font-size: 24px;
+  display: grid;
+  place-items: center;
+}
+.dr-icon.has-img .dimg {
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pf-photo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.pf-photo .hint {
+  margin: 6px 0 0;
+}
+.pf-grid {
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.pf-grid .field {
+  min-width: 0;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--lp-text);
+}
+.pf-grid .field input,
+.pf-grid .field select,
+.field textarea {
+  font-size: 14px;
+  font-weight: 400;
+}
+.drawer .block > .field {
+  margin-top: 16px;
+}
+.field .req {
+  color: var(--lp-err);
+}
+.sample-chart {
+  border: 1px dashed var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  padding: 16px;
+}
+/* Delete on the left, Save on the right, at the foot of the Profile tab. */
+.pet-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+/* A list of rows with a divider between them: other services, unrecognised pets. */
+.plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plist li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid var(--lp-line);
+}
+.plist li:first-child {
+  border-top: 0;
+}
+.plist li > .mdi {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--lp-text-2);
+}
+.plist .od-fill {
+  min-width: 0;
+}
+.plist li select {
+  width: auto;
+  min-width: 120px;
+}
+.dtabs button.dis {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dtabs button.dis:hover {
+  color: var(--lp-text-2);
+}
+.dtabs .count {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--lp-bg-2, var(--lp-line));
+  font-size: 12px;
+}
+@media (max-width: 680px) {
+  .pgrid {
+    grid-template-columns: 1fr;
+  }
+}

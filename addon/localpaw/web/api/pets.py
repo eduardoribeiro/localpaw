@@ -32,6 +32,31 @@ from localpaw.web.api._common import (
 log = logging.getLogger(__name__)
 
 
+async def _attach_last_visit(request: web.Request, pets: list[dict[str, Any]]) -> None:
+    """`last_visit` on each pet for its card: `{ts, device_id, device_name}`, or None.
+
+    Only the list carries it (a few queries per pet, and a household has a few pets); the timeline, which
+    shares `_pets_by_id`, does not need it. A pet nobody recognised yet, or a visit whose device has since
+    been removed, simply has no device to name.
+    """
+    store = request.app.get("event_store")
+    if store is None:
+        return
+    registry = request.app["registry"]
+    for pet in pets:
+        stats = await store.pet_visit_stats(pet["id"])
+        ts = stats.get("last_visit_ts")
+        if not ts:
+            pet["last_visit"] = None
+            continue
+        dev = registry.get(stats.get("last_device_id"))
+        pet["last_visit"] = {
+            "ts": ts,
+            "device_id": stats.get("last_device_id"),
+            "device_name": getattr(dev, "name", None) if dev else None,
+        }
+
+
 async def api_pets_list_create(request: web.Request) -> web.Response:
     """List the pets, or create one.
 
@@ -45,7 +70,9 @@ async def api_pets_list_create(request: web.Request) -> web.Response:
         return web.json_response({"error": "pet registry not available"}, status=400)
 
     if request.method == "GET":
-        return web.json_response({"pets": list((await _pets_by_id(request)).values())})
+        pets = list((await _pets_by_id(request)).values())
+        await _attach_last_visit(request, pets)
+        return web.json_response({"pets": pets})
 
     body = await _json_body(request)
 
