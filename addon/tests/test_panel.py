@@ -1444,7 +1444,7 @@ async def test_provision_refuses_a_bluetooth_only_accessory():
         js = _panel_js()
         for prefix in ("Petkit_W5", "Petkit_CTW3", "Petkit_K3"):
             assert prefix in js, prefix
-        assert "BLE accessories" in js
+        assert "Bluetooth accessories" in js
     finally:
         await c.close()
 

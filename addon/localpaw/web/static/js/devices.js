@@ -2,7 +2,7 @@ import { icon, outlineIcon } from './icons.js';
 import { api, esc, toast, relTime, copyText } from './core.js';
 import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
-import { entityTable, controlRow } from './entities.js';
+import { entityTable, controlRow, settingRow, ENTITY_DESC } from './entities.js';
 import { fmtEntityValue } from './format.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
@@ -822,8 +822,6 @@ onToggle('dev-panel', el => {
 });
 onToggle('dev-sec', el => {
   setSecOpen(Number(el.dataset.id), el.dataset.sec, el.open);
-  if (el.dataset.sec === 'sounds' && el.open) loadSounds(el.dataset.id);
-  if (el.dataset.sec === 'deferred' && el.open) loadDeferred(el.dataset.id);
 });
 
 // One request per device: the sidecars the detail view needs are folded into
@@ -852,6 +850,8 @@ function paintPanelBody(id) {
   body.innerHTML = renderPanelBody(d);
   refocusTab(wasTab);
   setupPin(body, wasStuck);
+  if (body.querySelector('#deferred-' + id)) loadDeferred(id);
+  if (body.querySelector('#sounds-' + id)) loadSounds(id);
   const slot = body.querySelector('.tl-slot');
   if (slot) mountTimeline(slot, slot.dataset.tlDevice);
 }
@@ -890,10 +890,6 @@ const CAP_LABELS = {
   highLight: 'Highlights',
   dynamicVideo: 'Motion Clips',
 };
-function capRow(id, ct, on) {
-  return `<label class="ctrl"><span>${esc(CAP_LABELS[ct] || ct)}</span>
-    <span class="sw"><input type="checkbox" ${on ? 'checked' : ''} data-change="set-capability" data-id="${esc(id)}" data-cap="${esc(ct)}"><span class="sl"></span></span></label>`;
-}
 onChange('set-capability', el => setCapability(Number(el.dataset.id), el.dataset.cap, el.checked));
 async function setCapability(id, ct, on) {
   const r = await api('devices/' + id + '/capabilities', {
@@ -918,27 +914,14 @@ onAction('delete-device', async el => {
 // --- deferred feeds ---
 
 async function loadDeferred(deviceId) {
-  const el = document.getElementById('deferred-' + deviceId);
-  if (!el) return;
-  const r = await api('devices/' + encodeURIComponent(deviceId) + '/deferred-feed');
+  const id = String(deviceId);
+  const r = await api('devices/' + encodeURIComponent(id) + '/deferred-feed');
+  if (r.error) return;
   const items = r.deferred || [];
-  if (!items.length) {
-    el.innerHTML = '<p class="sub">No scheduled feeds.</p>';
-    return;
-  }
-  el.innerHTML = items
-    .map(d => {
-      const dt = new Date(d.fire_at * 1000);
-      const when =
-        dt.toLocaleDateString() +
-        ' ' +
-        dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return `<div class="row" style="align-items:center;gap:8px;margin:4px 0">
-      <span style="flex:1">${esc(when)} — H1: ${d.a1}, H2: ${d.a2}</span>
-      <button class="act mini-ex danger" data-action="delete-deferred" data-id="${esc(String(deviceId))}" data-fid="${esc(d.id)}">Delete</button>
-    </div>`;
-    })
-    .join('');
+  const before = JSON.stringify(DEFERRED.get(id));
+  DEFERRED.set(id, items);
+  const el = document.getElementById('deferred-' + id);
+  if (el && before !== JSON.stringify(items)) el.innerHTML = deferredList(id);
 }
 
 onAction('add-deferred', async el => {
@@ -976,25 +959,14 @@ onAction('delete-deferred', async el => {
 // --- custom sounds ---
 
 async function loadSounds(deviceId) {
-  const el = document.getElementById('sounds-' + deviceId);
-  if (!el) return;
-  const r = await api('devices/' + encodeURIComponent(deviceId) + '/sounds');
-  const sounds = r.sounds || [];
-  if (!sounds.length) {
-    el.innerHTML = '<p class="sub">No custom sounds uploaded.</p>';
-    return;
-  }
-  el.innerHTML = sounds
-    .map(
-      s =>
-        `<div class="row" style="align-items:center;gap:8px;margin:4px 0">
-      <span style="flex:1">${esc(s.name || 'Sound ' + s.id)} <span class="sub">(${(s.size / 1024).toFixed(0)} KB)</span></span>
-      <button class="act mini-ex" data-action="play-sound" data-id="${esc(String(deviceId))}" data-sid="${s.id}">Play</button>
-      <button class="act mini-ex" data-action="select-sound" data-id="${esc(String(deviceId))}" data-sid="${s.id}">Select</button>
-      <button class="act mini-ex danger" data-action="delete-sound" data-id="${esc(String(deviceId))}" data-sid="${s.id}">Delete</button>
-    </div>`,
-    )
-    .join('');
+  const id = String(deviceId);
+  const r = await api('devices/' + encodeURIComponent(id) + '/sounds');
+  if (r.error) return;
+  const list = r.sounds || [];
+  const before = JSON.stringify(SOUNDS.get(id));
+  SOUNDS.set(id, list);
+  const el = document.getElementById('sounds-' + id);
+  if (el && before !== JSON.stringify(list)) el.innerHTML = soundsList(id);
 }
 
 document.addEventListener('change', async e => {
@@ -1066,7 +1038,7 @@ onAction('set-product-key', async el => {
 });
 
 onAction('set-timezone', el => {
-  const box = el.closest('.ctrl').querySelector('[data-input="tz-offset"]');
+  const box = el.closest('.setrow, .ctrl').querySelector('[data-input="tz-offset"]');
   const raw = (box.value || '').trim();
   setTimezone(Number(el.dataset.id), raw === '' ? null : Number(raw));
 });
@@ -1290,6 +1262,162 @@ function identityBlock(d) {
   );
 }
 
+// ---------------- Settings ----------------
+// Every card here is a `block` (collapsible, same spacing as the Overview) and every setting in it is a row:
+// its name and what it does on the left, the control on the right.
+function controlsBlock(d, controls) {
+  if (!controls.length) return '';
+  return block(
+    d.id,
+    'Controls',
+    offlineNote(d.id, 'device') + controls.map(e => settingRow(d.id, e)).join(''),
+    {
+      sub: 'Each change is sent to the device. It is marked confirmed only once the device’s own report shows it.',
+    },
+  );
+}
+
+function capRow(id, ct, on) {
+  return `<div class="setrow"><div class="od-fill"><label class="t" for="cap-${esc(id)}-${esc(ct)}">${esc(CAP_LABELS[ct] || ct)}</label><div class="h">${esc(ENTITY_DESC[ct] || '')}</div></div>
+    <div class="ctl"><label class="sw"><input type="checkbox" id="cap-${esc(id)}-${esc(ct)}" ${on ? 'checked' : ''} data-change="set-capability" data-id="${esc(id)}" data-cap="${esc(ct)}"><span class="sl"></span></label></div></div>`;
+}
+function mediaBlock(d) {
+  if (!(d.is_camera && d.capInfo)) return '';
+  return block(
+    d.id,
+    'Media',
+    Object.entries(d.capInfo.capabilities)
+      .map(([ct, on]) => capRow(d.id, ct, on))
+      .join(''),
+    {
+      sub: "Turns an upload off at the source: the device stops sending that media at all, so there is nothing to prune and no bandwidth spent. Takes effect on the device's next STS poll.",
+    },
+  );
+}
+
+const TZ_SOURCE = {
+  override: 'this override',
+  device: 'what the device reported',
+  server: "this server's clock",
+};
+function timezoneBlock(d) {
+  const z = d.timezoneInfo;
+  if (!z) return '';
+  const eff = `UTC${z.effective >= 0 ? '+' : ''}${esc(z.effective)}`;
+  const why = `${TZ_SOURCE[z.source] || esc(z.source)}${z.locale ? ` · ${esc(z.locale)}` : ''}${z.reported != null ? ` · device said ${esc(z.reported)}` : ''}`;
+  return block(
+    d.id,
+    'Timezone',
+    `<div class="setrow"><div class="od-fill"><label class="t" for="tz-${esc(d.id)}">Offset from UTC</label>
+      <div class="h">Effective <b>${eff}</b>, from ${why}. Leave it empty to follow the device.${help(
+        'The device has no clock of its own: it is given an offset once, over Bluetooth, and burns it into its video watermarks. Setting one here pushes it to a device that is already paired, so a box provisioned before this field existed can be corrected without re-provisioning. The device reports back to one decimal, so 5.75 reads as 5.8.',
+      )}</div></div>
+      <div class="ctl"><span class="cn"><input type="number" id="tz-${esc(d.id)}" class="inp-num" min="-12" max="14" step="0.25" placeholder="auto"
+        value="${z.override == null ? '' : esc(z.override)}" data-input="tz-offset" data-id="${esc(d.id)}">
+      <button type="button" class="act" data-action="set-timezone" data-id="${esc(d.id)}">Set</button></span></div></div>`,
+    { sub: 'Used for schedules and for the times in the timeline.' },
+  );
+}
+
+// ---- Sounds and deferred feeds (feeders) ----
+// Fetched once per device and drawn from this cache on every repaint, so the lists do not flash back to
+// "Loading" each time the panel redraws; a fetch that changes nothing repaints nothing.
+const SOUNDS = new Map();
+const DEFERRED = new Map();
+
+function soundsList(id) {
+  const sounds = SOUNDS.get(String(id));
+  if (!sounds) return '<p class="sub">Loading…</p>';
+  if (!sounds.length) return '';
+  return `<ul class="rtl">${sounds
+    .map(
+      s => `<li>${outlineIcon('volume')}<div class="od-fill"><b>${esc(s.name || 'Sound ' + s.id)}</b><div class="xs mut">${(s.size / 1024).toFixed(0)} KB</div></div>
+      <button type="button" class="act" data-action="play-sound" data-id="${esc(id)}" data-sid="${s.id}">Play</button>
+      <button type="button" class="act" data-action="select-sound" data-id="${esc(id)}" data-sid="${s.id}">Select</button>
+      <button type="button" class="act danger" data-action="delete-sound" data-id="${esc(id)}" data-sid="${s.id}">Delete</button></li>`,
+    )
+    .join('')}</ul>`;
+}
+function soundsBlock(d) {
+  if (!(d.is_camera && d.is_feeder)) return '';
+  return block(
+    d.id,
+    'Sounds',
+    `<div class="setrow"><div class="od-fill"><div class="t">Custom sounds</div><div class="h">Upload an audio file for the device to play. It downloads the file itself.</div></div>
+      <div class="ctl"><label class="act" style="cursor:pointer">${icon('upload')}Upload sound
+        <input type="file" accept="audio/*" style="display:none" data-action="upload-sound" data-id="${esc(d.id)}"></label></div></div>
+      <div id="sounds-${esc(d.id)}">${soundsList(d.id)}</div>`,
+  );
+}
+
+function deferredList(id) {
+  const items = DEFERRED.get(String(id));
+  if (!items) return '<p class="sub">Loading…</p>';
+  if (!items.length)
+    return '<p class="sub">No feeds are waiting. A feed you set for a date and time is held here until it is due.</p>';
+  return `<ul class="rtl">${items
+    .map(x => {
+      const dt = new Date(x.fire_at * 1000);
+      const when = `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      const amounts = [x.a1 != null || x.a2 != null ? [x.a1, x.a2] : [x.a]]
+        .flat()
+        .map(Number)
+        .map((n, i, all) => (all.length > 1 ? `Hopper ${i + 1}: ${n || 0}` : `Amount: ${n || 0}`))
+        .join(' · ');
+      return `<li>${outlineIcon('pause')}<div class="od-fill"><b>${esc(when)}</b><div class="xs mut">${esc(amounts)}</div></div>
+        <button type="button" class="act" data-action="delete-deferred" data-id="${esc(id)}" data-fid="${esc(x.id)}">Cancel</button></li>`;
+    })
+    .join('')}</ul>`;
+}
+function deferredBlock(d) {
+  if (!d.is_feeder) return '';
+  return block(
+    d.id,
+    'Deferred feeds',
+    `<div id="deferred-${esc(d.id)}">${deferredList(d.id)}</div>
+    <div class="setrow-form" id="deferred-form-${esc(d.id)}">
+      <label>Date <input type="date" data-field="date"></label>
+      <label>Time <input type="time" data-field="time"></label>
+      <label>Hopper 1 <input type="number" data-field="a1" min="0" max="20" value="1"></label>
+      <label>Hopper 2 <input type="number" data-field="a2" min="0" max="20" value="0"></label>
+      <button type="button" class="act" data-action="add-deferred" data-id="${esc(d.id)}">${icon('plus')}Schedule a feed</button>
+    </div>`,
+    { sub: 'One-off feeds for a date and time. Cancel one to stop it being sent.' },
+  );
+}
+
+// ---- Bluetooth accessories ----
+function bleBlock(d) {
+  const paired = d.ble || [];
+  return block(
+    d.id,
+    'Bluetooth accessories',
+    `${
+      d.ble_relay === 'readings_only'
+        ? `<div class="banner" data-k="warn"><div><b>Readings only through this device.</b> This ${esc(d.name || d.type.toUpperCase())} ${esc(READINGS_ONLY_NOTE)}</div></div>`
+        : ''
+    }${
+      paired.length
+        ? `<ul class="rtl">${paired
+            .map(
+              b => `<li>${icon('bluetooth')}<div class="od-fill"><b>${esc(b.type.toUpperCase())}</b> <span class="mut">#${esc(b.id)}</span><div class="xs mut"><code>${esc(b.mac)}</code></div></div>
+        <button type="button" class="act danger" data-action="ble-unpair" data-id="${esc(b.id)}" data-name="${esc(b.type.toUpperCase())}">Unpair</button>
+        <button type="button" class="act icon-btn" data-action="open-device" data-key="a${esc(b.id)}" aria-label="Open ${esc(b.type.toUpperCase())}" title="Open details">${icon('chevron-right')}</button></li>`,
+            )
+            .join('')}</ul>`
+        : '<p class="sub">Nothing paired.</p>'
+    }
+    <div class="blk-foot"><button type="button" class="act" data-action="wiz-relay-from" data-id="${esc(d.id)}">${icon('plus')}Add an accessory through this device</button>${help(
+      'Opens the Add device wizard on this device: import from your PetKit account, move one you already added, or enter its Bluetooth address and pairing secret.',
+    )}</div>`,
+    {
+      sub: `A Pura Air spray or an EverSweet fountain has no network of its own. This device relays for it over Bluetooth.${help(
+        "The device never goes looking for accessories: it asks us for a list of Bluetooth addresses and scans for exactly those, and no firmware can report a new one back. Pairing normally happens in PetKit's app, so with the app gone it is added through the Add device wizard.",
+      )}`,
+    },
+  );
+}
+
 function renderPanelSections(d) {
   const ents = d.entities || [];
   const section = e => ENTITY_SECTION[e.component];
@@ -1325,25 +1453,15 @@ function renderPanelSections(d) {
 
   ${actionsBlock(d)}
 
-  <!--tab:settings-->${
-    controls.length
-      ? `<div class="card"><h3>Controls</h3>
-    ${offlineNote(d.id, 'device')}<div class="ctrls">${controls.map(e => controlRow(d.id, e)).join('')}</div></div>`
-      : ''
-  }
-
   <!--tab:overview-->${stateBlock(d, sensors, ents)}
 
-  <!--tab:settings-->${
-    d.is_camera && d.capInfo
-      ? `<div class="card"><h3>Media Capabilities${help(
-          "Turns the upload off at the source: the device stops sending that media type at all, so there is nothing to prune and no bandwidth spent. Takes effect on the device's next STS poll.",
-        )}</h3>
-    <div class="ctrls">${Object.entries(d.capInfo.capabilities)
-      .map(([ct, on]) => capRow(d.id, ct, on))
-      .join('')}</div></div>`
-      : ''
-  }
+  <!--tab:settings-->${controlsBlock(d, controls)}
+  ${renderSection('schedules', d, schedules)}
+  ${mediaBlock(d)}
+  ${timezoneBlock(d)}
+  ${soundsBlock(d)}
+  ${deferredBlock(d)}
+  ${bleBlock(d)}
 
   <!--tab:advanced--><div class="card"><h3>MQTT product key</h3>
     <p class="sub">If your device requires its original product key, enter the value observed from PetKit. Disconnect it from MQTT first, then restart it after saving.</p>
@@ -1351,28 +1469,6 @@ function renderPanelSections(d) {
       <input type="text" maxlength="64" value="${esc(d.pk)}" data-input="product-key">
       <button class="mini" data-action="set-product-key" data-id="${esc(d.id)}">Save</button>
     </span></label></div></div>
-
-  <!--tab:settings-->${
-    d.timezoneInfo
-      ? `<div class="card"><h3>Timezone${help(
-          'The device has no clock of its own: it is given an offset once, over Bluetooth, and burns it into its video watermarks. Setting one here pushes it to a device that is already paired, so a box provisioned before this field existed can be corrected without re-provisioning. The device reports back to one decimal, so 5.75 reads as 5.8.',
-        )}</h3>
-    <p class="sub">Effective <b>UTC${d.timezoneInfo.effective >= 0 ? '+' : ''}${esc(d.timezoneInfo.effective)}</b>, from ${
-      {
-        override: 'this override',
-        device: 'what the device reported',
-        server: "this server's clock",
-      }[d.timezoneInfo.source] || d.timezoneInfo.source
-    }${d.timezoneInfo.locale ? ` · ${esc(d.timezoneInfo.locale)}` : ''}${
-      d.timezoneInfo.reported != null ? ` · device said ${esc(d.timezoneInfo.reported)}` : ''
-    }</p>
-    <div class="ctrls"><label class="ctrl"><span>Offset from UTC</span>
-      <span class="cn"><input type="number" min="-12" max="14" step="0.25" placeholder="auto"
-        value="${d.timezoneInfo.override == null ? '' : esc(d.timezoneInfo.override)}"
-        data-input="tz-offset" data-id="${esc(d.id)}">
-      <button class="mini" data-action="set-timezone" data-id="${esc(d.id)}">Set</button></span></label></div></div>`
-      : ''
-  }
 
   <!--tab:advanced-->${
     d.logInfo
@@ -1389,34 +1485,6 @@ function renderPanelSections(d) {
       : ''
   }
 
-
-  <!--tab:settings--><div class="card"><h3>BLE accessories${help(
-    "The device never goes looking for accessories: it asks us for a list of Bluetooth addresses and scans for exactly those, and no firmware can report a new one back. Pairing normally happens in PetKit's app, so with the app gone it is added through the Add device wizard.",
-  )}</h3>
-    <p class="sub">A Pura Air spray or an EverSweet fountain has no network of its own — this device relays for it over Bluetooth.</p>
-    ${
-      d.ble_relay === 'readings_only'
-        ? `<div class="card notice"><b>Readings only through this device.</b>
-    <p class="sub" style="margin:6px 0 0">This ${esc(d.name || d.type.toUpperCase())} ${esc(READINGS_ONLY_NOTE)}</p></div>`
-        : ''
-    }
-    ${
-      (d.ble || []).length
-        ? `<table class="stbl"><tbody>${d.ble
-            .map(
-              b => `<tr><td><b>${esc(b.type.toUpperCase())}</b> <span class="mut">#${esc(b.id)}</span></td>
-        <td><code>${esc(b.mac)}</code></td>
-        <td><a class="danger-link" data-action="ble-unpair" data-id="${esc(b.id)}" data-name="${esc(b.type.toUpperCase())}">unpair</a></td></tr>`,
-            )
-            .join('')}</tbody></table>`
-        : '<p class="mut" style="margin:0 0 10px">Nothing paired.</p>'
-    }
-    <div style="margin:10px 0 0"><button class="act" data-action="wiz-relay-from" data-id="${esc(d.id)}">Add an accessory through this device</button>${help(
-      'Opens the Add device wizard on this device: import from your PetKit account, move one you already added, or enter its Bluetooth address and pairing secret.',
-    )}</div>
-  </div>
-
-  <!--tab:settings-->${renderSection('schedules', d, schedules)}
 
   <!--tab:overview-->${
     media.length
@@ -1466,35 +1534,6 @@ function renderPanelSections(d) {
         e => `<tr><td>${esc(e.name)}</td><td>${esc(e.component)}</td><td>${esc(e.key)}</td></tr>`,
       )
       .join('')}</tbody></table></div>`
-      : ''
-  }
-
-  <!--tab:settings-->${
-    d.is_feeder
-      ? `<div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="deferred" ${secOpen(d.id, 'deferred', false) ? 'open' : ''}><summary>Schedule a Feed</summary>
-    <div id="deferred-${esc(d.id)}"><p class="sub">Loading...</p></div>
-    <div style="margin-top:10px" class="row" id="deferred-form-${esc(d.id)}">
-      <input type="date" data-field="date" style="flex:1">
-      <input type="time" data-field="time" style="flex:1">
-      <input type="number" data-field="a1" min="0" max="20" value="1" style="width:60px" placeholder="H1">
-      <input type="number" data-field="a2" min="0" max="20" value="0" style="width:60px" placeholder="H2">
-      <button class="act" data-action="add-deferred" data-id="${esc(d.id)}">Add</button>
-    </div>
-    <p class="sub" style="margin-top:4px">Date, time, portions hopper 1, portions hopper 2.</p>
-  </details></div>`
-      : ''
-  }
-
-  <!--tab:settings-->${
-    d.is_camera && d.is_feeder
-      ? `<div class="card"><details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="sounds" ${secOpen(d.id, 'sounds', false) ? 'open' : ''}><summary>Custom Sounds</summary>
-    <div id="sounds-${esc(d.id)}"><p class="sub">Loading...</p></div>
-    <div style="margin-top:10px">
-      <label class="act" style="cursor:pointer">Upload sound
-        <input type="file" accept="audio/*" style="display:none" data-action="upload-sound" data-id="${esc(d.id)}">
-      </label>
-    </div>
-  </details></div>`
       : ''
   }
 
@@ -1648,6 +1687,7 @@ export {
   facesOnDevice,
   scheduleRefresh,
   scheduleDetail,
+  block,
 };
 
 onAction('reload-devices', () => loadDevices());
