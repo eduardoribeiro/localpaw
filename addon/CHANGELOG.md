@@ -2,17 +2,19 @@
 
 ## 3.36.0
 
-- **A Bluetooth accessory's drawer and a Petlibro device's drawer have the same layout as every other device's
-  (LPW-180, design review LPW-176).** Both were built separately, from the old cards. Now every block folds from
-  its chevron, **Actions** is the first block and sticks to the top once it scrolls away, and the rest follows
-  the PetKit drawer. An **accessory** has Actions (Read now, and its own buttons; greyed, with the reason in a
-  note above, when its parent cannot pass commands on), **State** as tiles, **Connection** (how it is reached
-  and the switch between a relay and a Bluetooth proxy) and **Identity**, with **Controls** as rows under
-  Settings. A **Petlibro** device has Actions (a fountain's pump and light, each a button saying what it will
-  do, or a feeder's Feed now with its portions), **What it reported** as tiles, **Facts** and **History** as a
-  table, and **Forget this device** in a danger block under Advanced. Their command receipts still appear under
-  the action. The pump and light were switches; they are buttons now, since they send a command and show the
-  device's reported state beside it.
+- **A Bluetooth accessory's drawer and a Petlibro device's drawer are the same drawer as every other
+  device's (LPW-180, design review LPW-176).** They had been built separately from the old cards; a card now
+  looks and behaves the same whatever the device or its connection, and only what is in it changes. Every
+  block folds from its chevron, **Actions** is the first block and sticks to the top once it scrolls away, and
+  the tabs hold the same blocks under the same names: **State** as tiles, **Identity**, **Controls** as setting
+  rows (the name and what it does on the left, the switch, select or number on the right, and the receipt of
+  the last write under it), and an **Advanced** tab with the same warning and a **Danger zone** in the error
+  colour. A **Bluetooth accessory** has Actions (Read now and its own buttons, greyed with the reason in a note
+  when its parent cannot pass commands on), State, Connection and Identity, Controls under Settings, and Unpair
+  in the Danger zone. A **Petlibro** fountain's pump and light are two switches in Controls under Settings,
+  with the same receipts as every other write (they were buttons for a moment in this release's first draft); a
+  feeder has Feed now and its portions in Actions; both have State, Identity and History, and Forget this
+  device in the Danger zone.
 
 ## 3.35.1
 

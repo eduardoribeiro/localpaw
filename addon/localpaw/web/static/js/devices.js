@@ -2,7 +2,14 @@ import { icon, outlineIcon } from './icons.js';
 import { api, esc, toast, relTime, copyText } from './core.js';
 import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
-import { entityTable, controlRow, settingRow, ENTITY_DESC } from './entities.js';
+import {
+  entityTable,
+  controlRow,
+  settingRow,
+  ENTITY_DESC,
+  receiptHtml,
+  watchReceipt,
+} from './entities.js';
 import { fmtEntityValue } from './format.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
@@ -254,81 +261,38 @@ function plSummary(c) {
     <span class="grow"></span>
     <span class="mut dp-meta">${esc(c.last_seen ? relTime(c.last_seen) : 'never connected')}</span>`;
 }
-// What the last command for one control did, kept here because the panel redraws this drawer on every refresh.
-// Keyed `serial:control`. Shown beside the toggle, so a switch that did not move says why.
-const PL_RECEIPTS = new Map();
 const PLCARDS = new Map();
-const PL_STATES = {
-  sent: 'Sent, waiting for the device',
-  acknowledged: 'The device acknowledged it, waiting for its report',
-  confirmed: 'Confirmed by its report',
-  failed: 'Failed: the device refused it or did not finish',
-  rejected: 'Not sent',
-  unknown: 'No answer from the device yet',
-  requested: 'Sending',
-};
+// A fountain's two switches. They are the same setting rows every device has: the name and what it does on
+// the left, the switch on the right, and the receipt of the last write under the shared rules.
 const PL_CONTROLS = [
-  { key: 'pump', reading: 'pump_on', label: 'Pump', on: 'running', off: 'stopped' },
-  { key: 'light', reading: 'light_on', label: 'Light', on: 'on', off: 'off' },
+  {
+    key: 'pump',
+    reading: 'pump_on',
+    label: 'Pump',
+    desc: 'Moves the water. Turning it off stops the fountain until you turn it back on.',
+  },
+  { key: 'light', reading: 'light_on', label: 'Light', desc: "The fountain's light." },
 ];
-const PL_RECEIPT_ICON = {
-  requested: 'wait',
-  sent: 'wait',
-  acknowledged: 'wait',
-  confirmed: 'check-circle',
-  failed: 'alert-circle',
-  rejected: 'alert-circle',
-  unknown: 'alert',
-};
-// A receipt is always a word and an icon, never colour alone, and the span is a live region.
-function plReceiptHtml(serial, key) {
-  const r = PL_RECEIPTS.get(serial + ':' + key);
-  if (!r) return '';
-  return `${icon(PL_RECEIPT_ICON[r.state] || 'info', { cls: 'inl' })}${esc(plReceiptText(serial, key))}`;
-}
-function plReceiptText(serial, key) {
-  const r = PL_RECEIPTS.get(serial + ':' + key);
-  if (!r) return '';
-  const base = PL_STATES[r.state] || r.state;
-  const why =
-    r.state === 'rejected' || r.state === 'failed' || r.state === 'unknown' ? r.detail : '';
-  return base + (why ? ' (' + why + ')' : '');
-}
-// Update one control's text and button at once, without waiting for the next full redraw.
-function plPaint(serial, control) {
-  const panel = '.plpanel[data-id="' + CSS.escape(serial) + '"] ';
-  for (const span of document.querySelectorAll(panel + '[data-receipt="' + control + '"]')) {
-    span.innerHTML = plReceiptHtml(serial, control);
-    const r0 = PL_RECEIPTS.get(serial + ':' + control);
-    if (r0) span.dataset.s = r0.state;
-  }
-  const r = PL_RECEIPTS.get(serial + ':' + control);
-  for (const btn of document.querySelectorAll(panel + '[data-control="' + control + '"]'))
-    btn.disabled = !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
-}
-// What can be pressed on a Petlibro device, as the Actions block's list: a fountain's pump and light (each a
-// button saying what it will do), or a feeder's Feed now. A button for a switch shows what the device
-// reports, so it moves a moment after the command is accepted.
-const plBusy = (c, key) => {
-  const r = PL_RECEIPTS.get(c.id + ':' + key);
-  return !!r && ['requested', 'sent', 'acknowledged'].includes(r.state);
-};
-function plActionList(c) {
+function plControlsBlock(c) {
   const readings = (c.petlibro || {}).readings || {};
-  if (c.category === 'fountain')
-    return PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean').map(k => {
-      const on = readings[k.reading];
-      return {
-        key: k.key,
-        name: `${on ? 'Turn ' + k.label.toLowerCase() + ' off' : 'Turn ' + k.label.toLowerCase() + ' on'}`,
-        icon: k.key === 'pump' ? 'water' : 'bulb',
-        group: 'Controls',
-        disabled: !c.online || plBusy(c, k.key),
-        attrs: `data-action="petlibro-control" data-serial="${esc(c.id)}" data-control="${k.key}" data-on="${!on}"`,
-        state: on ? k.on : k.off,
-        label: k.label,
-      };
-    });
+  if (c.category !== 'fountain') return '';
+  const rows = PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean').map(k =>
+    settingRow(
+      c.id,
+      { key: k.key, name: k.label, component: 'switch', value: readings[k.reading] },
+      'petlibro',
+      { desc: k.desc, disabled: !c.online, change: 'petlibro-switch' },
+    ),
+  );
+  if (!rows.length) return '';
+  return block('p' + c.id, 'Controls', rows.join(''), {
+    sub: c.online
+      ? 'The switch shows what the fountain reports, so it follows a moment after a command is accepted.'
+      : 'The fountain is not connected, so nothing is sent.',
+  });
+}
+// What can be pressed on a Petlibro device: a feeder's Feed now, in the same Actions block as every device.
+function plActionList(c) {
   const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
   if (c.category === 'feeder' && limit >= 1)
     return [
@@ -338,7 +302,7 @@ function plActionList(c) {
         icon: 'bowl',
         group: 'Feeding',
         primary: true,
-        disabled: !c.online || plBusy(c, 'feed_now'),
+        disabled: !c.online,
         attrs: `data-action="petlibro-feed" data-serial="${esc(c.id)}" data-control="feed_now"`,
       },
     ];
@@ -347,34 +311,17 @@ function plActionList(c) {
 function plActionsBlock(c) {
   const list = plActionList(c);
   if (!list.length) return '';
-  const id = 'p' + c.id;
-  const receipt = key =>
-    `<span class="receipt" role="status" data-receipt="${key}" data-s="${esc((PL_RECEIPTS.get(c.id + ':' + key) || {}).state || '')}">${plReceiptHtml(c.id, key)}</span>`;
-  let extra;
-  let sub;
-  if (c.category === 'fountain') {
-    extra = list
-      .map(
-        a =>
-          `<div class="setrow"><div class="od-fill"><div class="t">${esc(a.label)}</div><div class="h">Reported ${esc(a.state)}.</div></div><div class="ctl">${receipt(a.key)}</div></div>`,
-      )
-      .join('');
-    sub = c.online
-      ? 'The button shows what the fountain reports, so it changes a moment after a command is accepted.'
-      : 'The fountain is not connected, so nothing is sent.';
-  } else {
-    const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
-    const options = Array.from(
-      { length: limit },
-      (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
-    ).join('');
-    extra = `<div class="setrow"><div class="od-fill"><label class="t" for="pl-por-${esc(c.id)}">Portions</label><div class="h">This model allows 1 to ${limit}.</div></div>
-      <div class="ctl"><select id="pl-por-${esc(c.id)}" data-feed-portions="${esc(c.id)}">${options}</select>${receipt('feed_now')}</div></div>`;
-    sub = c.online
-      ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
-      : 'The feeder is not connected, so nothing is sent.';
-  }
-  return actionsBlock({ id, actions: list }, { note: '', sub: sub }).replace(
+  const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
+  const options = Array.from(
+    { length: limit },
+    (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
+  ).join('');
+  const extra = `<div class="setrow"><div class="od-fill"><label class="t" for="pl-por-${esc(c.id)}">Portions</label><div class="h">This model allows 1 to ${limit}.</div></div>
+      <div class="ctl"><select id="pl-por-${esc(c.id)}" data-feed-portions="${esc(c.id)}">${options}</select>${receiptHtml(c.id, 'feed_now')}</div></div>`;
+  const sub = c.online
+    ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
+    : 'The feeder is not connected, so nothing is sent.';
+  return actionsBlock({ id: 'p' + c.id, actions: list }, { note: '', sub }).replace(
     '<span class="cmd-out mut"></span>',
     extra,
   );
@@ -416,94 +363,79 @@ async function loadPlHistory(c) {
 function plBody(c) {
   const p = c.petlibro || {};
   const id = 'p' + c.id;
+  const dash = '—';
   const facts = [
     ['Serial', c.id],
-    ['Firmware', p.software || '—'],
-    ['Hardware', p.hardware || '—'],
-    ['Signal', p.rssi === null || p.rssi === undefined ? '—' : p.rssi + ' dBm'],
+    ['Firmware', p.software || dash],
+    ['Hardware', p.hardware || dash],
+    ['Signal', p.rssi === null || p.rssi === undefined ? dash : p.rssi + ' dBm'],
     ['Last heard', c.last_seen ? relTime(c.last_seen) : 'never'],
   ];
   const readings = Object.entries(p.readings || {});
   const note = `<div class="banner" data-k="exp">${icon('info')}<div><b>Experimental.</b> Petlibro support is written from another project's notes and checked so far on one Dockstream 2 Cordless. Expect gaps.</div></div>`;
+  const state = block(
+    id,
+    'State',
+    readings.length
+      ? `<div class="stats">${readings
+          .map(([k, v]) =>
+            statTile(
+              k,
+              v === null || v === undefined ? 'Unknown' : esc(v),
+              'From the device report',
+              {
+                unknown: v === null || v === undefined,
+                long: String(v).length > 12,
+              },
+            ),
+          )
+          .join('')}</div>`
+      : '<p class="sub">Nothing yet. It reports a few seconds after it connects.</p>',
+  );
   return withTabs(
     String(c.id),
     `<!--tab:overview-->${note}
     ${plActionsBlock(c)}
-    ${block(
-      id,
-      'What it reported',
-      readings.length
-        ? `<div class="stats">${readings
-            .map(
-              ([k, v]) =>
-                `<div class="stat"><div class="stat-k">${esc(k)}</div><div class="stat-v${String(v).length > 12 ? ' long' : ''}">${esc(v)}</div><div class="stat-s">Device-reported</div></div>`,
-            )
-            .join('')}</div>`
-        : '<p class="sub">Nothing yet. It reports a few seconds after it connects.</p>',
-    )}
-    ${block(id, 'Facts', `<dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}
+    ${state}
+    ${block(id, 'Identity', `<dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}
     ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
-    <!--tab:advanced-->${note}
-    ${block(
-      id,
-      'Forget this device',
-      `<div class="setrow"><div class="od-fill"><div class="t">Forget ${esc(c.name)}</div><div class="h">Removes it and the login LocalPaw learned for it, so the device is refused until you add it again. Kept history stays.</div></div>
-        <div class="ctl"><button type="button" class="act danger" data-action="petlibro-forget" data-serial="${esc(c.id)}">Forget this device</button></div></div>`,
-      { cls: 'danger' },
-    )}`,
+    <!--tab:settings-->${plControlsBlock(c)}
+    <!--tab:advanced-->${advancedBanner()}
+    ${dangerZone(id, {
+      title: 'Forget ' + c.name,
+      text: 'Removes it and the login LocalPaw learned for it, so the device is refused until you add it again. Kept history stays.',
+      label: 'Forget this device',
+      attrs: `data-action="petlibro-forget" data-serial="${esc(c.id)}"`,
+    })}`,
     false,
   );
 }
-onAction('petlibro-control', async el => {
-  const { serial, control } = el.dataset;
-  const on = el.dataset.on === 'true';
-  const key = serial + ':' + control;
+// The fountain's switches go through the same change handler shape as every device's: ask first for the one
+// that stops something, send, then let the shared receipt follow the command.
+onChange('petlibro-switch', async el => {
+  const serial = el.dataset.id;
+  const control = el.dataset.key;
+  const on = el.checked;
   if (
     control === 'pump' &&
     !on &&
     !confirm('Stop the pump? The fountain stops moving water until you turn it back on.')
-  )
+  ) {
+    el.checked = true;
     return;
-  PL_RECEIPTS.set(key, { state: 'requested', detail: '' });
-  plPaint(serial, control);
+  }
   const r = await api('petlibro/command', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ serial, control, on }),
   });
   if (!r || r.error || !r.request_id) {
-    PL_RECEIPTS.set(key, {
-      state: 'rejected',
-      detail: (r && r.error) || 'no answer from LocalPaw',
-    });
-    loadDevices();
+    el.checked = !on;
+    toast('Error: ' + ((r && r.error) || 'no answer from LocalPaw'));
     return;
   }
-  PL_RECEIPTS.set(key, r);
-  plPaint(serial, control);
-  // The receipt moves on by itself (the fountain's reply and report): follow it for a little while.
-  for (let i = 0; i < 12 && !['confirmed', 'failed', 'rejected'].includes(r.state); i++) {
-    await new Promise(done => setTimeout(done, 1000));
-    const latest = await api('commands/' + encodeURIComponent(r.request_id));
-    if (!latest || latest.error) break;
-    r.state = latest.state;
-    r.detail = latest.detail;
-    PL_RECEIPTS.set(key, { ...latest });
-    plPaint(serial, control);
-  }
-  // Still nothing after the wait: say so, and free the switch. The server keeps the receipt open and marks it
-  // `unknown` after 90 s, and a late report still counts, so this is wording, not a verdict.
-  const last = PL_RECEIPTS.get(key);
-  if (last && ['requested', 'sent', 'acknowledged'].includes(last.state)) {
-    PL_RECEIPTS.set(key, {
-      ...last,
-      state: 'unknown',
-      detail: 'it may still apply, so check the fountain',
-    });
-  }
-  plPaint(serial, control);
-  toast(plReceiptText(serial, control));
-  loadDevices();
+  toast('Sent to the device');
+  watchReceipt(serial, control, r);
 });
 onAction('petlibro-feed', async el => {
   const serial = el.dataset.serial;
@@ -516,45 +448,19 @@ onAction('petlibro-feed', async el => {
     )
   )
     return;
-  const key = serial + ':feed_now';
   el.disabled = true;
-  PL_RECEIPTS.set(key, { state: 'requested', detail: '' });
-  plPaint(serial, 'feed_now');
   const r = await api('petlibro/command', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ serial, control: 'feed_now', value: portions }),
   });
+  el.disabled = false;
   if (!r || r.error || !r.request_id) {
-    PL_RECEIPTS.set(key, {
-      state: 'rejected',
-      detail: (r && r.error) || 'no answer from LocalPaw',
-    });
-  } else {
-    PL_RECEIPTS.set(key, r);
-    for (
-      let i = 0;
-      i < 30 && !['confirmed', 'failed', 'rejected', 'unknown'].includes(r.state);
-      i++
-    ) {
-      plPaint(serial, 'feed_now');
-      await new Promise(done => setTimeout(done, 1000));
-      const latest = await api('commands/' + encodeURIComponent(r.request_id));
-      if (!latest || latest.error) break;
-      r.state = latest.state;
-      PL_RECEIPTS.set(key, { ...latest });
-    }
-    const last = PL_RECEIPTS.get(key);
-    if (last && ['requested', 'sent', 'acknowledged'].includes(last.state))
-      PL_RECEIPTS.set(key, {
-        ...last,
-        state: 'unknown',
-        detail: 'check the bowl before asking again',
-      });
+    toast('Error: ' + ((r && r.error) || 'no answer from LocalPaw'));
+    return;
   }
-  plPaint(serial, 'feed_now');
-  toast(plReceiptText(serial, 'feed_now'));
-  loadDevices();
+  toast('Sent once. If nothing is confirmed, check the bowl before asking again.');
+  watchReceipt(serial, 'feed_now', r);
 });
 onAction('petlibro-forget', async el => {
   const serial = el.dataset.serial;
@@ -854,7 +760,14 @@ function accSections(a) {
           },
         )
       : ''
-  }`;
+  }
+  <!--tab:advanced-->${advancedBanner()}
+  ${dangerZone(id, {
+    title: 'Unpair this accessory',
+    text: 'Its Home Assistant entities stay until you delete the device there.',
+    label: 'Unpair',
+    attrs: `data-action="ble-unpair" data-id="${esc(a.petkit_id)}" data-name="${esc(a.ble_type.toUpperCase())}"`,
+  })}`;
 }
 
 // The header stays readable when collapsed, so it carries everything the old
@@ -1280,6 +1193,24 @@ function setupPin(panel, wasStuck) {
 
 // ---------------- State and Identity ----------------
 // State is a grid of small tiles, one reading each: its name, the value large, and where it came from.
+// The pieces every kind of device shares. A card looks the same for a PetKit box, a Petlibro fountain and a
+// Bluetooth accessory; only what is in it changes.
+function statTile(name, shown, src, { unknown = false, long = false } = {}) {
+  return `<div class="stat"${unknown ? ' data-k="unknown"' : ''}><div class="stat-k">${esc(name)}</div><div class="stat-v${long ? ' long' : ''}">${shown}</div><div class="stat-s">${esc(src)}</div></div>`;
+}
+const advancedBanner = () =>
+  `<div class="banner" data-k="warn">${icon('alert')}<div><b>Advanced.</b> These tools talk to the device directly. A wrong value can stop it from working until it is reset.</div></div>`;
+// "Danger zone": one row per destructive thing, the same block and the same red button for every device.
+function dangerZone(id, { title, text, label, attrs }) {
+  return block(
+    id,
+    'Danger zone',
+    `<div class="setrow"><div class="od-fill"><div class="t">${esc(title)}</div><div class="h">${esc(text)}</div></div>
+      <div class="ctl"><button type="button" class="act danger" ${attrs}>${esc(label)}</button></div></div>`,
+    { cls: 'danger' },
+  );
+}
+
 function stateBlock(d, sensors, ents) {
   if (!sensors.length) return '';
   const src = d.state_restored
@@ -1290,7 +1221,7 @@ function stateBlock(d, sensors, ents) {
       const unknown = e.value === null || e.value === undefined;
       const shown = unknown ? 'Unknown' : fmtEntityValue(e);
       const long = !unknown && String(e.value).length > 12;
-      return `<div class="stat"${unknown ? ' data-k="unknown"' : ''}><div class="stat-k">${esc(e.name)}</div><div class="stat-v${long ? ' long' : ''}">${shown}</div><div class="stat-s">${esc(src)}</div></div>`;
+      return statTile(e.name, shown, src, { unknown, long });
     })
     .join('');
   const open = key => (secOpen(d.id, key, false) ? 'open' : '');
@@ -1337,7 +1268,7 @@ function identityBlock(d) {
 // last and in the error colour, the one thing that cannot be undone.
 function advancedTab(d, unrouted) {
   return [
-    `<div class="banner" data-k="warn">${icon('alert')}<div><b>Advanced.</b> These tools talk to the device directly. A wrong value can stop it from working until it is reset.</div></div>`,
+    advancedBanner(),
     productKeyBlock(d),
     debugBlock(d),
     renderSection('raw-schedules', d),
@@ -1425,14 +1356,12 @@ function rawCommandBlock(d) {
 }
 
 function dangerBlock(d) {
-  return block(
-    d.id,
-    'Danger zone',
-    `<div class="setrow"><div class="od-fill"><div class="t">Remove this device</div>
-      <div class="h">Deletes it from the registry and removes all its Home Assistant entities. Events and media are kept.</div></div>
-      <div class="ctl"><button type="button" class="act danger" data-action="delete-device" data-id="${esc(d.id)}" data-name="${esc((d.type || '').toUpperCase() + ' ' + (d.serial_number || d.id))}">Remove device</button></div></div>`,
-    { cls: 'danger' },
-  );
+  return dangerZone(d.id, {
+    title: 'Remove this device',
+    text: 'Deletes it from the registry and removes all its Home Assistant entities. Events and media are kept.',
+    label: 'Remove device',
+    attrs: `data-action="delete-device" data-id="${esc(d.id)}" data-name="${esc((d.type || '').toUpperCase() + ' ' + (d.serial_number || d.id))}"`,
+  });
 }
 
 // ---------------- Settings ----------------
