@@ -14,9 +14,13 @@ const WS_RETRY_MIN = 2000,
 let _wsRetry = WS_RETRY_MIN;
 function connectWS() {
   const st = document.getElementById('wsState');
+  // A dot and a word, as the concept has it: green "Connected", amber pulsing "Reconnecting".
+  const show = ok => {
+    st.dataset.state = ok ? 'ok' : 're';
+    st.querySelector('.live-t').textContent = ok ? 'Connected' : 'Reconnecting';
+  };
   const down = () => {
-    st.textContent = 'reconnecting';
-    st.className = 'pill bad';
+    show(false);
     setTimeout(connectWS, _wsRetry);
     _wsRetry = Math.min(_wsRetry * 2, WS_RETRY_MAX);
   };
@@ -34,8 +38,7 @@ function connectWS() {
   }
   ws.onopen = () => {
     _wsRetry = WS_RETRY_MIN;
-    st.textContent = 'live';
-    st.className = 'pill ok';
+    show(true);
   };
   ws.onclose = down;
   ws.onmessage = ev => {
