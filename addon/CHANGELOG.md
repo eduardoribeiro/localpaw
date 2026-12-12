@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.32.0
+
+- **The device drawer says when the device is offline (LPW-173, follow-up of LPW-171).** The cards grey out their
+  actions when LocalPaw has not heard from a device; the drawer's Actions block and Controls card (a PetKit device or a Bluetooth
+  accessory) now shows the same sentence above its buttons, and adds that you can still send from there. The buttons
+  stay live on purpose: the offline watchdog can be wrong, and the drawer is where you try anyway.
+
 ## 3.31.0
 
 - **The stylesheet is tidied (LPW-172, follow-up of LPW-163).** `styles.css` had 20 selectors defined twice (a second
