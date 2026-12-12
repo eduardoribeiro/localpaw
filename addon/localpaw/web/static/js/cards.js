@@ -25,6 +25,13 @@ const GROUPS = [
 ];
 
 let CARDS = [];
+
+/** The card's own "why it cannot run" sentence, for the drawer to show beside controls that stay live. */
+export function whyDisabled(id, kind) {
+  const c = CARDS.find(x => String(x.id) === String(id) && x.kind === kind);
+  return ((c && c.actions) || []).map(a => a.disabled_reason).find(Boolean) || '';
+}
+
 let LAST_JSON = '';
 let SELECTED = null;
 let GROUP = 'none';

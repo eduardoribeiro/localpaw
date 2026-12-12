@@ -4,7 +4,7 @@ import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
 import { SHOW_ALL, entityTable, controlRow } from './entities.js';
 import { DEVLOG_REASONS } from './log.js';
-import { renderCards, applySelection, showSkeleton } from './cards.js';
+import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
 
 let DEVICES = [];
@@ -751,7 +751,7 @@ function accSections(a) {
       ? `<div class="card"><h3>Actions${help(
           'Read now is about the relay rather than the accessory: it speaks only when its parent is told to open a Bluetooth session, and otherwise that happens on a timer up to the poll interval away. The rest are the accessory’s own — a filter reset carries no settings and is the one write that works before it has ever reported.',
         )}</h3>
-    <div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">${a.direct && a.direct.last_ok === false ? 'Retry now' : 'Read now'}</button>${actions
+    ${offlineNote(a.petkit_id, 'accessory')}<div><button class="act" data-action="ble-read-now" data-id="${esc(a.petkit_id)}">${a.direct && a.direct.last_ok === false ? 'Retry now' : 'Read now'}</button>${actions
       .map(
         e =>
           `<button class="act" data-action="press-entity" data-id="${esc(a.petkit_id)}" data-key="${esc(e.key)}" data-kind="ble" data-name="${esc(e.name)}">${esc(e.name)}</button>`,
@@ -1106,6 +1106,15 @@ const ENTITY_SECTION = {
   image: 'camera',
 };
 
+// Offline warns here and does not disable: the watchdog can be wrong, and this drawer is the
+// escape hatch for sending a command anyway. The cards grey out (LPW-171); same sentence.
+function offlineNote(id, kind) {
+  const why = whyDisabled(id, kind);
+  return why
+    ? `<p class="dwhy">${icon('info', { cls: 'inl' })}<span>${esc(why)} You can still send it from here.</span></p>`
+    : '';
+}
+
 function renderPanelSections(d) {
   const ents = d.entities || [];
   const section = e => ENTITY_SECTION[e.component];
@@ -1161,7 +1170,7 @@ function renderPanelSections(d) {
             ? 'This device has a live MQTT session, so a command reaches it immediately.'
             : "This device is not on MQTT, so a command waits in a queue until its next HTTP heartbeat — about 10 seconds. Nothing is lost, it just isn't instant.",
         )}</h3>
-    <div>${d.actions.map(a => `<button class="act${a.destructive ? ' danger' : ''}" data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}>${esc(a.name)}</button>`).join('')}</div>
+    ${offlineNote(d.id, 'device')}<div>${d.actions.map(a => `<button class="act${a.destructive ? ' danger' : ''}" data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}>${esc(a.name)}</button>`).join('')}</div>
     <span class="cmd-out mut" style="display:inline-block;margin-top:6px"></span></div>`
       : ''
   }
@@ -1169,7 +1178,7 @@ function renderPanelSections(d) {
   <!--tab:settings-->${
     controls.length
       ? `<div class="card"><h3>Controls</h3>
-    <div class="ctrls">${controls.map(e => controlRow(d.id, e)).join('')}</div></div>`
+    ${offlineNote(d.id, 'device')}<div class="ctrls">${controls.map(e => controlRow(d.id, e)).join('')}</div></div>`
       : ''
   }
 
