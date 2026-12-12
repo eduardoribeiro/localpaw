@@ -652,21 +652,6 @@ pre {
   font-size: 12px;
   padding: 4px 9px;
 }
-label.showall {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 2px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-/* The global `input` rule is `width:100%`, which turned this checkbox into a
-   full-width block and wrapped its label one word per line. */
-label.showall input {
-  width: auto;
-  margin: 0;
-}
 .ghost {
   background: none;
   border: 1px solid var(--line);
@@ -2543,23 +2528,35 @@ body.drawer-open {
     transition: none;
   }
 }
+/* No line between the header and the tabs: they are one surface, and the line under the tabs is the only one. */
 .drawer-h {
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  padding: 16px 20px;
+  padding: 16px 24px;
   background: var(--lp-surface);
-  border-bottom: 1px solid var(--lp-line);
 }
 .dr-icon {
   display: grid;
   place-items: center;
   flex: none;
+  position: relative;
+  overflow: hidden;
   width: 56px;
   height: 56px;
-  border-radius: var(--lp-r-lg);
+  border-radius: var(--lp-r);
   background: var(--lp-accent-soft);
   color: var(--lp-accent-text);
+}
+/* The device's photo, when it loaded (cards.js): the same white plate as on its card. */
+.dr-icon.has-img {
+  background: #fff;
+}
+.dr-icon.has-img .dicon {
+  display: none;
+}
+.dr-icon .dimg {
+  padding: 3px;
 }
 .dr-icon .mdi {
   width: 30px;
@@ -2571,7 +2568,7 @@ body.drawer-open {
 }
 .dr-t h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 650;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
@@ -2584,6 +2581,7 @@ body.drawer-open {
   margin-top: 8px;
   font-size: 13px;
 }
+/* A ghost icon button: no border until it is hovered. */
 .dr-close {
   flex: none;
   width: 44px;
@@ -2591,6 +2589,14 @@ body.drawer-open {
   padding: 0;
   justify-content: center;
   margin: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--lp-text-2);
+}
+.dr-close:hover {
+  background: var(--lp-bg-2);
+  border-color: transparent;
+  color: var(--lp-text);
 }
 .drawer .linkchip-t {
   display: inline;
@@ -2603,7 +2609,7 @@ body.drawer-open {
 }
 .drawer-body {
   overflow: auto;
-  padding: 0 20px 20px;
+  padding: 0 24px 24px;
   flex: 1;
 }
 .drawer .devpanel[hidden] {
@@ -2653,8 +2659,8 @@ body.drawer-open {
   display: flex;
   gap: 4px;
   border-bottom: 1px solid var(--lp-line);
-  margin: 0 -20px 16px;
-  padding: 0 12px;
+  margin: 0 -24px 24px;
+  padding: 0 16px;
   position: sticky;
   top: 0;
   background: var(--lp-surface);
@@ -2693,13 +2699,13 @@ body.drawer-open {
 /* Blocks in the drawer: one concept each, hairline, small radius. */
 .dtab-body > .card,
 .dtab-body > .banner {
-  margin: 0 0 16px;
+  margin: 0 0 24px;
 }
 .drawer .card {
   background: var(--lp-surface);
   border: 1px solid var(--lp-line);
   border-radius: var(--lp-r-lg);
-  padding: 20px;
+  padding: 24px;
 }
 .drawer .card h4 {
   margin: 0 0 12px;
@@ -3704,4 +3710,263 @@ details.adv[open] > summary::before {
 .fm-item:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* ==== DRAWER BLOCKS (the concept's .block, .stat, .dl and .pin-bar) ==== */
+.block > .block-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.block.is-collapsed > .block-h {
+  margin-bottom: 0;
+}
+.blk-h {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+.blk-t {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  color: var(--lp-text);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-align: left;
+  cursor: pointer;
+}
+.blk-chev {
+  display: inline-flex;
+  color: var(--lp-text-2);
+  transition: transform 150ms var(--lp-ease-out);
+}
+.blk-chev .oicon {
+  width: 18px;
+  height: 18px;
+}
+.blk-t:hover .blk-chev {
+  color: var(--lp-accent-text);
+}
+.is-collapsed .blk-chev {
+  transform: rotate(-90deg);
+}
+.block-body > .sub {
+  margin: -8px 0 16px;
+  font-size: 13px;
+}
+.oicon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* State: one small tile per reading. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stat {
+  padding: 12px 16px;
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r);
+  background: var(--lp-surface);
+  min-width: 0;
+}
+.stat-k,
+.stat-s {
+  font-size: 12px;
+  color: var(--lp-text-2);
+}
+.stat-v {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.stat-v.long {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.stat-v .mut {
+  font-size: 14px;
+  font-weight: 450;
+}
+.stat[data-k='unknown'] .stat-v {
+  color: var(--lp-text-2);
+  font-weight: 450;
+  font-size: 16px;
+}
+.block details.adv {
+  margin-top: 12px;
+}
+
+/* Identity: a name and its value on each row, a hairline between rows. */
+.dl {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  margin: 0;
+}
+.dl dt,
+.dl dd {
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--lp-line);
+  font-size: 14px;
+}
+.dl dt {
+  color: var(--lp-text-2);
+}
+.dl dd {
+  overflow-wrap: anywhere;
+}
+.dl dt:last-of-type,
+.dl dd:last-of-type {
+  border-bottom: 0;
+}
+
+/* Actions: a group is an eyebrow over its buttons. */
+.pin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pin-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pin-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.block .act,
+.pin-bar .act {
+  min-height: 36px;
+  padding: 0 12px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.block .act.primary,
+.pin-bar .act.primary {
+  background: var(--lp-btn-bg);
+  border-color: var(--lp-btn-bg);
+  color: var(--lp-btn-fg);
+}
+.block .act.primary:hover,
+.pin-bar .act.primary:hover {
+  background: var(--lp-btn-bg-hover);
+  border-color: var(--lp-btn-bg-hover);
+  color: var(--lp-btn-fg);
+}
+.block .cmd-out:not(:empty) {
+  display: block;
+  margin-top: 12px;
+}
+/* The Actions bar stuck to the top of the drawer once its block has scrolled away. It takes no room of its
+   own (height 0) and sits under the sticky tab bar. */
+.pin-bar {
+  position: sticky;
+  top: 45px;
+  z-index: 5;
+  height: 0;
+}
+.pin-bar-in {
+  position: absolute;
+  left: -24px;
+  right: -24px;
+  top: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--lp-surface);
+  border-bottom: 1px solid var(--lp-line);
+  box-shadow: 0 6px 12px -8px rgba(23, 44, 60, 0.28);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 150ms var(--lp-ease-out),
+    transform 150ms var(--lp-ease-out),
+    visibility 0s linear 150ms;
+}
+:root[data-theme='dark'] .pin-bar-in {
+  box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.7);
+}
+.pin-bar.is-stuck .pin-bar-in {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+.pin-bar-in::-webkit-scrollbar {
+  display: none;
+}
+.pin-bar .act,
+.pin-bar .more-wrap {
+  flex: none;
+}
+@media (max-width: 680px) {
+  .drawer-h {
+    padding: 12px 16px;
+  }
+  .drawer-body {
+    padding: 0 16px 16px;
+  }
+  .dtabs {
+    margin: 0 -16px 16px;
+    padding: 0 8px;
+  }
+  .dtab-body > .card,
+  .dtab-body > .banner {
+    margin-bottom: 16px;
+  }
+  .drawer .card {
+    padding: 16px;
+  }
+  .pin-bar-in {
+    left: -16px;
+    right: -16px;
+    padding-inline: 16px;
+  }
+  .stats {
+    grid-template-columns: 1fr;
+  }
+  .dl {
+    grid-template-columns: 1fr;
+  }
+  .dl dt {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+@media (min-width: 681px) and (max-width: 960px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-bar-in {
+    transition: none;
+  }
 }

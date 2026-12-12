@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.33.0
+
+- **The device drawer's frame and its Overview tab follow the design (LPW-180, design review LPW-176).** This
+  covers the PetKit Overview and what every drawer shares; the Petlibro and Bluetooth accessory Overviews and the
+  other tabs are reviewed next. The tab now opens on **Actions**, then **State**, then the camera block when
+  there is one, then **Identity**, and every block folds from the chevron in its header (what you folded stays
+  folded when the page refreshes). Actions are grouped by what they do (Cleaning, Feeding, Pump, Cycle,
+  Maintenance, Consumables, Device), each group under a small label and each button with an icon, with a
+  sentence under the title saying whether the device is on MQTT or waits for its next heartbeat. When the Actions
+  block has scrolled out of view, a bar with its first two actions and a menu for the rest stays at the top of the
+  drawer. State is a grid of small tiles, one reading each (its name, the value large, and where it came from),
+  with a reading nobody has reported shown as Unknown rather than a dash; the table with each value's path in
+  the state is now behind "All entities" and replaces the "Show every entity" switch, next to "Raw JSON".
+  Identity is a list of rows (serial, MAC, firmware, last heartbeat and telemetry, queued commands, HTTP and
+  MQTT messages counted apart, product key, device name). The frame has 24px between the drawer's edge and its
+  blocks and between blocks, no line between the header and the tabs, a close button without a border, and the
+  device's photo in the header when there is one (the icon when there is not). The Actions sentence says that
+  actions which cannot be undone ask before they run, because those are the only ones that do; the concept's
+  wording promised it for every physical action.
+
 ## 3.32.2
 
 - **The top bar and the Devices page header match the design (LPW-179, design review LPW-176).** The tabs fill the

@@ -62,6 +62,42 @@ export const PATHS = {
     'M3 6H21V4H3C1.9 4 1 4.9 1 6V18C1 19.1 1.9 20 3 20H7V18H3V6M13 12H9V13.78C8.39 14.33 8 15.11 8 16C8 16.89 8.39 17.67 9 18.22V20H13V18.22C13.61 17.67 14 16.88 14 16S13.61 14.33 13 13.78V12M11 17.5C10.17 17.5 9.5 16.83 9.5 16S10.17 14.5 11 14.5 12.5 15.17 12.5 16 11.83 17.5 11 17.5M22 8H16C15.5 8 15 8.5 15 9V19C15 19.5 15.5 20 16 20H22C22.5 20 23 19.5 23 19V9C23 8.5 22.5 8 22 8M21 18H17V10H21V18Z',
 };
 
+// The concept's outline icons (24px grid, 1.8 stroke, round caps), for the drawer's action buttons and
+// block chevrons. The concept names the Material Design glyph each one stands in for; the rest of the
+// panel still draws the filled MDI set, so unifying the two is a separate decision.
+export const OUTLINE = {
+  scoop:
+    '<path d="M4.500 19.500l7.500-7.500"/><path d="M13 4.500l6.500 6.500-3.500 3.500-6.500-6.500z"/>',
+  spray: '<path d="M8 10h6v10H8zM9 10V7h4v3M13 7h3M18 6h.01M18 9h.01M19.500 7.500h.01"/>',
+  dumpster: '<path d="M5 8h14l-1.500 12h-11zM4 8h16M9 8V5h6v3"/>',
+  litter:
+    '<path d="M3.500 11l2-5.500h13l2 5.500"/><rect x="3.500" y="11" width="17" height="8" rx="2"/><path d="M8 15h8"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  water:
+    '<path d="M12 3s6.500 6.500 6.500 11a6.500 6.500 0 0 1-13 0C5.500 9.500 12 3 12 3z"/><path d="M9 14.500a3 3 0 0 0 3 3"/>',
+  bowl: '<path d="M3.500 11h17a8.500 8.500 0 0 1-17 0z"/><path d="M9 7c0-1.800 1.600-1.800 1.600-3.500M14 7c0-1.800 1.600-1.800 1.600-3.500"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.500"/>',
+  volume:
+    '<path d="M4 9.500v5h3.500l5 4v-13l-5 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  refresh:
+    '<path d="M20 11a8 8 0 0 0-14-4.500L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.500L20 15M20 20v-5h-5"/>',
+  tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+  bulb: '<path d="M9 18h6M10 21h4M8.500 14.500A6 6 0 1 1 15.500 14.500c-.8.700-1 1.500-1 2.500h-5c0-1-.2-1.800-1-2.500z"/>',
+  power: '<path d="M12 3v8M7 6.500a8 8 0 1 0 10 0"/>',
+  'chevron-down': '<path d="M5 9l7 7 7-7"/>',
+  chip: '<rect x="7" y="7" width="10" height="10" rx="1.500"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>',
+};
+
+/** An outline icon (stroked, not filled). Decorative. */
+export function outlineIcon(name, { cls = '' } = {}) {
+  const d = OUTLINE[name];
+  if (!d) return '';
+  return `<svg class="oicon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+}
+
 /** An inline SVG icon. Decorative unless `label` is given. */
 export function icon(name, { cls = '', label = '' } = {}) {
   const d = PATHS[name];

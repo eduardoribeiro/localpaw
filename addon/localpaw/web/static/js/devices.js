@@ -1,8 +1,9 @@
-import { icon } from './icons.js';
+import { icon, outlineIcon } from './icons.js';
 import { api, esc, toast, relTime, copyText } from './core.js';
 import { onAction, onChange, onToggle, renderSection } from './delegate.js';
 import { help } from './help.js';
-import { SHOW_ALL, entityTable, controlRow } from './entities.js';
+import { entityTable, controlRow } from './entities.js';
+import { fmtEntityValue } from './format.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
@@ -847,8 +848,10 @@ function paintPanelBody(id) {
   if (tabOf(id) === 'timeline' && body.querySelector('#timelineView')) return;
   unmountTimeline(); // before the markup it sits in is replaced
   const wasTab = !!document.activeElement.closest('.dtabs');
+  const wasStuck = !!body.querySelector('.pin-bar.is-stuck');
   body.innerHTML = renderPanelBody(d);
   refocusTab(wasTab);
+  setupPin(body, wasStuck);
   const slot = body.querySelector('.tl-slot');
   if (slot) mountTimeline(slot, slot.dataset.tlDevice);
 }
@@ -1114,7 +1117,7 @@ const ENTITY_SECTION = {
   // No card of its own. An event entity is momentary — it fires and keeps no
   // value — so the card that used to list them could only ever print the
   // event_types they declare, never anything that happened. What happened is
-  // the Timeline's job. They are still reachable, under "Show every entity".
+  // the Timeline's job. They are still reachable, under "All entities" in the State block.
   event: 'entity-list-only',
   camera: 'camera',
   image: 'camera',
@@ -1127,6 +1130,164 @@ function offlineNote(id, kind) {
   return why
     ? `<p class="dwhy">${icon('info', { cls: 'inl' })}<span>${esc(why)} You can still send it from here.</span></p>`
     : '';
+}
+
+// ---------------- Blocks ----------------
+// One concept per block (the concept's drawer.js `block`): a title, an optional sentence under it, and a
+// chevron that folds it. What is folded is remembered per device and title, because the body is repainted
+// from the device's own state every few seconds and would otherwise unfold itself.
+const COLLAPSED = new Set();
+const blockDomId = key => 'bb-' + key.replace(/\W/g, '');
+function block(id, title, body, { sub = '', cls = '', attr = '' } = {}) {
+  const key = id + ':' + title;
+  const col = COLLAPSED.has(key);
+  const bid = blockDomId(key);
+  return `<section class="card block${cls ? ' ' + cls : ''}${col ? ' is-collapsed' : ''}" ${attr}>
+    <div class="block-h"><h3 class="blk-h"><button type="button" class="blk-t" data-action="toggle-block" data-key="${esc(key)}" aria-expanded="${!col}" aria-controls="${bid}">${esc(title)}<span class="blk-chev">${outlineIcon('chevron-down')}</span></button></h3></div>
+    <div class="block-body" id="${bid}"${col ? ' hidden' : ''}>${sub ? `<p class="sub">${sub}</p>` : ''}${body}</div></section>`;
+}
+onAction('toggle-block', el => {
+  const key = el.dataset.key;
+  const col = !COLLAPSED.has(key);
+  if (col) COLLAPSED.add(key);
+  else COLLAPSED.delete(key);
+  el.setAttribute('aria-expanded', String(!col));
+  el.closest('.block').classList.toggle('is-collapsed', col);
+  const body = document.getElementById(el.getAttribute('aria-controls'));
+  if (body) body.hidden = col;
+});
+
+// ---------------- Actions ----------------
+// Grouped by what an action does (the server says which group and icon: web/api/devices.py), so a row of
+// eleven buttons reads as Cleaning, Maintenance, Device. The cleaning and feeding ones are the filled ones.
+const PRIMARY_ACTIONS = new Set(['cleaning_start', 'feed']);
+const actionAttrs = (d, a) =>
+  `data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}`;
+const actionBtn = (d, a) =>
+  `<button type="button" class="act${a.destructive ? ' danger' : ''}${PRIMARY_ACTIONS.has(a.key) ? ' primary' : ''}" ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`;
+
+// What sticks to the top of the drawer once the Actions block has scrolled away: the first two actions and a
+// menu for the rest (the concept's `pin-bar`). Three or fewer all fit, so they all go in the bar.
+function pinBar(d) {
+  const all = d.actions;
+  const shown = all.length > 3 ? all.slice(0, 2) : all;
+  const rest = all.length > 3 ? all.slice(2) : [];
+  const more = rest.length
+    ? `<span class="more-wrap"><button type="button" class="act" data-action="more-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">${icon('dots-v')}</button><div class="more-menu" role="menu" hidden>${rest
+        .map(
+          a =>
+            `<button type="button" role="menuitem" class="fm-item${a.destructive ? ' danger' : ''}" ${actionAttrs(d, a)}>${outlineIcon(a.icon || 'tune')}${esc(a.name)}</button>`,
+        )
+        .join('')}</div></span>`
+    : '';
+  return `<div class="pin-bar" data-pinbar><div class="pin-bar-in" role="group" aria-label="Actions">${shown.map(a => actionBtn(d, a)).join('')}${more}</div></div>`;
+}
+
+function actionsBlock(d) {
+  if (!d.actions.length) return '';
+  const groups = [];
+  for (const a of d.actions) {
+    let g = groups.find(x => x.name === a.group);
+    if (!g) groups.push((g = { name: a.group || 'Other', items: [] }));
+    g.items.push(a);
+  }
+  // Only the destructive actions ask (web/api/devices.py DESTRUCTIVE_ACTIONS), so that is all it says.
+  const via = d.mqtt_connected
+    ? 'It has a live MQTT session, so a command reaches it at once.'
+    : 'It is not on MQTT, so a command waits for its next HTTP heartbeat, about 10 seconds.';
+  const body = `${offlineNote(d.id, 'device')}<div class="pin-body">${groups
+    .map(
+      g =>
+        `<div class="pin-grp"><span class="eyebrow">${esc(g.name)}</span><div class="pin-acts">${g.items.map(a => actionBtn(d, a)).join('')}</div></div>`,
+    )
+    .join('')}</div><span class="cmd-out mut"></span>`;
+  return (
+    pinBar(d) +
+    block(d.id, 'Actions', body, {
+      sub: `Actions that cannot be undone ask before they run. ${via}`,
+      attr: 'data-pincard',
+    })
+  );
+}
+
+// Show the bar only while the Actions block is out of sight above the top. The tab bar is sticky over the
+// top of the scroller, so it counts as outside the viewport (the rootMargin).
+let PIN_IO = null;
+function setupPin(panel, wasStuck) {
+  if (PIN_IO) {
+    PIN_IO.disconnect();
+    PIN_IO = null;
+  }
+  const bar = panel.querySelector('[data-pinbar]');
+  const card = panel.querySelector('[data-pincard]');
+  const root = panel.closest('.drawer-body');
+  if (!bar || !card || !root || !('IntersectionObserver' in window)) return;
+  // A repaint replaces the bar, so carry its state over rather than fading it in again every few seconds.
+  if (wasStuck) bar.classList.add('is-stuck');
+  const tabs = panel.querySelector('.dtabs');
+  const margin = -((tabs ? tabs.offsetHeight : 45) + 1);
+  PIN_IO = new IntersectionObserver(
+    es =>
+      bar.classList.toggle(
+        'is-stuck',
+        !es[0].isIntersecting && es[0].boundingClientRect.top < es[0].rootBounds.top + 1,
+      ),
+    { root, threshold: 0, rootMargin: `${margin}px 0px 0px 0px` },
+  );
+  PIN_IO.observe(card);
+}
+
+// ---------------- State and Identity ----------------
+// State is a grid of small tiles, one reading each: its name, the value large, and where it came from.
+function stateBlock(d, sensors, ents) {
+  if (!sensors.length) return '';
+  const src = d.state_restored
+    ? `Last reading ${relTime(d.state_updated_at)} (cached)`
+    : 'From the device report';
+  const tiles = sensors
+    .map(e => {
+      const unknown = e.value === null || e.value === undefined;
+      const shown = unknown ? 'Unknown' : fmtEntityValue(e);
+      const long = !unknown && String(e.value).length > 12;
+      return `<div class="stat"${unknown ? ' data-k="unknown"' : ''}><div class="stat-k">${esc(e.name)}</div><div class="stat-v${long ? ' long' : ''}">${shown}</div><div class="stat-s">${esc(src)}</div></div>`;
+    })
+    .join('');
+  const open = key => (secOpen(d.id, key, false) ? 'open' : '');
+  return block(
+    d.id,
+    'State',
+    `<div class="stats">${tiles}</div>
+    <details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="rawstate" ${open('rawstate')}><summary>Raw JSON</summary><pre>${esc(JSON.stringify(d.state, null, 2))}</pre></details>
+    <details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="allents" ${open('allents')}><summary>All entities (${esc(ents.length)})</summary><p class="sub">The full list Home Assistant has, controls and buttons included, with each one's path in the state, so you can check the two agree.</p>${entityTable(d, ents, true)}</details>`,
+  );
+}
+
+function identityBlock(d) {
+  const dash = '<span class="mut">—</span>';
+  const v = (x, code) =>
+    x === null || x === undefined || x === '' ? dash : code ? `<code>${esc(x)}</code>` : esc(x);
+  const rows = [
+    ['Serial', v(d.sn)],
+    ['MAC', v(d.mac)],
+    ['Firmware', v(d.firmware)],
+    ['Last heartbeat', d.last_heartbeat ? esc(relTime(d.last_heartbeat)) : 'never'],
+    [
+      'Last telemetry',
+      d.state_updated_at
+        ? `${esc(relTime(d.state_updated_at))}${d.state_restored ? ' (cached, restored after a restart)' : ''}`
+        : 'never',
+    ],
+    ['Queued commands', esc(d.queue)],
+    ['HTTP messages', esc(d.http_count)],
+    ['MQTT messages', esc(d.mqtt_count)],
+    ['Product key', v(d.pk, true)],
+    ['Device name', v(d.dn, true)],
+  ];
+  return block(
+    d.id,
+    'Identity',
+    `<dl class="dl">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`,
+  );
 }
 
 function renderPanelSections(d) {
@@ -1153,23 +1314,8 @@ function renderPanelSections(d) {
   const schedules = ents.filter(e => section(e) === 'schedules');
   const media = ents.filter(e => section(e) === 'camera');
   const unrouted = ents.filter(e => !section(e));
-  const hbAgo = d.last_heartbeat ? relTime(d.last_heartbeat) : 'never';
   return `
   <!--tab:overview-->
-  <div class="card">
-    <div class="meta">
-      <div><div class="m-k">Serial</div><div class="m-v">${esc(d.sn) || '—'}</div></div>
-      <div><div class="m-k">MAC</div><div class="m-v">${esc(d.mac) || '—'}</div></div>
-      <div><div class="m-k">Firmware</div><div class="m-v">${esc(d.firmware) || '—'}</div></div>
-      <div><div class="m-k">Last heartbeat</div><div class="m-v">${hbAgo}</div></div>
-      <div><div class="m-k">Last telemetry</div><div class="m-v">${d.state_updated_at ? `${relTime(d.state_updated_at)}${d.state_restored ? ' (cached)' : ''}` : 'never'}</div></div>
-      <div><div class="m-k">Queued cmds</div><div class="m-v">${esc(d.queue)}</div></div>
-      <div><div class="m-k">HTTP / MQTT</div><div class="m-v">${esc(d.http_count)} / ${esc(d.mqtt_count)}</div></div>
-      <div><div class="m-k">ProductKey</div><div class="m-v"><code>${esc(d.pk)}</code></div></div>
-      <div><div class="m-k">DeviceName</div><div class="m-v"><code>${esc(d.dn)}</code></div></div>
-    </div>
-  </div>
-
   ${
     !d.actions.length && !controls.length && !sensors.length
       ? `<div class="card">
@@ -1177,17 +1323,7 @@ function renderPanelSections(d) {
       : ''
   }
 
-  ${
-    d.actions.length
-      ? `<div class="card"><h3>Actions${help(
-          d.mqtt_connected
-            ? 'This device has a live MQTT session, so a command reaches it immediately.'
-            : "This device is not on MQTT, so a command waits in a queue until its next HTTP heartbeat — about 10 seconds. Nothing is lost, it just isn't instant.",
-        )}</h3>
-    ${offlineNote(d.id, 'device')}<div>${d.actions.map(a => `<button class="act${a.destructive ? ' danger' : ''}" data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}>${esc(a.name)}</button>`).join('')}</div>
-    <span class="cmd-out mut" style="display:inline-block;margin-top:6px"></span></div>`
-      : ''
-  }
+  ${actionsBlock(d)}
 
   <!--tab:settings-->${
     controls.length
@@ -1196,16 +1332,7 @@ function renderPanelSections(d) {
       : ''
   }
 
-  <!--tab:overview-->${
-    sensors.length
-      ? `<div class="card"><h3>State${help(
-          'What this device is reporting right now. "Show every entity" adds the controls, buttons and event entities too — the full list Home Assistant has, so you can check the two agree.',
-        )}</h3>
-    ${entityTable(d, sensors)}
-    <label class="showall"><input type="checkbox" data-change="show-all-entities" data-id="${esc(d.id)}" ${SHOW_ALL.has(d.id) ? 'checked' : ''}> <span class="mut">Show every entity (${esc(ents.length)})</span></label>
-    <details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="rawstate" ${secOpen(d.id, 'rawstate', false) ? 'open' : ''}><summary>Raw parsed state JSON</summary><pre>${esc(JSON.stringify(d.state, null, 2))}</pre></details></div>`
-      : ''
-  }
+  <!--tab:overview-->${stateBlock(d, sensors, ents)}
 
   <!--tab:settings-->${
     d.is_camera && d.capInfo
@@ -1328,6 +1455,8 @@ function renderPanelSections(d) {
       : ''
   }
 
+  ${identityBlock(d)}
+
   <!--tab:advanced-->${
     unrouted.length
       ? `<div class="card" style="border-color:var(--warn)"><h3>Not shown above</h3>
@@ -1447,13 +1576,6 @@ onAction('load-raw-example', el => {
     return;
   }
   ta.focus();
-});
-
-onChange('show-all-entities', el => {
-  const id = Number(el.dataset.id);
-  if (el.checked) SHOW_ALL.add(id);
-  else SHOW_ALL.delete(id);
-  paintPanelBody(id, true);
 });
 
 // Settings the AI card owns. They are ordinary entities — the card just gives
