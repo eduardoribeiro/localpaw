@@ -1,9 +1,9 @@
-import { icon } from './icons.js';
-import { BASE, api, esc, toast } from './core.js';
+import { icon, outlineIcon } from './icons.js';
+import { BASE, api, esc, relTime, toast } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { help } from './help.js';
 import { controlRow } from './entities.js';
-import { AI_ENTITY_KEYS, facesOnDevice, fetchDeviceDetail } from './devices.js';
+import { AI_ENTITY_KEYS, block, facesOnDevice, fetchDeviceDetail } from './devices.js';
 
 onChange('set-ai', el => setAiEnabled(Number(el.dataset.id), el.checked));
 async function setAiEnabled(id, on) {
@@ -42,7 +42,9 @@ let SELECTED = null;
 //: Unsaved edits to that pet's profile. A reload (a photo upload, a link) re-renders the drawer, and
 //: must not eat what is half typed.
 let DRAFT = {};
-let CACHE = { pets: [], ds: [], aiDevices: [], recognisingIds: [], unbound: [] };
+//: The drawer's open tab: profile, links, photos or unrec. A pet always opens on Profile.
+let TAB = 'profile';
+let CACHE = { pets: [], ds: [], aiDevices: [], aiNames: [], recognisingIds: [], unbound: [] };
 
 // "3 y 7 m" from an ISO birthday; '' when there is none or it is not a date.
 function ageText(iso) {
@@ -58,35 +60,34 @@ function ageText(iso) {
   return y ? `${y} y${mo ? ` ${mo} m` : ''}` : `${mo} m`;
 }
 
+// The pet's photo when it has one, else its first letter, as the concept does.
+const initialOf = p =>
+  esc(
+    String(p.name || '?')
+      .trim()
+      .charAt(0)
+      .toUpperCase() || '?',
+  );
 function avatarHtml(p, big) {
-  const glyph = SPECIES_ICON[p.species] || 'paw';
   return `<span class="pavatar${big ? ' big' : ''}">${
-    p.avatar_url ? `<img src="${BASE}${esc(p.avatar_url)}" alt="">` : `${icon(glyph)}`
+    p.avatar_url ? `<img src="${BASE}${esc(p.avatar_url)}" alt="">` : initialOf(p)
   }</span>`;
 }
 
-function linkBadges(p) {
-  const petkit = (p.petkit_ids || []).length;
-  const others = p.links || [];
-  const chips = [];
-  if (petkit) chips.push(`<span class="badge">PetKit${petkit > 1 ? ' ×' + petkit : ''}</span>`);
-  for (const l of others)
-    chips.push(`<span class="badge">${esc(l.label || l.manufacturer)}</span>`);
-  if ((p.faces || []).length)
-    chips.push(
-      `<span class="badge">${p.faces.length} mugshot${p.faces.length === 1 ? '' : 's'}</span>`,
-    );
-  return chips.join(' ');
-}
-
+// One pet, as a card: the photo beside the name and details, the quick facts under it, and the last device
+// the pet used (what its latest recognised visit came from).
 function petTile(p) {
-  const sub = [SPECIES_LABEL[p.species], p.breed, ageText(p.birthday)].filter(Boolean).join(' · ');
-  return `<button class="dcard ptile" data-action="pet-open" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">
-    <div class="dart pt-art">${avatarHtml(p, true)}</div>
-    <div class="dbody"><div><div class="dname">${esc(p.name)}</div>
-      <div class="mut dmodel">${esc(sub || 'No details yet')}</div></div>
-      ${p.weight ? `<div class="dfacts"><div class="fact"><small>Weight</small><b>${esc(p.weight)} kg</b></div></div>` : ''}
-      <div class="pt-chips">${linkBadges(p)}</div></div></button>`;
+  const sub = [SPECIES_LABEL[p.species], p.breed].filter(Boolean).join(' · ');
+  const lv = p.last_visit;
+  const used = lv
+    ? `Last used ${esc(lv.device_name || 'a device')} · ${esc(relTime(lv.ts))}`
+    : 'No visits recorded yet';
+  return `<button type="button" class="pcard" data-action="pet-open" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">
+    <div class="pc-top">${avatarHtml(p)}<div class="pc-id"><div class="dname">${esc(p.name)}</div>
+      <div class="mut pc-sub">${esc(sub || 'No details yet')}</div></div></div>
+    <div class="dfacts"><div><span class="fk">Last weight</span><span class="fv">${p.weight ? esc(p.weight) + ' kg' : '—'}</span></div>
+      <div><span class="fk">Age</span><span class="fv">${esc(ageText(p.birthday) || '—')}</span></div></div>
+    <div class="mut pc-dev">${icon('devices')}<span>${used}</span></div></button>`;
 }
 
 async function loadPets() {
@@ -115,22 +116,17 @@ async function loadPets() {
     .filter(d => !d.aiInfo || d.aiInfo.ai_enabled !== false)
     .map(d => d.id);
   const recognising = recognisingIds.length > 0;
-  CACHE = { pets, ds, aiDevices, recognisingIds, unbound };
+  CACHE = { pets, ds, aiDevices, aiNames: info.ai_device_names || [], recognisingIds, unbound };
 
   v.innerHTML = `
-    <div class="pets-head">
-      <div><h2 class="pagetitle">Pets</h2>
-        <p class="mut pagesub">${
-          pets.length
-            ? `${pets.length} pet${pets.length === 1 ? '' : 's'} · profiles live on your network`
-            : 'Profiles live on your network, created here and not copied from any cloud.'
-        }</p></div>
-      <span class="grow"></span>
-      <button class="act primary" data-action="pet-new">${icon('plus', { cls: 'inl' })}Add a pet</button>
+    <div class="page-h">
+      <div><p class="eyebrow">Pets</p><h2 class="pagetitle">Who lives <span class="serif-i">here</span></h2>
+        <p class="mut pagesub">Profiles help LocalPaw match visits and meals to the right pet.</p></div>
+      <button type="button" class="act primary" data-action="pet-new">${icon('plus', { cls: 'inl' })}Add pet</button>
     </div>
-    <div class="dgrid">
+    <div class="dgrid pgrid">
       ${pets.map(petTile).join('')}
-      <button class="dcard dadd" data-action="pet-new"><span class="plus">${icon('plus')}</span><b>Add a pet</b>
+      <button type="button" class="dcard dadd" data-action="pet-new"><span class="plus">${icon('plus')}</span><b>Add a pet</b>
         <span class="mut">Name, photo, details, and links to PetKit or other services</span></button>
     </div>
     ${
@@ -138,8 +134,7 @@ async function loadPets() {
         ? `<details class="card recog" open><summary>Recognition on camera devices</summary>
       ${aiDetails.map(d => deviceAiCard(d, ourFaceIds)).join('')}
       ${recognising ? '' : recognitionOffCard()}
-      ${importPetsCard(aiDevices)}
-      ${recognising && unbound.length ? unboundCard(unbound, pets) : ''}</details>`
+      ${importPetsCard(aiDevices)}</details>`
         : `<div class="mut recog-note">${noAiNote(info.ai_device_names || [])}</div>`
     }`;
   paintDrawer();
@@ -153,114 +148,134 @@ function noAiNote(names) {
 }
 
 // ---- the drawer ----------------------------------------------------------------------------------
+// The concept's four tabs: Profile, Links, Recognition photos and Unrecognised. Every card in them is a
+// collapsible `block`, as in the device drawer.
 const draftOr = (p, k) => (DRAFT[k] !== undefined ? DRAFT[k] : (p[k] ?? ''));
 const opt = (value, label, cur) =>
   `<option value="${esc(value)}"${String(cur) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
+const field = (label, inner, hint) =>
+  `<label class="field">${label}${inner}${hint ? `<span class="hint">${hint}</span>` : ''}</label>`;
 
-function drawerHtml(p, isNew) {
+function profileTab(p, isNew) {
   const f = k => esc(draftOr(p, k));
   const neutered = draftOr(p, 'neutered');
+  const spayed = neutered === true || String(neutered) === '1';
   const age = ageText(draftOr(p, 'birthday'));
-  const profile = `<div class="card">
-    <h3>Profile</h3>
+  const photo = isNew
+    ? '<p class="hint">Add the pet first, then give it a photo.</p>'
+    : `<button type="button" class="act" data-action="pet-photo-choose">${p.avatar_url ? 'Change photo' : 'Upload photo'}</button>
+       ${p.avatar_url ? '<button type="button" class="act ghost" data-action="pet-photo-remove">Remove</button>' : ''}
+       <input type="file" id="petPhotoInput" accept="image/*" hidden data-change="pet-photo">
+       <p class="hint">JPG or PNG. Shown on this page and in the Timeline; it is never sent to a device.</p>`;
+  const sex = draftOr(p, 'sex');
+  const profile = block(
+    'pet' + (p.id || 'new'),
+    'Profile',
+    `<div class="pf-photo">${avatarHtml(p, true)}<div>${photo}</div></div>
     <div class="pf-grid">
-      <label>Name<input data-input="pet-field" data-field="name" value="${f('name')}" autocomplete="off"></label>
-      <label>Kind<select data-input="pet-field" data-field="species">${opt('', 'Not set', draftOr(p, 'species'))}${Object.entries(
-        SPECIES_LABEL,
-      )
-        .map(([k, l]) => opt(k, l, draftOr(p, 'species')))
-        .join('')}</select></label>
-      <label>Breed<input data-input="pet-field" data-field="breed" value="${f('breed')}" autocomplete="off"></label>
-      <label>Sex<select data-input="pet-field" data-field="sex">${opt('', 'Not set', draftOr(p, 'sex'))}${opt('female', 'Female', draftOr(p, 'sex'))}${opt('male', 'Male', draftOr(p, 'sex'))}${opt('unknown', 'Unknown', draftOr(p, 'sex'))}</select></label>
-      <label><span>Birthday${age ? ` <span class="mut">(${esc(age)})</span>` : ''}</span><input type="date" data-input="pet-field" data-field="birthday" value="${f('birthday')}"></label>
-      <label>Spayed / neutered<select data-input="pet-field" data-field="neutered">${opt('', 'Not set', neutered === null ? '' : neutered)}${opt('1', 'Yes', neutered)}${opt('0', 'No', neutered)}</select></label>
-      <label>Weight (kg)<input data-input="pet-field" data-field="weight" inputmode="decimal" value="${f('weight')}" placeholder="for example 4.2"></label>
+      ${field('<span>Name <span class="req" aria-hidden="true">*</span></span>', `<input data-input="pet-field" data-field="name" value="${f('name')}" autocomplete="off">`)}
+      ${field(
+        'Kind',
+        `<select data-input="pet-field" data-field="species">${opt('', 'Not set', draftOr(p, 'species'))}${Object.entries(
+          SPECIES_LABEL,
+        )
+          .map(([k, l]) => opt(k, l, draftOr(p, 'species')))
+          .join('')}</select>`,
+      )}
+      ${field('Breed', `<input data-input="pet-field" data-field="breed" value="${f('breed')}" autocomplete="off">`)}
+      ${field('Sex', `<select data-input="pet-field" data-field="sex">${opt('', 'Not set', sex)}${opt('female', 'Female', sex)}${opt('male', 'Male', sex)}${opt('unknown', 'Unknown', sex)}</select>`)}
+      ${field('Birthday', `<input type="date" data-input="pet-field" data-field="birthday" value="${f('birthday')}">`, age ? 'Age: ' + esc(age) : '')}
+      ${field('Weight (kg)', `<input data-input="pet-field" data-field="weight" inputmode="decimal" value="${f('weight')}" placeholder="for example 4.2">`, 'You can correct it here.')}
     </div>
-    <label class="pf-notes">Notes<textarea rows="3" data-input="pet-field" data-field="notes" placeholder="Vet details, food, anything worth remembering">${f('notes')}</textarea></label>
-    <div class="form-actions"><button class="act primary" data-action="pet-save">${isNew ? 'Add pet' : 'Save'}</button>
-      ${isNew ? '' : '<button class="act danger" data-action="pet-delete">Delete pet</button>'}</div>
-  </div>`;
-
-  const photo = `<div class="card pet-photo">
-    ${avatarHtml(p, true)}
-    <div>${
-      isNew
-        ? '<p class="mut" style="margin:0">Add the pet first, then give it a photo.</p>'
-        : `<button class="act" data-action="pet-photo-choose">Choose a photo</button>
-           ${p.avatar_url ? '<button class="act ghost" data-action="pet-photo-remove">Remove</button>' : ''}
-           <input type="file" id="petPhotoInput" accept="image/*" hidden data-change="pet-photo">
-           <p class="mut" style="margin:6px 0 0;font-size:12px">Shown on this page and in the Timeline. It is never sent to a device.</p>`
-    }</div></div>`;
-  if (isNew) return photo + profile;
-  return (
-    photo +
-    profile +
-    petkitSection(p) +
-    servicesSection(p) +
-    (CACHE.aiDevices.length ? mugshotsSection(p) : '')
+    <div class="setrow"><div class="od-fill"><div class="t">Spayed or neutered</div></div>
+      <div class="ctl"><label class="sw"><input type="checkbox" ${spayed ? 'checked' : ''} data-change="pet-neutered" aria-label="Spayed or neutered"><span class="sl"></span></label></div></div>
+    ${field('Notes', `<textarea rows="3" data-input="pet-field" data-field="notes" placeholder="Vet details, food, anything worth remembering">${f('notes')}</textarea>`)}`,
   );
+  const points = [60, 52, 58, 48, 54, 46, 50];
+  const history = isNew
+    ? ''
+    : block(
+        'pet' + p.id,
+        'Weight history',
+        `<div class="sample-chart"><svg viewBox="0 0 320 110" width="100%" height="110" role="img" aria-label="Sample weight chart, not real data"><line x1="0" y1="100" x2="320" y2="100" stroke="var(--lp-line)"/><polyline fill="none" stroke="var(--lp-accent-text)" stroke-width="2" stroke-dasharray="5 4" points="${points.map((y, i) => 10 + i * 50 + ',' + y).join(' ')}"/>${points
+          .map(
+            (y, i) =>
+              `<circle cx="${10 + i * 50}" cy="${y}" r="3" fill="var(--lp-surface)" stroke="var(--lp-accent-text)" stroke-width="2"/>`,
+          )
+          .join('')}</svg></div>`,
+        { sub: 'Planned. Layout preview with sample points, not real readings.' },
+      );
+  const foot = `<div class="pet-actions">${
+    isNew
+      ? ''
+      : `<button type="button" class="act danger" data-action="pet-delete">${outlineIcon('trash')}Delete pet</button>`
+  }<span class="grow"></span><button type="button" class="act primary" data-action="pet-save">${isNew ? 'Add pet' : 'Save changes'}</button></div>`;
+  return profile + history + foot;
 }
 
-// PetKit identifies a pet by a number. Linking the number a device reports names that pet's past events too.
-function petkitSection(p) {
+// PetKit identifies a pet by a number; linking the number a device reports names that pet's past events too.
+// Other services are a recorded fact: nothing reads them until that service has an adapter.
+function linksTab(p) {
   const bound = p.petkit_ids || [];
-  const free = CACHE.unbound;
-  return `<div class="card"><h3>PetKit${help(
-    'PetKit refers to a pet by a number. When a device reports a number this app has no pet for, it shows up here. Linking it names every past event that carries it, and the future ones.',
-  )}</h3>
-    ${
+  const free = CACHE.unbound.length;
+  const links = p.links || [];
+  const petkit = block(
+    'pet' + p.id,
+    'PetKit identity',
+    `<dl class="dl"><dt>PetKit pet ID</dt><dd>${
       bound.length
-        ? `<div class="pt-links">${bound
+        ? bound
             .map(
-              id => `<span class="badge">PetKit pet #${esc(id)}
+              id => `<span class="badge">#${esc(id)}
           <a class="danger-link" data-action="pet-unlink-petkit" data-ref="${esc(id)}" title="Unlink">unlink</a></span>`,
             )
-            .join(' ')}</div>`
-        : '<p class="mut" style="margin:0 0 8px">Not linked to a PetKit pet.</p>'
-    }
-    ${
-      free.length
-        ? `<div class="row unbound"><select data-role="petkit-ref">${free
-            .map(
-              u =>
-                `<option value="${esc(u.pet_ref)}">#${esc(u.pet_ref)} · ${esc(u.count)} event${u.count === 1 ? '' : 's'}</option>`,
-            )
-            .join('')}</select>
-          <button class="act" data-action="pet-link-petkit">Link to ${esc(p.name)}</button></div>`
-        : '<p class="mut" style="margin:0;font-size:12px">No unrecognised PetKit pet right now. One appears here when a device reports a pet this app does not know.</p>'
-    }</div>`;
-}
-
-// Identities in other manufacturers' systems. A recorded fact: nothing reads it until that service has an adapter.
-function servicesSection(p) {
-  const links = p.links || [];
-  return `<div class="card"><h3>Other services${help(
-    'A Petlibro pet profile, a Tuya device group, anything else that knows this animal by its own name or id. LocalPaw records the link now, so that when it supports that service the history lines up. Nothing uses these yet.',
-  )}</h3>
-    ${
-      links.length
-        ? `<div class="pt-links">${links
-            .map(
-              (
-                l,
-                i,
-              ) => `<span class="badge">${esc(l.label || l.manufacturer)}: <code>${esc(l.ref)}</code>
-          <a class="danger-link" data-action="pet-unlink-service" data-i="${i}" title="Remove">remove</a></span>`,
-            )
-            .join(' ')}</div>`
-        : '<p class="mut" style="margin:0 0 8px">No links yet.</p>'
-    }
+            .join(' ')
+        : '<span class="mut">Not linked</span>'
+    }</dd></dl>
+    <p class="hint">${
+      free
+        ? `${free} PetKit pet${free === 1 ? '' : 's'} not matched to anyone yet. <button type="button" class="mini" data-action="pet-tab" data-tab="unrec">See Unrecognised</button>`
+        : 'A PetKit pet this app has no profile for appears under Unrecognised when a device reports it.'
+    }</p>`,
+    {
+      sub: 'Matches this profile to the pet PetKit recognises at the litter box.',
+    },
+  );
+  const row = (ico, name, detail, end) =>
+    `<li>${ico}<div class="od-fill"><b>${name}</b><div class="small mut">${detail}</div></div>${end}</li>`;
+  const services = block(
+    'pet' + p.id,
+    'Other services',
+    `<ul class="plist">
+      ${row(icon('paw'), 'PetKit', bound.length ? bound.map(id => '#' + esc(id)).join(', ') : 'Not linked', bound.length ? '<span class="badge" data-k="ok"><span class="dot"></span>Linked</span>' : '<span class="badge">Not linked</span>')}
+      ${links
+        .map((l, i) =>
+          row(
+            icon('devices'),
+            esc(l.label || l.manufacturer),
+            `<code>${esc(l.ref)}</code>`,
+            `<a class="danger-link" data-action="pet-unlink-service" data-i="${i}" title="Remove">remove</a>`,
+          ),
+        )
+        .join('')}
+      ${row(icon('devices'), 'Petlibro, Tuya and others', 'Support is coming. Links recorded here are kept until it does.', '<span class="badge">Coming soon</span>')}
+    </ul>
     <div class="pf-grid pf-link">
-      <label>Service<select id="plMaker" data-input="pet-link-maker">${OTHER_MAKERS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="__other">Other…</option></select></label>
-      <label id="plOtherWrap" class="hidden">Service name<input id="plOther" placeholder="for example whisker" autocomplete="off"></label>
-      <label>Its id for this pet<input id="plRef" autocomplete="off"></label>
-      <label>Label (optional)<input id="plLabel" autocomplete="off"></label>
+      <label class="field">Service<select id="plMaker" data-input="pet-link-maker">${OTHER_MAKERS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="__other">Other…</option></select></label>
+      <label id="plOtherWrap" class="field hidden">Service name<input id="plOther" placeholder="for example whisker" autocomplete="off"></label>
+      <label class="field">Its id for this pet<input id="plRef" autocomplete="off"></label>
+      <label class="field">Label (optional)<input id="plLabel" autocomplete="off"></label>
     </div>
-    <div class="form-actions"><button class="act" data-action="pet-link-add">Add link</button></div></div>`;
+    <div class="pet-actions"><button type="button" class="act" data-action="pet-link-add">Add link</button></div>`,
+    {
+      sub: 'A Petlibro pet profile, a Tuya group, anything else that knows this animal by its own id.',
+    },
+  );
+  return petkit + services;
 }
 
 // The reference photos a camera device matches against, and which devices should use them.
-function mugshotsSection(p) {
+function photosTab(p) {
   let devIds = [];
   try {
     devIds = JSON.parse(p.device_ids_json || '[]');
@@ -270,15 +285,18 @@ function mugshotsSection(p) {
   const faces = p.faces || [];
   const full = faces.length >= MAX_FACES;
   const off = id => !CACHE.recognisingIds.includes(id);
-  return `<div class="card"><h3>Recognition photos${help(
-    `Give a pet up to ${MAX_FACES} photos. The camera device downloads them and matches against them itself: more angles, better recognition.`,
-  )}</h3>
-    <div class="ctrls">${CACHE.aiDevices
+  const names = CACHE.aiDevices.map(d => esc(d.name)).join(', ');
+  return `<div class="banner" data-k="info">${icon('camera')}<div>Shown because a camera device is set up (${names}). Good photos help LocalPaw tell pets apart.</div></div>
+  ${block(
+    'pet' + p.id,
+    'Recognition photos',
+    `${CACHE.aiDevices
       .map(
-        d => `<label class="ctrl"><span>${esc(d.name)}${off(d.id) ? ' <span class="badge off">recognition off</span>' : ''}</span>
-        <span class="sw"><input type="checkbox" ${devIds.includes(d.id) ? 'checked' : ''} data-change="pet-device" data-device="${esc(d.id)}"><span class="sl"></span></span></label>`,
+        d => `<div class="setrow"><div class="od-fill"><div class="t">${esc(d.name)}</div>
+          <div class="h">${off(d.id) ? 'Recognition is off on this device.' : 'Use these photos on this device.'}</div></div>
+          <div class="ctl"><label class="sw"><input type="checkbox" ${devIds.includes(d.id) ? 'checked' : ''} data-change="pet-device" data-device="${esc(d.id)}"><span class="sl"></span></label></div></div>`,
       )
-      .join('')}</div>
+      .join('')}
     <div class="tiles">
       ${faces
         .map(
@@ -292,13 +310,71 @@ function mugshotsSection(p) {
       ${
         full
           ? ''
-          : `<button class="tile tile-add" data-action="crop-open"
+          : `<button type="button" class="tile tile-add" data-action="crop-open"
                      data-id="${esc(p.id)}" data-name="${esc(p.name)}">
-               <span class="plus">${icon('plus')}</span><span>Add mugshot</span>
+               <span class="plus">${icon('plus')}</span><span>Add photo</span>
              </button>`
       }
     </div>
-    <div class="pet-foot mut">${faces.length} of ${MAX_FACES} mugshots${full ? ' · full' : ''}</div></div>`;
+    <div class="pet-foot mut">${faces.length} of ${MAX_FACES} photos${full ? ' · full' : ''}</div>`,
+    {
+      sub: `Up to ${MAX_FACES} photos. The camera device downloads them and matches against them itself: more angles, better recognition.`,
+    },
+  )}`;
+}
+
+// Identities a device reported that match no pet, almost always ids a box cached from PetKit's cloud before the
+// takeover. We show them and let the user say who they are, rather than guessing: with one pet in the table a
+// guess would even look right, and be wrong the day a second animal appears.
+function unrecTab(p) {
+  const list = CACHE.unbound;
+  const pets = CACHE.pets;
+  const banner = `<div class="banner" data-k="info">${icon('info')}<div>These pets were reported by a device but match no profile. Attach one to ${esc(p.name)} or another pet to name its past events.</div></div>`;
+  if (!list.length)
+    return `${banner}<div class="empty mut"><b>Nothing to attach</b><p>Every identity LocalPaw has seen is matched to a pet.</p></div>`;
+  return `${banner}<ul class="plist">${list
+    .map(
+      u => `<li class="unbound">${icon('paw')}
+      <div class="od-fill"><b>Unknown pet #${esc(u.pet_ref)}</b>
+        <div class="small mut">Seen ${esc(u.count)} time${u.count === 1 ? '' : 's'}${
+          u.last_ts ? ', last ' + esc(new Date(u.last_ts * 1000).toLocaleString()) : ''
+        }</div></div>
+      <select data-role="bind-pet" aria-label="Attach to">${pets
+        .map(q => opt(q.id, q.name, p.id))
+        .join('')}</select>
+      <button type="button" class="act" data-action="bind-pet-ref" data-ref="${esc(u.pet_ref)}">Attach</button></li>`,
+    )
+    .join('')}</ul>`;
+}
+
+// The tab bar and the open tab. Recognition photos is disabled, with the reason on hover, when no device here can
+// recognise a pet; it is never just missing, so it is clear the feature exists.
+function petBody(p, isNew) {
+  if (isNew) return profileTab(p, true);
+  const hasCam = CACHE.aiDevices.length > 0;
+  const tabs = [
+    ['profile', 'Profile'],
+    ['links', 'Links'],
+    ['photos', 'Recognition photos'],
+    ['unrec', 'Unrecognised'],
+  ];
+  if (TAB === 'photos' && !hasCam) TAB = 'profile';
+  const bar = `<div class="dtabs" role="tablist" aria-label="${esc(p.name)} sections">${tabs
+    .map(([k, label]) => {
+      const n = k === 'unrec' ? CACHE.unbound.length : 0;
+      const count = n ? `<span class="count">${n}</span>` : '';
+      if (k === 'photos' && !hasCam)
+        return `<button type="button" role="tab" class="dis" aria-disabled="true" aria-selected="false" tabindex="-1" title="Recognition photos need a camera device that recognises pets${
+          CACHE.aiNames.length ? ' (' + esc(CACHE.aiNames.join(', ')) + ')' : ''
+        }. None is set up.">${label}</button>`;
+      return `<button type="button" role="tab" class="${k === TAB ? 'on' : ''}" aria-selected="${k === TAB}" data-action="pet-tab" data-tab="${k}">${label}${count}</button>`;
+    })
+    .join('')}</div>`;
+  const content = { profile: profileTab, links: linksTab, photos: photosTab, unrec: unrecTab }[TAB](
+    p,
+    false,
+  );
+  return bar + `<div class="dtab-body" role="tabpanel">${content}</div>`;
 }
 
 function paintDrawer() {
@@ -321,22 +397,36 @@ function paintDrawer() {
   document.getElementById('petDrSub').textContent = isNew
     ? 'Name, photo and details'
     : [SPECIES_LABEL[pet.species], pet.breed, ageText(pet.birthday)].filter(Boolean).join(' · ');
+  const mark = document.getElementById('petDrIcon');
+  mark.classList.toggle('has-img', !!pet.avatar_url);
+  mark.innerHTML = pet.avatar_url
+    ? `<img class="dimg" src="${BASE}${esc(pet.avatar_url)}" alt="">`
+    : `<span class="ini">${isNew ? icon('plus') : initialOf(pet)}</span>`;
   const body = document.getElementById('petDrBody');
   // never redraw under the cursor
   const a = document.activeElement;
   if (a && body.contains(a) && a.matches('input:not([type=file]), textarea, select')) return;
-  body.innerHTML = drawerHtml(pet, isNew);
+  body.innerHTML = petBody(pet, isNew);
 }
 function openPet(id) {
   SELECTED = id;
   DRAFT = {};
+  TAB = 'profile';
   paintDrawer();
 }
 function closePet() {
   SELECTED = null;
   DRAFT = {};
+  TAB = 'profile';
   paintDrawer();
 }
+onAction('pet-tab', el => {
+  TAB = el.dataset.tab;
+  paintDrawer();
+});
+onChange('pet-neutered', el => {
+  DRAFT.neutered = el.checked ? '1' : '0';
+});
 onAction('pet-open', el => openPet(Number(el.dataset.id)));
 onAction('pet-new', () => openPet('new'));
 onAction('pet-close', closePet);
@@ -414,10 +504,6 @@ onAction('pet-photo-remove', async () => {
 });
 
 // ---- links ------------------------------------------------------------------------------------------------
-onAction('pet-link-petkit', el => {
-  const sel = el.closest('.card').querySelector('[data-role=petkit-ref]');
-  if (sel && typeof SELECTED === 'number') bindPetRef(sel.value, SELECTED);
-});
 onAction('pet-unlink-petkit', async el => {
   const p = CACHE.pets.find(x => x.id === SELECTED);
   if (!p || !confirm('Unlink this PetKit pet? Its past events stop being named after this pet.'))
@@ -521,35 +607,6 @@ function deviceAiCard(d, ourFaceIds) {
       ${ents.map(e => controlRow(d.id, e)).join('')}
     </div>
     ${facesOnDevice(d, ourFaceIds)}
-  </div>`;
-}
-
-// Identities the device reports that match no pet. Almost always ids a box
-// cached from PetKit's cloud before the takeover — we show them and let the
-// user say who they are, rather than guessing (with one pet in the table a
-// guess would even look right, and be wrong the day a second animal appears).
-function unboundCard(unbound, pets) {
-  if (!pets.length) return '';
-  return `<div class="card">
-    <h3>Unrecognized identities</h3>
-    <p class="sub">Your box reported these pet ids, but they are not ours — it is still matching
-      against mugshots cached from PetKit's cloud. Bind one to name its past events. Once the
-      device picks up your own photos it reports our ids instead and this list empties by itself.</p>
-    ${unbound
-      .map(
-        u => `<div class="unbound">
-      <code>#${esc(u.pet_ref)}</code>
-      <span class="mut">${esc(u.count)} event${u.count === 1 ? '' : 's'}${
-        u.last_ts ? ', last ' + esc(new Date(u.last_ts * 1000).toLocaleString()) : ''
-      }</span>
-      <span class="grow"></span>
-      <select data-role="bind-pet">${pets
-        .map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`)
-        .join('')}</select>
-      <button class="mini" data-action="bind-pet-ref" data-ref="${esc(u.pet_ref)}">Bind</button>
-    </div>`,
-      )
-      .join('')}
   </div>`;
 }
 
