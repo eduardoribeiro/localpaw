@@ -143,12 +143,14 @@ async function loadDevices() {
     if (!panel) continue;
     panel.querySelector('summary').innerHTML = plSummary(c);
     PLCARDS.set(String(c.id), c);
+    // Only the open drawer is painted: a hidden one is painted when it opens.
+    if (!panel.open) continue;
     if (!typingIn(panel)) {
       const wasTab = !!document.activeElement.closest('.dtabs');
       panel.querySelector('.devbody').innerHTML = plBody(c);
       refocusTab(wasTab);
     }
-    if (panel.open) loadPlHistory(c);
+    loadPlHistory(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -158,7 +160,11 @@ async function loadDevices() {
     // No lazy detail fetch: /api/ble already carries the whole accessory,
     // entities and resolved values included.
     panel.querySelector('summary').innerHTML = accSummary(a);
-    if (panel.open) panel.querySelector('.devbody').innerHTML = accBody(a);
+    if (panel.open && !typingIn(panel)) {
+      const wasTab = !!document.activeElement.closest('.dtabs');
+      panel.querySelector('.devbody').innerHTML = accBody(a);
+      refocusTab(wasTab);
+    }
   }
 }
 
@@ -196,9 +202,20 @@ onAction('ble-read-now', async el => {
   else toast('Error: ' + ((r && r.error) || '?'));
   loadDevices();
 });
+onToggle('pl-panel', el => {
+  if (!el.open) {
+    TAB_OF.delete(el.dataset.id);
+    return;
+  }
+  const c = PLCARDS.get(el.dataset.id);
+  if (!c) return;
+  el.querySelector('.devbody').innerHTML = plBody(c);
+  loadPlHistory(c);
+});
 onToggle('acc-panel', el => {
   const id = Number(el.dataset.id);
   setSecOpen(id, 'panel', el.open);
+  if (!el.open) TAB_OF.delete(el.dataset.id);
   if (el.open) {
     const a = ACCESSORIES.find(x => x.petkit_id === id);
     if (a) el.querySelector('.devbody').innerHTML = accBody(a);
@@ -222,7 +239,7 @@ const READINGS_ONLY_NOTE =
 
 // A Petlibro device (experimental, ADR-0013). Everything comes with its card; there is no lazy fetch.
 function plShell(c) {
-  return `<details class="devpanel plpanel" data-panel-key="p${esc(c.id)}" data-id="${esc(c.id)}" data-sec="panel" hidden><summary class="dh"></summary><div class="devbody"></div></details>`;
+  return `<details class="devpanel plpanel" data-panel-key="p${esc(c.id)}" data-toggle="pl-panel" data-id="${esc(c.id)}" data-sec="panel" hidden><summary class="dh"></summary><div class="devbody"></div></details>`;
 }
 function plSummary(c) {
   return `<span class="dot ${c.online ? 'on' : 'off'}"></span>
@@ -546,22 +563,21 @@ const TABS = [
   ['advanced', 'Advanced'],
   ['timeline', 'Timeline'],
 ];
-let DRAWER_TAB = 'overview';
-let TAB_FOR = null;
+//: The selected tab, per drawer. It was one value shared by every drawer, so a live update repainting
+//: any OTHER device's panel reset it, and the open drawer jumped back to Overview every few seconds
+//: (LPW-177). A drawer that is closed forgets its tab, so the next device opened starts on Overview.
+const TAB_OF = new Map();
+const tabOf = id => TAB_OF.get(String(id)) || 'overview';
 // `#d3/settings` in the address opens device 3 on its Settings tab.
 {
   const m = /^#(?:[da](\d+)|p(\w+))\/(\w+)$/.exec(location.hash);
-  if (m && TABS.some(([k]) => k === m[3])) {
-    DRAWER_TAB = m[3];
-    TAB_FOR = m[1] !== undefined ? Number(m[1]) : m[2];
-  }
+  if (m && TABS.some(([k]) => k === m[3])) TAB_OF.set(m[1] !== undefined ? m[1] : m[2], m[3]);
 }
 
 // Open a device's drawer on a given tab (the wizard hands off here). Takes effect on the next paint.
 function showDeviceTab(id, tab) {
   if (!TABS.some(([k]) => k === tab)) return;
-  DRAWER_TAB = tab;
-  TAB_FOR = Number(id);
+  TAB_OF.set(String(id), tab);
 }
 
 function splitTabs(html) {
@@ -587,22 +603,19 @@ function timelineTab(id) {
 
 function withTabs(id, html, hasTimeline) {
   const parts = splitTabs(html);
-  if (TAB_FOR !== id) {
-    DRAWER_TAB = 'overview'; // a different device opens on its Overview
-    TAB_FOR = id;
-  }
   const avail = TABS.filter(([k]) => (k === 'timeline' ? hasTimeline : (parts[k] || '').trim()));
-  if (!avail.some(([k]) => k === DRAWER_TAB)) DRAWER_TAB = avail.length ? avail[0][0] : 'overview';
+  let tab = tabOf(id);
+  if (!avail.some(([k]) => k === tab)) tab = avail.length ? avail[0][0] : 'overview';
   const bar = `<div class="dtabs" role="tablist" aria-label="Device sections">${avail
     .map(
       ([k, label]) =>
-        `<button type="button" role="tab" id="dtab-${k}" class="${k === DRAWER_TAB ? 'on' : ''}" aria-selected="${k === DRAWER_TAB}" aria-controls="dtabpanel" tabindex="${k === DRAWER_TAB ? 0 : -1}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
+        `<button type="button" role="tab" id="dtab-${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}" aria-controls="dtabpanel" tabindex="${k === tab ? 0 : -1}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
     )
     .join('')}</div>`;
-  const body = DRAWER_TAB === 'timeline' ? timelineTab(id) : parts[DRAWER_TAB] || '';
+  const body = tab === 'timeline' ? timelineTab(id) : parts[tab] || '';
   return (
     bar +
-    `<div class="dtab-body" id="dtabpanel" role="tabpanel" aria-labelledby="dtab-${DRAWER_TAB}">${body}</div>`
+    `<div class="dtab-body" id="dtabpanel" role="tabpanel" aria-labelledby="dtab-${tab}">${body}</div>`
   );
 }
 // Whether a refresh may repaint now: not under a field being typed in, but a focused tab is fine.
@@ -615,11 +628,11 @@ function refocusTab(wasTab) {
   if (t) t.focus({ preventScroll: true });
 }
 onAction('drawer-tab', el => {
-  DRAWER_TAB = el.dataset.tab;
   const viaKeyboard = !!window.__tabKey;
   window.__tabKey = false;
   const panel = el.closest('.devpanel');
   if (!panel) return;
+  TAB_OF.set(panel.dataset.id, el.dataset.tab);
   const render = () => {
     if (panel.classList.contains('accpanel')) {
       const a = ACCESSORIES.find(x => x.petkit_id === Number(panel.dataset.id));
@@ -800,6 +813,7 @@ onToggle('dev-panel', el => {
   } else {
     // Drop the markup of a collapsed panel: it is not visible, it would keep
     // refreshing pointlessly, and with several devices it is a lot of DOM.
+    TAB_OF.delete(el.dataset.id); // the next time it opens, it opens on Overview
     const body = el.querySelector('.devbody');
     unmountTimeline(); // it may be sitting in this body
     if (body) body.innerHTML = '';
@@ -830,7 +844,7 @@ function paintPanelBody(id) {
   if (typingIn(body)) return;
   // The Timeline tab refreshes itself (timeline.js listens to the same events), so a repaint here
   // would only tear it down and make its photos and clips blink.
-  if (DRAWER_TAB === 'timeline' && body.querySelector('#timelineView')) return;
+  if (tabOf(id) === 'timeline' && body.querySelector('#timelineView')) return;
   unmountTimeline(); // before the markup it sits in is replaced
   const wasTab = !!document.activeElement.closest('.dtabs');
   body.innerHTML = renderPanelBody(d);
