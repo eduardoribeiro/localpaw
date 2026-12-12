@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.35.0
+
+- **The device drawer's Advanced tab follows the design (LPW-180, design review LPW-176).** It opens with a
+  warning that these tools talk to the device directly, then folding blocks in the design's order: **MQTT
+  product key** (in a box, with Copy and Save), **Debug logging** (a row with its switch), the **raw schedule
+  JSON** (moved here from Settings in 3.34.0), **Diagnostics** (the last HTTP report, the last MQTT post and
+  the connection), **Not shown above** (a table, only when the panel has entities it has no card for), **Raw
+  command** (a Command JSON field, Send, and the examples) and a **Danger zone** in the error colour holding
+  Remove device. Those were separate cards and disclosures before. The design's "Clear data for this device" is
+  not offered, because nothing here deletes one device's history; removing a device still keeps its events and
+  media, as it said before.
+
 ## 3.34.0
 
 - **The device drawer's Settings tab follows the design (LPW-180, design review LPW-176).** Every card is now a
