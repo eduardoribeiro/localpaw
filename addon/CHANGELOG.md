@@ -12,7 +12,7 @@
   colour. A **Bluetooth accessory** has Actions (Read now and its own buttons, greyed with the reason in a note
   when its parent cannot pass commands on), State, Connection and Identity, Controls under Settings, and Unpair
   in the Danger zone. A **Petlibro** fountain's pump and light are two switches in Controls under Settings,
-  with the same receipts as every other write (they were buttons for a moment in this release's first draft); a
+  with the same receipts as every other write; a
   feeder has Feed now and its portions in Actions; both have State, Identity and History, and Forget this
   device in the Danger zone.
 
