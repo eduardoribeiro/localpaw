@@ -8,17 +8,18 @@
 <body>
 <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
 <header>
-  <h1><img class="brand-logo" src="static/logo-app.svg?v={{ asset_version }}" alt=""> <span class="full">LocalPaw</span></h1>
+  <h1 class="brand"><a href="#devices" data-action="goto-tab" data-tab="devices" aria-label="LocalPaw, Devices"><img class="brand-mark" src="static/logo-app.svg?v={{ asset_version }}" alt=""><span class="full"><b>Local</b><span>Paw</span></span></a></h1>
   <nav id="mainNav" role="tablist" aria-label="Panel sections">
     <button data-tab="devices" role="tab" aria-selected="true" aria-controls="tab-devices" class="on"><span data-icon="devices"></span>Devices</button>
     <button data-tab="pets" role="tab" aria-selected="false" aria-controls="tab-pets"><span data-icon="cat"></span>Pets</button>
     <button data-tab="activity" role="tab" aria-selected="false" aria-controls="tab-timeline"><span data-icon="activity"></span>Activity</button>
     <button data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-setup"><span data-icon="tune"></span>Settings</button>
   </nav>
-  <span class="grow"></span>
-  <button class="act primary" data-action="open-add"><span data-icon="plus"></span>Add device</button>
-  <button class="act ghost" data-action="toggle-theme" aria-label="Switch between light and dark" title="Light / dark"><span data-icon="theme"></span></button>
-  <span id="wsState" class="pill">…</span>
+  <div class="hdr-end">
+    <span id="wsState" class="live" data-state="re" role="status"><span class="dot" aria-hidden="true"></span><span class="live-t">Connecting</span></span>
+    <button class="act primary" data-action="open-add"><span data-icon="plus"></span><span class="add-t">Add device</span></button>
+    <button class="act ghost icon-btn" id="themeBtn" data-action="toggle-theme" aria-label="Switch to dark theme"><span data-icon="theme"></span></button>
+  </div>
 </header>
 <main id="main-top" tabindex="-1">
   <div id="subActivity" class="actbar hidden">
@@ -35,7 +36,7 @@
   </div>
   <section id="tab-devices" role="tabpanel">
     <div class="page-h">
-      <div><p class="eyebrow">Devices</p><h2 class="pagetitle">Your <em>pets'</em> home</h2>
+      <div><p class="eyebrow">Devices</p><h2 class="pagetitle">Your pets’ <span class="serif-i">home</span></h2>
         <p id="devSummary" class="mut pagesub">Loading…</p></div>
       <label id="devGroup" class="field" hidden>Group by
         <select id="devGroupSel" data-change="dev-group"><option value="none">Nothing</option><option value="type">Type</option></select></label>

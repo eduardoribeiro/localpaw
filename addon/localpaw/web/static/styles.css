@@ -208,37 +208,91 @@ body {
   background: var(--bg);
   color: var(--fg);
 }
+/* The top bar (concept: shell.js header(), app.css .hdr). 60px, its content in the same centred
+   1280px column as the page, 24px from its edges; the tabs fill its height so the selected one's
+   underline sits on the bar's bottom edge. */
 header {
-  min-height: 56px;
+  min-height: 60px;
   display: flex;
-  gap: 14px;
+  gap: 24px;
   align-items: center;
-  padding: 10px 16px;
-  background: var(--card);
-  border-bottom: 1px solid var(--line);
+  padding: 0 max(24px, calc((100% - 1280px) / 2 + 24px));
+  background: var(--lp-surface);
+  border-bottom: 1px solid var(--lp-line);
   position: sticky;
   top: 0;
   z-index: 5;
-  flex-wrap: wrap;
 }
 header h1 {
-  font-size: 15px;
   margin: 0;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
+  font: inherit;
 }
-.brand-logo {
-  width: 25px;
-  height: 25px;
+.brand a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lp-text);
+  text-decoration: none;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.brand .full {
+  display: flex;
+  gap: 8px; /* the concept spaces the two words like its icon */
+}
+.brand b {
+  font-weight: 750;
+}
+.brand .full > span {
+  font-weight: 400;
+  color: var(--lp-accent-text);
+}
+/* LocalPaw's own logo, the blue house with the paw (logo-app.svg), as in the add-on's icon. */
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
   object-fit: contain;
 }
 nav {
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
+}
+header nav {
+  align-self: stretch;
+  flex: 1;
+}
+.hdr-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* Add device at the concept's size: 40px tall, 14px semibold, an 18px icon. */
+.hdr-end .act.primary {
+  min-height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hdr-end .act.primary .mdi {
+  width: 18px;
+  height: 18px;
+}
+/* Ghost icon button: no border, a tint on hover. */
+.act.icon-btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: none;
+  color: var(--lp-text-2);
+}
+.act.icon-btn:hover {
+  background: var(--lp-bg-2);
+  color: var(--lp-text);
 }
 /* Real tabs: text, an icon, and an underline on the active one. Never a filled pill. */
 nav button {
@@ -253,9 +307,13 @@ nav button {
   padding: 0 12px;
   border-radius: var(--lp-r-sm);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 550;
   white-space: nowrap;
+}
+nav button .mdi {
+  width: 18px;
+  height: 18px;
 }
 nav button:hover {
   color: var(--lp-text);
@@ -270,7 +328,7 @@ nav button[aria-selected='true']::after {
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: 0;
+  bottom: -1px; /* on the bar's bottom border */
   height: 3px;
   background: var(--lp-accent);
   border-radius: 3px 3px 0 0;
@@ -293,21 +351,66 @@ nav button[aria-selected='true']::after {
 .grow {
   flex: 1;
 }
-.pill {
-  font-size: 11px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--mut);
+/* Between the phone layout and a wide window the four tabs, the wordmark and the right side do not
+   fit in one row: the state keeps its dot, Add device its plus, and their words go to screen readers. */
+@media (max-width: 960px) {
+  header {
+    gap: 12px;
+  }
+  header .live-t,
+  header .add-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .hdr-end .act.primary {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+}
+@media (max-width: 800px) {
+  header nav button {
+    padding: 0 8px;
+  }
+}
+/* Connection to LocalPaw: a dot and a word, no border. */
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--lp-text-2);
   white-space: nowrap;
 }
-.pill.ok {
-  color: var(--ok);
-  border-color: var(--ok);
+.live .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--lp-off-dot, #8c9ba6);
 }
-.pill.bad {
-  color: var(--bad);
-  border-color: var(--bad);
+.live[data-state='ok'] .dot {
+  background: var(--lp-ok-dot);
+}
+.live[data-state='re'] .dot {
+  background: var(--lp-warn-dot);
+  animation: live-pulse 1.2s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live[data-state='re'] .dot {
+    animation: none;
+  }
 }
 .badge.ok {
   background: rgba(22, 163, 74, 0.16);
@@ -333,8 +436,8 @@ nav button[aria-selected='true']::after {
   color: var(--accent);
 }
 main {
-  padding: 16px;
-  max-width: 1140px;
+  padding: 32px 24px 64px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 .hidden {
@@ -1844,7 +1947,28 @@ table.tl-dbgt td:first-child {
    an orphaned pill. */
 @media (max-width: 680px) {
   header {
-    padding: 8px 12px;
+    min-height: 56px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+  /* The concept keeps the dot and the icon here; the words would crowd the bar. */
+  .live-t,
+  .add-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  header nav button .mdi {
+    width: 24px;
+    height: 24px;
+  }
+  .hdr-end .act.primary {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
   }
   header nav {
     position: fixed;
@@ -1876,13 +2000,7 @@ table.tl-dbgt td:first-child {
     border-radius: 0 0 3px 3px;
   }
   main {
-    padding-bottom: 76px;
-  }
-}
-/* ==== RESPONSIVE ==== */
-@media (max-width: 560px) {
-  main {
-    padding: 12px;
+    padding: 24px 16px 96px; /* the bottom bar sits over the last 56px */
   }
 }
 
@@ -1982,13 +2100,19 @@ button.help[aria-expanded='true'] {
 
 /* ==== CARDS, DRAWER, ADD DEVICE ==== */
 .pagetitle {
-  font-size: 28px;
-  letter-spacing: -0.03em;
-  margin: 4px 0 2px;
+  font-size: 32px;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  margin: 4px 0 0;
   font-weight: 650;
 }
-.pagetitle em {
-  font-style: normal;
+/* The concept's one serif word: "Your pets' home". */
+.serif-i {
+  font-family: var(--lp-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--lp-accent-text);
 }
 .pagesub {
   margin: 0 0 18px;
@@ -2037,7 +2161,7 @@ button.help[aria-expanded='true'] {
   margin-bottom: 20px;
 }
 .page-h .pagesub {
-  margin-bottom: 0;
+  margin: 8px 0 0;
 }
 .eyebrow {
   margin: 0;
@@ -3294,7 +3418,7 @@ body.drawer-open {
 }
 @media (max-width: 380px) {
   main {
-    padding: 8px;
+    padding: 16px 8px 96px;
   }
   .pagetitle {
     font-size: 24px;
@@ -3306,11 +3430,7 @@ body.drawer-open {
 /* Inside Home Assistant's own frame (Ingress) its header is already above us:
    keep ours slim and let the page start sooner. */
 html.embedded header {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-html.embedded header h1 .full {
-  display: none;
+  min-height: 48px;
 }
 html.embedded .pagetitle {
   margin-top: 0;

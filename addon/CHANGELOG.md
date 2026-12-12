@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.32.2
+
+- **The top bar and the Devices page header match the design (LPW-179, design review LPW-176).** The tabs fill the
+  bar, so the selected one's underline sits on its bottom edge, and their text and icons are larger (16px and
+  18px). The bar is 60px tall, and its content lines up with the page in the same centred column. The right side
+  now runs connection state, then Add device, then the light/dark button. The state is a dot and a word,
+  "Connected" or "Reconnecting", with no border. The light/dark button has no border and shows a sun in dark and a
+  moon in light. The page starts 32px below the bar, and "home" in "Your pets’ home" is set in italic serif, in
+  blue. The logo is LocalPaw's own blue house with the paw again: the panel's copy had been orange since 3.27.0. It
+  is also the favicon and the sign-in page's logo. The "LocalPaw" wordmark now shows inside Home Assistant as well.
+  Between 681 and 960px the state and Add device keep only their dot and plus, so the bar fits on one row.
+
 ## 3.32.1
 
 - **Live updates no longer redraw the Devices page or reset the open drawer to Overview (LPW-177).** Every device
