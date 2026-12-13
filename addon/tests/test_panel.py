@@ -203,20 +203,23 @@ async def test_the_timeline_container_is_left_with_nothing_but_our_own_nodes():
     html = (Path(__file__).resolve().parents[1] / "localpaw" / "web"
             / "templates" / "index.html").read_text()
     assert 'id="timelineView"' in html
-    # Whatever the placeholder is, the renderer must clear what is not its own: the page (a main
-    # column and the hour scale) is built once, wiping the placeholder, and every refresh then
+    # Whatever the placeholder is, the renderer must clear what is not its own: the page (the bar and
+    # the one card holding the day) is built once, wiping the placeholder, and every refresh then
     # patches inside it.
     assert "if (!main) {\n    v.textContent = '';" in js
-    assert 'class="tl-main"' in js and 'id="tlScrub"' in js
+    assert 'class="tl-main"' in js and 'id="tlList"' in js
 
 
-async def test_a_filter_chip_with_no_events_is_not_shown():
-    """Eight chips did not fit the card. A device family that produced nothing
-    contributes a permanent zero, and the selected chip has to stay visible or
-    there would be no way back off it."""
+async def test_the_filters_menu_lists_every_kind_and_the_chips_show_what_is_applied():
+    """The pill row had to hide the kinds with no events or eight of them overflowed the card. The
+    Filters menu has room for all of them, and what is applied shows as removable chips under the bar,
+    so nothing is hidden and nothing is stuck on."""
     js = _panel_js()
-    assert "function visibleFilters(" in js
-    assert "k === 'all' || k === TL_FILTER" in js
+    for kind in ("toileting", "feeding", "drinking", "cleaning", "pet", "health_alert", "fault"):
+        assert f"['{kind}'," in js, kind
+    assert "function chipsHtml(" in js and 'data-action="tl-clear"' in js
+    # a pet or device deleted since it was ticked must not keep filtering the view to nothing
+    assert "TL_PETS.delete(v)" in js and "TL_DEVS.delete(v)" in js
 
 
 async def test_timeline_refresh_does_not_rebuild_the_whole_view():
@@ -685,24 +688,18 @@ async def test_capture_disabled_message():
         await c.close()
 
 
-async def test_the_timeline_filters_by_pet_with_chips_not_a_dropdown():
-    """A `<select>` sat on its own line under the device picker and looked like
-    an afterthought. The pet filter is now the same chip group the kind filters
-    use, each chip carrying that pet's mugshot — the same face the cards below
-    it show, so the filter and the results are visibly about one animal."""
+async def test_the_timeline_filters_by_pet_from_the_filters_menu():
+    """The pet filter is a section of the Filters menu (ticks, several at once), not a dropdown on its
+    own line and not a row of chips with a photo each."""
     app, reg, hub = _panel()
     c = await _mk_client(app)
     try:
         js = _panel_js()
         assert 'id="tlPet"' not in js, "the pet dropdown is back"
-        assert 'data-action="tl-pet"' in js and "petChip" in js
-        # The mugshot comes from the pets API's own face list, not a second
-        # source that could disagree with the cards.
-        assert "p.faces" in js and "chip-av" in js
-        # A face that 404s must hide rather than leave a broken-image glyph.
-        assert "hide-on-error" in js
-        css = await (await c.get("/static/styles.css")).text()
-        assert ".chip-av" in css
+        tl = (Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static" / "js"
+              / "timeline.js").read_text()
+        assert "const petSection = menuSection(" in tl and "'pet'," in tl
+        assert "q.set('pet', [...TL_PETS].join(','))" in tl
     finally:
         await c.close()
 

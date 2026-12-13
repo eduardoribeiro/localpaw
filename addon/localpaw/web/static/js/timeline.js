@@ -1,31 +1,32 @@
-import { icon } from './icons.js';
+import { icon, outlineIcon } from './icons.js';
 import { BASE, api, esc } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
 import { setLogDevice } from './log.js';
 
 // ---------------- Timeline ----------------
+// How many cards a day shows before "Show N more", and how many each press adds.
+const PAGE = 10,
+  STEP = 20;
 let TL_DATE = null,
-  TL_FILTER = 'all',
   TL_DEVICE = '',
-  TL_PET = '',
-  TL_MULTIDEV = false,
-  TL_SEARCH = '';
-// Debug state lives at module scope on purpose. A card whose data changed is
-// rebuilt from markup (see `reconcile`), so anything held on its elements is
-// lost — but a global survives, and sessionCard() re-renders open panels
-// straight from the cache. An event's content never changes after ingest, so
-// caching it for the session is safe and means a live refresh costs no
-// requests and shows no flicker. A card whose data did NOT change is reused
-// untouched, which is what keeps a panel opened by `toggleDebug` open.
-let TL_DEBUG = false;
+  TL_SEARCH = '',
+  TL_SHOWN = PAGE,
+  TL_FOPEN = false;
+// The Filters menu is multi-select: a card has to match one entry of EACH group that has any.
+const TL_KINDS = new Set(),
+  TL_PETS = new Set(),
+  TL_DEVS = new Set();
+// The last answer, so searching and "Show more" repaint without asking the server again.
+let TL_LAST = null;
+// Open state lives at module scope on purpose. A card whose data changed is rebuilt from markup (see
+// `reconcile`), so anything held on its elements is lost — but a global survives, and the markup is
+// built from it. An event's content never changes after ingest, so its Debug body is cached for the
+// session and a live refresh costs no requests and shows no flicker. A card whose data did NOT
+// change is reused untouched.
 const TL_DBG_OPEN = new Set();
+const TL_STEPS_OPEN = new Set();
 const TL_DBG_CACHE = new Map();
-try {
-  TL_DEBUG = localStorage.getItem('tlDebug') === '1';
-} catch (_) {
-  /* private mode */
-}
 // The server cuts a timeline day at LOCAL midnight, so "today" here must mean
 // the same thing. toISOString() is UTC, so east of Greenwich it named
 // tomorrow's date late in the evening and yesterday's just after midnight —
@@ -34,19 +35,6 @@ function todayLocal() {
   const d = new Date();
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-// A pet filter chip, carrying the same mugshot the cards below it show — the
-// first registered face, which is what `_pet_badge` uses server-side. A photo
-// that fails to load hides itself rather than leaving a broken-image glyph in
-// the middle of the chip.
-function petChip(p) {
-  const face = (p.faces || [])[0];
-  return `<button class="chip-btn${String(p.id) === TL_PET ? ' on' : ''}" data-action="tl-pet" data-k="${esc(p.id)}">${
-    face
-      ? `<img class="chip-av hide-on-error" src="${BASE}${esc(face.url)}" alt="">`
-      : '<span class="chip-av chip-av-none">' + icon('paw') + '</span>'
-  }${esc(p.name)}</button>`;
 }
 
 // --- rendering without tearing the view down -------------------------------
@@ -131,163 +119,218 @@ function reconcile(container, items) {
   }
 }
 
-// One chip per bucket `sessions.filter_counts` fills. Feeding, drinking and
-// cleaning used to have no chip, so a feeder's and a fountain's cards belonged
-// to no filter at all — visible under "All" and unreachable from anywhere else.
-const TL_FILTERS = [
-  ['all', 'All'],
-  ['pet', 'Pet'],
+// One entry per bucket `sessions.filter_counts` fills. Feeding, drinking and cleaning used to have no
+// chip, so a feeder's and a fountain's cards belonged to no filter at all — visible under "All" and
+// unreachable from anywhere else.
+const TL_KIND_LIST = [
   ['toileting', 'Toileting'],
   ['feeding', 'Feeding'],
   ['drinking', 'Drinking'],
   ['cleaning', 'Cleaning'],
-  ['health_alert', 'Health Alert'],
-  ['fault', 'Faults'],
+  ['pet', 'Pet appeared'],
+  ['health_alert', 'Health alert'],
+  ['fault', 'Fault'],
 ];
+const KIND_LABEL = Object.fromEntries(TL_KIND_LIST);
+// Names for the chips under the bar; refreshed with every answer.
+let PET_NAMES = new Map(),
+  DEV_NAMES = new Map();
+const FSETS = { kind: TL_KINDS, pet: TL_PETS, dev: TL_DEVS };
+const filterCount = () => TL_KINDS.size + TL_PETS.size + TL_DEVS.size;
 
-// Which chips are worth the width. A device family that produced nothing today
-// contributes a permanent zero, and eight of those pushed the row off the edge
-// of the card — so a chip with no events is only shown while it is the one
-// selected, which it has to be or you could not get back off it.
-function visibleFilters(counts) {
-  return TL_FILTERS.filter(([k]) => k === 'all' || k === TL_FILTER || (counts && counts[k]));
+// The device a card belongs to reads "Name #id" in the Activity bar's picker, so the menu says the
+// same: two feeders of one model would otherwise be indistinguishable.
+const devLabel = d => `${d.name} #${d.id}`;
+
+function menuItem(g, v, label) {
+  return `<button type="button" role="menuitemcheckbox" class="fm-item" aria-checked="false" data-action="tl-fchk" data-g="${g}" data-v="${esc(v)}"><span class="fm-box">${outlineIcon('check')}</span><span>${esc(label)}</span></button>`;
+}
+function menuSection(label, g, rows) {
+  if (!rows.length) return '';
+  return `<div class="fm-sec" role="group" aria-label="${label}"><div class="fm-h eyebrow">${label}</div>${rows.map(([v, l]) => menuItem(g, v, l)).join('')}</div>`;
 }
 
-function controlsHtml(pets, counts) {
+// The date bar, the search and the Filters menu. Rebuilt only when the SET of options changes (a pet
+// added, a device added); everything that moves — the date, the count, which boxes are ticked — is
+// patched in place by `patchControls`, because replacing the menu would close it under the pointer.
+function controlsHtml(pets, devs, showDevices) {
+  const kindSection = menuSection('Kind', 'kind', TL_KIND_LIST);
+  const petSection = menuSection(
+    'Pet',
+    'pet',
+    pets.map(p => [String(p.id), p.name]),
+  );
+  const deviceSection = showDevices
+    ? menuSection(
+        'Device',
+        'dev',
+        devs.map(d => [String(d.id), devLabel(d)]),
+      )
+    : '';
   return `<div class="tl-controls" data-tlkey="controls">
-    <div class="tl-head">
-      <div>
-        <div class="tl-kicker" id="tlKicker"></div>
-        <h2 class="tl-date" id="tlBig"></h2>
-        <div class="mut tl-sum" id="tlSum"></div>
-      </div>
+    <div class="tl-bar">
       <div class="tl-nav">
-        <button class="round" data-action="tl-shift" data-n="-1" aria-label="Previous day">‹</button>
-        <button class="round wide" id="tlToday" data-action="tl-today">Today</button>
-        <button class="round" id="tlNext" data-action="tl-shift" data-n="1" aria-label="Next day">›</button>
-        <button class="round" data-action="tl-cal" aria-label="Pick a date" title="Pick a date">${icon('calendar')}</button>
-        <input type="date" id="tlDate" class="tl-datepick" data-change="tl-date" tabindex="-1" aria-hidden="true">
+        <button type="button" class="tl-ib" data-action="tl-shift" data-n="-1" aria-label="Previous day">${outlineIcon('chevron-left')}</button>
+        <input type="date" id="tlDate" class="tl-datein" data-change="tl-date" aria-label="Date">
+        <button type="button" class="tl-ib" id="tlNext" data-action="tl-shift" data-n="1" aria-label="Next day">${outlineIcon('chevron-right')}</button>
+      </div>
+      <b class="tl-day" id="tlDay"></b><span class="mut tl-count" id="tlCount" role="status"></span>
+      <span class="grow"></span>
+      <input type="search" id="tlSearch" class="tl-search" data-input="tl-search" placeholder="Search activity" aria-label="Search activity" autocomplete="off">
+      <div class="fmenu-wrap">
+        <button type="button" class="tl-fbtn" id="tlFbtn" data-action="tl-ftoggle" aria-haspopup="menu" aria-expanded="false" aria-controls="tlFmenu">${outlineIcon('filter')}<span>Filters</span><span class="tl-fn" id="tlFn" hidden></span>${outlineIcon('chevron-down')}</button>
+        <div id="tlFmenu" class="fmenu" role="menu" aria-label="Filter the timeline" hidden>
+          ${kindSection}${petSection}${deviceSection}
+          <div class="fm-foot"><button type="button" class="tl-clear" id="tlFclear" data-action="tl-clear">Clear all</button></div>
+        </div>
       </div>
     </div>
-    <input type="search" id="tlSearch" class="tl-search" data-input="tl-search" placeholder="Search activity" aria-label="Search activity" autocomplete="off" value="${esc(TL_SEARCH)}">
-    ${
-      pets.length
-        ? `<div class="row tl-filterbar" style="align-items:center">
-      <div class="chips" role="group" aria-label="Filter by pet">
-        <button class="chip-btn" data-action="tl-pet" data-k="">All pets</button>
-        ${pets.map(petChip).join('')}
-      </div>
-      <span class="grow"></span>
-    </div>`
-        : ''
-    }
-    <div class="row tl-filterbar" style="align-items:center">
-      <div class="chips">
-        ${visibleFilters(counts)
-          .map(
-            ([k, label]) =>
-              `<button class="chip-btn" data-action="tl-filter" data-k="${k}">${esc(label)}<span class="chip-n"></span></button>`,
-          )
-          .join('')}
-      </div>
-      <span class="grow"></span>
-      <label class="mut tl-dbgtog"><input type="checkbox" data-change="tl-debug"> Debug info</label>
-    </div>
+    <div class="tl-chips" id="tlChips" role="group" aria-label="Active filters" hidden></div>
   </div>`;
 }
 
-/** Bring the controls up to date without replacing any of them.
- *
- * The selected-state and the counts change on every refresh; the option list
- * and the pet chips almost never do. Rebuilding the card for a count would
- * close the device dropdown mid-click, which is exactly the reported bug.
- */
-function patchControls(card, data) {
-  const date = card.querySelector('#tlDate');
-  if (date && date.value !== TL_DATE) date.value = TL_DATE;
-  const isToday = TL_DATE >= todayLocal();
-  const next = card.querySelector('#tlNext');
-  if (next && next.disabled !== isToday) next.disabled = isToday;
-  const today = card.querySelector('#tlToday');
-  if (today && today.disabled !== isToday) today.disabled = isToday;
-  // "Today · Sunday" / "Yesterday · Saturday" over the date, then what is in it.
+// "Today, Fri 11 Dec": the relative word and the weekday both come from the browser's locale, so the
+// label is never half in one language.
+function dayLabel() {
   const day = new Date(TL_DATE + 'T12:00:00');
-  const weekday = day.toLocaleDateString(undefined, { weekday: 'long' });
   const diff = Math.round((new Date(todayLocal() + 'T12:00:00') - day) / 86400000);
-  // "Today · Sunday": the relative word and the weekday both come from the browser's locale, so the
-  // kicker is never half in one language.
   const rel = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
   const word = diff === 0 || diff === 1 ? rel.format(-diff, 'day') : '';
-  setText(
-    card.querySelector('#tlKicker'),
-    word ? `${word.charAt(0).toUpperCase()}${word.slice(1)} · ${weekday}` : weekday,
-  );
-  const sameYear = day.getFullYear() === new Date().getFullYear();
-  setText(
-    card.querySelector('#tlBig'),
-    day.toLocaleDateString(
-      undefined,
-      sameYear
-        ? { month: 'long', day: 'numeric' }
-        : { month: 'long', day: 'numeric', year: 'numeric' },
-    ),
-  );
-  setText(card.querySelector('#tlSum'), summaryLine(data));
-  const dbg = card.querySelector('input[data-change="tl-debug"]');
-  if (dbg && dbg.checked !== TL_DEBUG) dbg.checked = TL_DEBUG;
-  card.querySelectorAll('[data-action="tl-pet"]').forEach(b => {
-    setFlag(b, 'on', (b.dataset.k || '') === TL_PET);
+  const text = day.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
   });
-  card.querySelectorAll('[data-action="tl-filter"]').forEach(b => {
-    setFlag(b, 'on', b.dataset.k === TL_FILTER);
-    setText(b.querySelector('.chip-n'), String(data.counts[b.dataset.k] ?? 0));
-  });
+  return word ? `${word.charAt(0).toUpperCase()}${word.slice(1)}, ${text}` : text;
 }
 
-// "17 sessions · 12 toileting · 5 feeding": every chip with something in it, but not the total twice.
-function summaryLine(data) {
-  const n = data.sessions.length;
-  const parts = TL_FILTERS.filter(([k]) => k !== 'all' && (data.counts || {})[k]).map(
-    ([k, label]) => `${data.counts[k]} ${label.toLowerCase()}`,
-  );
-  return [`${n} session${n === 1 ? '' : 's'}`, ...parts].join(' · ');
+function chipsHtml() {
+  const chips = [];
+  const one = (g, v, label) =>
+    chips.push(
+      `<button type="button" class="tl-chip" aria-pressed="true" data-action="tl-fchk" data-g="${g}" data-v="${esc(v)}" aria-label="Remove filter ${esc(label)}">${esc(label)}${outlineIcon('close')}</button>`,
+    );
+  TL_KINDS.forEach(v => one('kind', v, KIND_LABEL[v] || v));
+  TL_PETS.forEach(v => one('pet', v, PET_NAMES.get(v) || v));
+  TL_DEVS.forEach(v => one('dev', v, DEV_NAMES.get(v) || v));
+  return chips.length
+    ? chips.join('') +
+        '<button type="button" class="tl-clear" data-action="tl-clear">Clear all</button>'
+    : '';
 }
 
-// ---- the hour scale on the right ----------------------------------------------------------------
-// One row per hour, newest at the top like the list, a bar as long as that hour was busy. A row jumps
-// to its first card; the row of the current hour (today only) is ringed.
-function hourOf(s) {
-  return new Date((s.display_ts ?? s.ts) * 1000).getHours();
-}
-function scrubHtml(sessions) {
-  const counts = new Array(24).fill(0);
-  for (const s of sessions) counts[hourOf(s)]++;
-  const max = Math.max(1, ...counts);
-  const nowH = TL_DATE === todayLocal() ? new Date().getHours() : -1;
-  const label = h => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
-  let html = '';
-  for (let h = 23; h >= 0; h--) {
-    const c = counts[h];
-    html += `<button class="sc-row${c ? ' has' : ''}${h === nowH ? ' now' : ''}" data-action="tl-jump" data-h="${h}"${c ? '' : ' tabindex="-1"'} aria-label="${c} at ${label(h)}">
-      <span class="sc-l">${h % 3 === 0 ? label(h) : ''}</span><span class="sc-bar"><i style="width:${c ? Math.max(12, Math.round((c / max) * 100)) : 0}%"></i></span></button>`;
+/** Bring the controls up to date without replacing any of them. */
+function patchControls(card, count) {
+  const date = card.querySelector('#tlDate');
+  if (date && date.value !== TL_DATE) date.value = TL_DATE;
+  if (date) date.max = todayLocal();
+  const next = card.querySelector('#tlNext');
+  const isToday = TL_DATE >= todayLocal();
+  if (next && next.disabled !== isToday) next.disabled = isToday;
+  setText(card.querySelector('#tlDay'), dayLabel());
+  setText(card.querySelector('#tlCount'), `${count} event${count === 1 ? '' : 's'}`);
+  const search = card.querySelector('#tlSearch');
+  if (search && search.value !== TL_SEARCH && document.activeElement !== search)
+    search.value = TL_SEARCH;
+  const n = filterCount();
+  const badge = card.querySelector('#tlFn');
+  if (badge) {
+    setText(badge, String(n));
+    if (badge.hidden === !!n) badge.hidden = !n;
   }
-  return html;
+  const clear = card.querySelector('#tlFclear');
+  if (clear && clear.disabled !== !n) clear.disabled = !n;
+  card.querySelectorAll('[role="menuitemcheckbox"]').forEach(b => {
+    const on = FSETS[b.dataset.g].has(b.dataset.v) ? 'true' : 'false';
+    if (b.getAttribute('aria-checked') !== on) b.setAttribute('aria-checked', on);
+  });
+  const chips = card.querySelector('#tlChips');
+  const html = chipsHtml();
+  if (chips && chips.dataset.shape !== html) {
+    chips.innerHTML = html;
+    chips.dataset.shape = html;
+  }
+  if (chips && chips.hidden === !!html) chips.hidden = !html;
+  const btn = card.querySelector('#tlFbtn'),
+    menu = card.querySelector('#tlFmenu');
+  if (btn && btn.getAttribute('aria-expanded') !== String(TL_FOPEN))
+    btn.setAttribute('aria-expanded', String(TL_FOPEN));
+  if (menu && menu.hidden === TL_FOPEN) menu.hidden = !TL_FOPEN;
 }
-onAction('tl-jump', el => {
-  const card = document.querySelector(`#tlList [data-hour="${el.dataset.h}"]`);
-  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+// ---- the Filters menu ----------------------------------------------------------------------------
+function setFopen(open, focus) {
+  if (TL_FOPEN === open) return;
+  TL_FOPEN = open;
+  const btn = document.getElementById('tlFbtn'),
+    menu = document.getElementById('tlFmenu');
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+  if (menu) menu.hidden = !open;
+  if (open) {
+    const first = menu && menu.querySelector('[role="menuitemcheckbox"]');
+    if (first) first.focus();
+  } else if (focus && btn) btn.focus();
+}
+onAction('tl-ftoggle', () => setFopen(!TL_FOPEN, true));
+onAction('tl-fchk', el => {
+  const set = FSETS[el.dataset.g];
+  if (!set) return;
+  const v = el.dataset.v;
+  if (set.has(v)) set.delete(v);
+  else set.add(v);
+  TL_SHOWN = PAGE;
+  loadTimeline();
+});
+onAction('tl-clear', () => {
+  TL_KINDS.clear();
+  TL_PETS.clear();
+  TL_DEVS.clear();
+  TL_SHOWN = PAGE;
+  loadTimeline();
+});
+document.addEventListener('click', e => {
+  if (TL_FOPEN && !e.target.closest('.fmenu-wrap')) setFopen(false, false);
+});
+document.addEventListener('keydown', e => {
+  if (!TL_FOPEN) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    setFopen(false, true);
+    return;
+  }
+  const items = Array.from(document.querySelectorAll('#tlFmenu [role="menuitemcheckbox"]'));
+  const i = items.indexOf(document.activeElement);
+  if (i < 0) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    items[(i + 1) % items.length].focus();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[(i - 1 + items.length) % items.length].focus();
+  } else if (e.key === 'Tab') setFopen(false, false);
 });
 
-// ---- the device dropdown lives in the Activity bar, and serves the Timeline and the Logs ---------
-// The Timeline can also live inside a device's drawer (its Timeline tab): the same page, filtered to
-// that device. There is only one of it, so mounting moves it there and unmounting moves it home and
-// puts the Activity page's own device filter back.
+// ---- the Timeline can also live inside a device's drawer (its Timeline tab) --------------------
+// The same page, filtered to that device. There is only one of it, so mounting moves it there and
+// unmounting moves it home and puts the Activity page's own device filter and Filters selection back.
 let EMBED = null;
 function mountTimeline(slot, deviceId) {
   const v = document.getElementById('timelineView');
   if (!v || !slot) return;
-  if (!EMBED) EMBED = { prevDevice: TL_DEVICE };
+  if (!EMBED)
+    EMBED = {
+      prevDevice: TL_DEVICE,
+      kinds: [...TL_KINDS],
+      pets: [...TL_PETS],
+      devs: [...TL_DEVS],
+      search: TL_SEARCH,
+    };
   TL_DEVICE = String(deviceId);
+  TL_KINDS.clear();
+  TL_PETS.clear();
+  TL_DEVS.clear();
+  TL_SEARCH = '';
+  TL_SHOWN = PAGE;
   v.classList.add('tl-embedded');
   slot.appendChild(v);
   loadTimeline();
@@ -297,7 +340,15 @@ function unmountTimeline() {
   const v = document.getElementById('timelineView');
   const home = document.getElementById('tab-timeline');
   TL_DEVICE = EMBED.prevDevice;
+  TL_KINDS.clear();
+  EMBED.kinds.forEach(k => TL_KINDS.add(k));
+  TL_PETS.clear();
+  EMBED.pets.forEach(k => TL_PETS.add(k));
+  TL_DEVS.clear();
+  EMBED.devs.forEach(k => TL_DEVS.add(k));
+  TL_SEARCH = EMBED.search;
   EMBED = null;
+  TL_SHOWN = PAGE;
   if (v && home) {
     v.classList.remove('tl-embedded');
     home.appendChild(v);
@@ -309,7 +360,7 @@ function syncDeviceSelect(ds) {
   if (!sel) return;
   const opts =
     '<option value="">All devices</option>' +
-    ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)} #${esc(d.id)}</option>`).join('');
+    ds.map(d => `<option value="${esc(d.id)}">${esc(devLabel(d))}</option>`).join('');
   if (sel.dataset.shape !== opts) {
     sel.innerHTML = opts;
     sel.dataset.shape = opts;
@@ -322,48 +373,44 @@ onChange('act-device', el => {
   tlSetDevice(el.value);
 });
 
-// ---- search: narrows the cards already on screen, no new request -----------------------------
-function applySearch() {
-  const q = TL_SEARCH.trim().toLowerCase();
-  const list = document.getElementById('tlList');
-  if (!list) return;
-  let shown = 0;
-  list.querySelectorAll('.tl-card').forEach(c => {
-    const hit = !q || c.textContent.toLowerCase().includes(q);
-    if (c.hidden === hit) c.hidden = !hit;
-    if (hit) shown++;
-  });
-  const none = document.getElementById('tlNoMatch');
-  if (none) none.hidden = !q || shown > 0;
-}
+// ---- search: narrows what is on the day, from the answer already in hand -----------------------
 onInput('tl-search', el => {
   TL_SEARCH = el.value;
-  applySearch();
+  TL_SHOWN = PAGE;
+  paint();
 });
-onAction('tl-today', () => {
-  TL_DATE = todayLocal();
-  loadTimeline();
-});
-onAction('tl-cal', () => {
-  const d = document.getElementById('tlDate');
-  if (!d) return;
-  if (d.showPicker) d.showPicker();
-  else d.focus();
+onAction('tl-more', () => {
+  TL_SHOWN += STEP;
+  paint();
 });
 
 async function loadTimeline() {
   if (!TL_DATE) TL_DATE = todayLocal();
   const [ds, pd] = await Promise.all([api('devices'), api('pets').catch(() => ({}))]);
   const pets = pd.pets || [];
-  // Only worth repeating the device name per-card when there's more than one.
-  TL_MULTIDEV = ds.length > 1;
-  // A pet that has been deleted must not keep filtering the view to nothing.
-  if (TL_PET && !pets.some(p => String(p.id) === TL_PET)) TL_PET = '';
-  const q = new URLSearchParams({ filter: TL_FILTER, date: TL_DATE });
-  if (TL_DEVICE) q.set('device', TL_DEVICE);
-  if (TL_PET) q.set('pet', TL_PET);
+  PET_NAMES = new Map(pets.map(p => [String(p.id), p.name]));
+  DEV_NAMES = new Map(ds.map(d => [String(d.id), devLabel(d)]));
+  // A pet or device that has been deleted must not keep filtering the view to nothing.
+  for (const v of [...TL_PETS]) if (!PET_NAMES.has(v)) TL_PETS.delete(v);
+  for (const v of [...TL_DEVS]) if (!DEV_NAMES.has(v)) TL_DEVS.delete(v);
+  const q = new URLSearchParams({ date: TL_DATE });
+  if (TL_KINDS.size) q.set('filter', [...TL_KINDS].join(','));
+  // The Activity bar's picker (or the drawer) scopes the whole page to one device; the menu's own
+  // Device boxes only exist, and only count, while it is not.
+  const devs = TL_DEVICE || [...TL_DEVS].join(',');
+  if (devs) q.set('device', devs);
+  if (TL_PETS.size) q.set('pet', [...TL_PETS].join(','));
   const data = await api('timeline?' + q.toString());
+  TL_LAST = { data, pets, ds };
+  paint();
+}
+
+/** Draw the day from `TL_LAST`: no request, so searching and "Show more" are instant. */
+function paint() {
+  if (!TL_LAST) return;
+  const { data, pets, ds } = TL_LAST;
   const v = document.getElementById('timelineView');
+  if (!v) return;
   // No event store (a bare run, or it failed to open): say so instead of throwing on the missing counts.
   if (!data || data.error) {
     v.textContent = '';
@@ -375,21 +422,27 @@ async function loadTimeline() {
   }
 
   syncDeviceSelect(ds);
-  // The page: a main column and the hour scale. Built once; every refresh patches inside it.
+  // The page: the bar, then the whole day inside one card. Built once; every refresh patches inside it.
   let main = v.querySelector('.tl-main');
   if (!main) {
     v.textContent = '';
     TL_CARD_HTML.clear();
     v.insertAdjacentHTML(
       'afterbegin',
-      '<div class="tl-main"></div><aside class="tl-scrub" id="tlScrub" aria-label="Activity by hour"></aside>',
+      '<div class="tl-main"><div class="tl-panel"><div id="tlList" class="tl" role="list"></div><div id="tlEmpty" class="tl-empty" hidden></div><div id="tlFoot" class="tl-foot" hidden></div></div></div>',
     );
     main = v.querySelector('.tl-main');
   }
+
+  // What is on screen: the day, narrowed by the search, cut to the page.
+  const q = TL_SEARCH.trim().toLowerCase();
+  let rows = data.sessions.map(s => ({ s, ...cardParts(s) }));
+  if (q) rows = rows.filter(r => r.hay.includes(q));
+  const shown = rows.slice(0, TL_SHOWN);
+
   let controls = main.querySelector('[data-tlkey="controls"]');
-  // Only the chip set and the pet chips justify rebuilding this; the selections and counts are
-  // patched in place below.
-  const shape = controlsHtml(pets, data.counts);
+  const showDevices = !TL_DEVICE && !EMBED;
+  const shape = controlsHtml(pets, ds, showDevices);
   if (!controls || TL_CARD_HTML.get('controls') !== shape) {
     const tmp = document.createElement('div');
     tmp.innerHTML = shape;
@@ -399,81 +452,79 @@ async function loadTimeline() {
     controls = fresh;
     TL_CARD_HTML.set('controls', shape);
   }
-  patchControls(controls, data);
+  patchControls(controls, rows.length);
 
-  let list = main.querySelector('#tlList');
-  if (!list) {
-    list = document.createElement('div');
-    list.id = 'tlList';
-    main.appendChild(list);
-  }
-  const items = data.sessions.length
-    ? data.sessions.map(s => ({ key: 's' + s.id, html: sessionCard(s) }))
-    : [
-        {
-          key: 'empty',
-          html: '<div class="card"><p class="mut">No activity on this day.</p></div>',
-        },
-      ];
-  reconcile(list, items);
-  // A search that matches nothing says so, rather than leaving an empty page.
-  let none = main.querySelector('#tlNoMatch');
-  if (!none) {
-    none = document.createElement('p');
-    none.id = 'tlNoMatch';
-    none.className = 'mut tl-nomatch';
-    none.hidden = true;
-    none.textContent = 'Nothing on this day matches your search.';
-    main.appendChild(none);
-  }
-  applySearch();
-  const scrub = v.querySelector('#tlScrub');
-  const scrubMarkup = scrubHtml(data.sessions);
-  if (scrub && scrub.dataset.shape !== scrubMarkup) {
-    scrub.innerHTML = scrubMarkup;
-    scrub.dataset.shape = scrubMarkup;
-  }
+  const list = main.querySelector('#tlList');
+  reconcile(
+    list,
+    shown.map(r => ({ key: 's' + r.s.id, html: r.html })),
+  );
 
-  v.classList.toggle('dbg', TL_DEBUG);
+  const empty = main.querySelector('#tlEmpty');
+  let emptyHtml = '';
+  if (!rows.length) {
+    if (filterCount() && data.total > 0 && !q) {
+      emptyHtml = `<div class="tl-eic">${outlineIcon('filter')}</div><h3>No events for these filters</h3><p class="mut">${data.total} event${data.total === 1 ? '' : 's'} on this day ${data.total === 1 ? 'is' : 'are'} hidden by your filters.</p><button type="button" class="tl-morebtn" data-action="tl-clear">Clear filters</button>`;
+    } else if (q && data.sessions.length) {
+      emptyHtml =
+        '<h3>Nothing matches your search</h3><p class="mut">Try other words, or clear the search.</p>';
+    } else {
+      emptyHtml = `<div class="tl-eic">${icon('activity')}</div><h3>No events for this day</h3><p class="mut">${EMBED ? 'This device has not reported anything on this day.' : 'Nothing was reported by your devices on this date. Try another day.'}</p>`;
+    }
+  }
+  if (empty.dataset.shape !== emptyHtml) {
+    empty.innerHTML = emptyHtml;
+    empty.dataset.shape = emptyHtml;
+  }
+  if (empty.hidden === !!emptyHtml) empty.hidden = !emptyHtml;
+  if (list.hidden === !shown.length) list.hidden = !shown.length;
+
+  // "Show N more" closes the list the way the design does.
+  const foot = main.querySelector('#tlFoot');
+  const left = rows.length - shown.length;
+  const footHtml =
+    left > 0
+      ? `<button type="button" class="tl-morebtn" data-action="tl-more">Show ${Math.min(left, STEP)} more</button>`
+      : '';
+  if (foot.dataset.shape !== footHtml) {
+    foot.innerHTML = footHtml;
+    foot.dataset.shape = footHtml;
+  }
+  if (foot.hidden === !!footHtml) foot.hidden = !footHtml;
+
   observeLazyVideos();
 }
 function tlShiftDay(n) {
   const d = new Date(TL_DATE + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
   TL_DATE = d.toISOString().slice(0, 10);
+  TL_SHOWN = PAGE;
   loadTimeline();
 }
 function tlSetDate(v) {
+  if (!v) return;
   TL_DATE = v;
-  loadTimeline();
-}
-function tlSetFilter(k) {
-  TL_FILTER = k;
+  TL_SHOWN = PAGE;
   loadTimeline();
 }
 function tlSetDevice(v) {
   TL_DEVICE = v;
+  TL_DEVS.clear();
+  TL_SHOWN = PAGE;
   const sel = document.getElementById('actDevice');
   if (sel && sel.value !== v) sel.value = v;
   setLogDevice(v);
   loadTimeline();
 }
 onAction('tl-shift', el => tlShiftDay(Number(el.dataset.n)));
-onAction('tl-filter', el => tlSetFilter(el.dataset.k));
 onChange('tl-date', el => tlSetDate(el.value));
-onAction('tl-pet', el => {
-  TL_PET = el.dataset.k;
-  loadTimeline();
-});
-onChange('tl-debug', el => {
-  TL_DEBUG = el.checked;
-  if (!TL_DEBUG) TL_DBG_OPEN.clear();
-  try {
-    localStorage.setItem('tlDebug', TL_DEBUG ? '1' : '0');
-  } catch (_) {}
-  loadTimeline();
-});
 onAction('tl-dbg', el => toggleDebug(Number(el.dataset.id)));
+onAction('tl-steps', el => {
+  const id = Number(el.dataset.id);
+  if (TL_STEPS_OPEN.has(id)) TL_STEPS_OPEN.delete(id);
+  else TL_STEPS_OPEN.add(id);
+  paint();
+});
 
 // Keyed by event_kind (NOT s.kind) — the chip is the thing the card is about.
 const KIND_TAG = {
@@ -488,68 +539,37 @@ const KIND_TAG = {
   drinking: 'Drinking',
   system: 'System',
 };
-const KIND_CLASS = { toilet_visit: 'visit', pet: 'pet', motion: 'pet', error: 'error' };
+// The time column is a time of day: "08:12", or "8:12 AM" where the viewer's locale says so. Seconds
+// stay on the steps under a card and in Debug, where two reports a few seconds apart matter.
+function hhmm(ts) {
+  return ts
+    ? new Date(ts * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : '';
+}
 function hhmmss(ts) {
   return ts ? new Date(ts * 1000).toLocaleTimeString() : '';
 }
 
 // The timeline's time column is a FIXED grid track, and `toLocaleTimeString()`
-// follows the viewer's locale — so "13:23:45" and "1:23:45 PM" have to share
-// one width. They don't: a 12-hour time is 3-4 characters longer, and on the
-// bold 13px anchor rows it ran past a 70px track by more than the 12px gutter,
-// landing on top of the kind pill. `overflow-x: hidden` on <body> hid it.
-//
-// Widening unconditionally would waste a fifth of a 600px column for everyone
-// on a 24-hour locale, and forcing `hour12: false` would override a preference
-// that is the viewer's to make. So the track is sized once, from what the
-// locale actually resolves to.
+// follows the viewer's locale — so "13:23" and "1:23 PM" have to share one
+// width. They don't: a 12-hour time is 3 characters longer and would run into
+// the line. Widening unconditionally would waste room for everyone on a 24-hour
+// locale, and forcing `hour12: false` would override a preference that is the
+// viewer's to make. So the track is sized once, from what the locale resolves to.
 (function sizeTimeColumn() {
   let twelve = false;
   try {
-    twelve = !!new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).resolvedOptions().hour12;
+    twelve = !!new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).resolvedOptions().hour12;
   } catch (_) {
-    // Older engine with no resolved `hour12`: measure the rendered string
-    // instead. 13:00 is unambiguous — a 12-hour locale renders it with a
-    // suffix, a 24-hour one does not.
+    // Older engine with no resolved `hour12`: 13:00 is unambiguous — a 12-hour locale renders it
+    // with a suffix, a 24-hour one does not.
     twelve = /[AaPp]\.?[Mm]/.test(new Date(2020, 0, 1, 13, 0, 0).toLocaleTimeString());
   }
-  if (twelve) document.documentElement.style.setProperty('--tl-time-w', '94px');
+  if (twelve) {
+    document.documentElement.style.setProperty('--tl-time-w', '88px');
+    document.documentElement.style.setProperty('--tl-time-w-sm', '72px');
+  }
 })();
-
-// One row = a time in the left gutter + a title (+ optional media below it).
-// In debug mode it also carries an "i" toggle, and the panel it opens is
-// emitted as a SIBLING of the row: the row is a two-column grid, so a panel
-// nested inside it would be trapped in the narrow content column.
-function tlRow(ts, titleHtml, media, anchor, id) {
-  const dbg = TL_DEBUG && id != null;
-  return `<div class="tl-row${anchor ? ' anchor' : ''}">
-    <div class="tl-t">${hhmmss(ts)}</div>
-    <div>${titleHtml}${dbg ? ` <button class="tl-dbgbtn" data-action="tl-dbg" data-id="${esc(id)}" title="Show what the device actually reported">i</button>` : ''}${media && _has(media) ? `<div class="tl-media">${mediaThumbs(media)}</div>` : ''}</div>
-  </div>${dbg ? `<div class="tl-dbg" data-dbg="${esc(id)}">${TL_DBG_OPEN.has(id) ? dbgBody(TL_DBG_CACHE.get(id)) : ''}</div>` : ''}`;
-}
-
-async function toggleDebug(id) {
-  const box = document.querySelector(`[data-dbg="${CSS.escape(String(id))}"]`);
-  if (!box) return;
-  if (TL_DBG_OPEN.has(id)) {
-    TL_DBG_OPEN.delete(id);
-    box.innerHTML = '';
-    return;
-  }
-  TL_DBG_OPEN.add(id);
-  if (TL_DBG_CACHE.has(id)) {
-    box.innerHTML = dbgBody(TL_DBG_CACHE.get(id));
-    return;
-  }
-  box.innerHTML = '<p class="mut">loading…</p>';
-  const d = await api('timeline/' + id);
-  TL_DBG_CACHE.set(id, d);
-  // The whole view may have been re-rendered while the request was in flight,
-  // so re-find the container instead of writing into a detached node — and
-  // check the panel is still meant to be open, in case it was toggled shut.
-  const live = document.querySelector(`[data-dbg="${CSS.escape(String(id))}"]`);
-  if (live && TL_DBG_OPEN.has(id)) live.innerHTML = dbgBody(d);
-}
 
 // A decoded field's grade is the honest part of this panel: it says whether we
 // are reading a value we have confirmed, one we inferred from captures, one
@@ -570,6 +590,10 @@ function fieldText(f) {
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toLocaleString() : f.text;
 }
 
+// One event's Debug body: the raw payload first, as the device sent it, then — folded — how LocalPaw
+// read it. The graded "what this code means" table is the honest part: it says whether we are reading
+// a value we have confirmed, one we inferred from captures, one the firmware names but we have never
+// seen, or one we are passing through without understanding it at all.
 function dbgBody(d) {
   if (!d) return '<p class="mut">loading…</p>';
   if (d.error) return `<p class="mut">${esc(d.error)}</p>`;
@@ -618,65 +642,137 @@ function dbgBody(d) {
     : '<p class="mut">This code is in no table yet — it will read as a bare "Event N".</p>';
 
   return `<div class="tl-dbgin">
-    <h4>What this code means</h4>${codeBlock}
-    <h4>Decoded payload</h4>${
-      decoded
-        ? `<table class="tl-dbgt">${decoded}</table>`
-        : '<p class="mut">The device sent no content.</p>'
-    }
-    <h4>Event record</h4><table class="tl-dbgt">${meta}</table>
-    <details class="adv"><summary>Raw content JSON</summary><pre>${esc(JSON.stringify(d.content || {}, null, 2))}</pre></details>
-    <details class="adv"><summary>Raw state snapshot</summary><pre>${esc(JSON.stringify(d.state || {}, null, 2))}</pre></details>
+    <pre class="raw">${esc(JSON.stringify(d.content || {}, null, 2))}</pre>
+    <details class="adv"><summary>How LocalPaw read it</summary>
+      <h4>What this code means</h4>${codeBlock}
+      <h4>Decoded payload</h4>${
+        decoded
+          ? `<table class="tl-dbgt">${decoded}</table>`
+          : '<p class="mut">The device sent no content.</p>'
+      }
+      <h4>Event record</h4><table class="tl-dbgt">${meta}</table>
+    </details>
+    <details class="adv"><summary>Raw state snapshot</summary><pre class="raw">${esc(JSON.stringify(d.state || {}, null, 2))}</pre></details>
   </div>`;
 }
 
-function sessionCard(s) {
+// Every stored event behind a card: its own, then each step under it.
+function eventIds(s) {
+  const ids = [s.id, ...(s.sub_events || []).map(e => e.id)].filter(i => i != null);
+  return [...new Set(ids)];
+}
+// The open Debug panel of one card. A card with steps shows one body per event, each named.
+function dbgPanel(s) {
+  const ids = eventIds(s);
+  const name = id => {
+    if (id === s.id) return s.label || 'Event';
+    const e = (s.sub_events || []).find(x => x.id === id) || {};
+    return `${hhmmss(e.ts)} · ${e.label || e.event_type || 'Event'}`;
+  };
+  return ids
+    .map(
+      id =>
+        `${ids.length > 1 ? `<h4 class="tl-dbgh">${esc(name(id))}</h4>` : ''}${dbgBody(TL_DBG_CACHE.get(id))}`,
+    )
+    .join('');
+}
+async function toggleDebug(id) {
+  const s = TL_LAST && TL_LAST.data.sessions.find(x => x.id === id);
+  if (!s) return;
+  if (TL_DBG_OPEN.has(id)) TL_DBG_OPEN.delete(id);
+  else TL_DBG_OPEN.add(id);
+  paint(); // the card's markup now differs, so it alone is rebuilt — with "loading…" where uncached
+  if (!TL_DBG_OPEN.has(id)) return;
+  const need = eventIds(s).filter(i => !TL_DBG_CACHE.has(i));
+  if (!need.length) return;
+  await Promise.all(need.map(async i => TL_DBG_CACHE.set(i, await api('timeline/' + i))));
+  // The view may have been repainted while the requests were in flight; paint() reads the cache, so a
+  // panel toggled shut meanwhile simply stays shut.
+  paint();
+}
+
+// What a card says, as text and as markup. The search runs over the text, so what you can search for
+// is exactly what you can read.
+//
+// Title (bold): what happened, in a sentence. Details (muted, one line): the type of activity, the
+// device, then the facts of the episode — time spent, weight, waste — and who the device recognised.
+// Each fact reads "label <b>value</b>" and stays unbreakable: the line used to wrap between "2.07" and
+// "kg", which reads as two different numbers at a glance.
+function cardParts(s) {
   const tag = KIND_TAG[s.event_kind] || (s.event_kind || 'event').replace(/_/g, ' ');
-  const cls = KIND_CLASS[s.event_kind] || '';
-  // Every fact about the episode reads the same way: "label <b>value</b>",
-  // separated by · and kept unbreakable — the line used to wrap between "2.07"
-  // and "kg", which reads as two different numbers at a glance.
-  //
-  // The server-decoded facts (waste weight, litter level, yowling) used to be
-  // pills instead, which made them look like a different KIND of thing from
-  // the duration and weight beside them. They are not: they are all just what
-  // this visit was. Anything less certain than these stays behind Debug.
-  const facts = [];
+  const facts = []; // [plain, html]
   if (s.kind === 'visit') {
-    if (s.duration_sec != null) facts.push(`spent <b>${Math.round(s.duration_sec)}s</b>`);
-    if (s.weight != null) facts.push(`weighed <b>${(s.weight / 1000).toFixed(2)} kg</b>`);
+    if (s.duration_sec != null)
+      facts.push([
+        `spent ${Math.round(s.duration_sec)}s`,
+        `spent <b>${Math.round(s.duration_sec)}s</b>`,
+      ]);
+    if (s.weight != null) {
+      const kg = (s.weight / 1000).toFixed(2);
+      facts.push([`weighed ${kg} kg`, `weighed <b>${kg} kg</b>`]);
+    }
   }
   for (const b of s.bits || []) {
-    // "waste 42 g" / "litter 40%" / "yowled 12s" — bold from the first digit,
-    // matching the pattern above. A bit with no number ("waste", "yowled")
-    // has nothing to bold and is printed as-is.
+    // "waste 42 g" / "litter 40%" / "yowled 12s" — bold from the first digit. A bit with no number
+    // ("waste", "yowled") has nothing to bold and is printed as-is.
     const m = String(b).match(/^(\D+?)\s+(\d.*)$/);
-    facts.push(m ? `${esc(m[1])} <b>${esc(m[2])}</b>` : esc(b));
+    facts.push([String(b), m ? `${esc(m[1])} <b>${esc(m[2])}</b>` : esc(b)]);
   }
-  const factsHtml = facts.map(f => `<span class="tl-nb">${f}</span>`).join(' · ');
-
-  let title;
-  if (s.kind === 'visit') {
-    title = factsHtml || '<span class="mut">toilet visit</span>';
-  } else {
-    title =
-      `<span class="mut">${esc(s.label || tag)}</span>` + (factsHtml ? ' · ' + factsHtml : '');
-  }
-  // Who the device's NPU recognised. Absent when it recognised nobody, which
-  // is normal for a passing glance — most "appeared" episodes have no match.
-  const pet = s.pet_name
-    ? `<span class="tl-pet">${s.pet_photo_url ? `<img src="${BASE}${esc(s.pet_photo_url)}" alt="">` : ''}${esc(s.pet_name)}</span>`
+  const visit = s.kind === 'visit';
+  const title = visit
+    ? s.pet_name
+      ? `${s.pet_name} used the litter box`
+      : 'Litter box visit'
+    : s.label || tag;
+  const device = EMBED ? '' : s.device_name || '';
+  // Who the device's NPU recognised. Absent when it recognised nobody, which is normal for a passing
+  // glance. A visit's title already names them.
+  const petName = s.pet_name && !visit ? s.pet_name : '';
+  const petHtml = petName
+    ? `<span class="tl-pet">${s.pet_photo_url ? `<img src="${BASE}${esc(s.pet_photo_url)}" alt="">` : ''}${esc(petName)}</span>`
     : '';
-  const head = `<span class="tl-kind ${cls}">${esc(tag)}</span>${pet}${title}`;
+  const metaPlain = [tag, device, ...facts.map(f => f[0]), petName].filter(Boolean);
+  const metaHtml = [
+    esc(tag),
+    esc(device),
+    ...facts.map(f => `<span class="tl-nb">${f[1]}</span>`),
+    petHtml,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const subs = s.sub_events || [];
+  const hay = [title, ...metaPlain, ...subs.map(e => e.label || e.event_type || '')]
+    .join(' ')
+    .toLowerCase();
+  return { hay, html: sessionRow(s, title, metaHtml) };
+}
+
+// A step under a card: its own time (to the second) and label, and its media.
+function stepRow(e) {
+  return `<div class="tl-step"><span class="tl-st">${hhmmss(e.ts)}</span><div class="tl-sb"><span>${esc(e.label || e.event_type || '')}</span>${e.media && _has(e.media) ? `<div class="tl-media">${mediaThumbs(e.media)}</div>` : ''}</div></div>`;
+}
+
+function sessionRow(s, title, metaHtml) {
+  // Amber asks for attention, red is a fault. A health alert (a yowling visit) is the first; the
+  // device reporting an error is the second.
+  const sev = s.severity === 'error' ? 'error' : s.severity === 'alert' ? 'alert' : '';
   const subs = s.sub_events || [];
   const primary = subs.filter(e => !e.detail),
     detail = subs.filter(e => e.detail);
-
-  return `<div class="card tl-card${s.event_kind === 'error' ? ' tl-alert' : ''}" data-hour="${hourOf(s)}">
-    ${TL_MULTIDEV ? `<span class="tl-dev">${esc(s.device_name || '')}</span>` : ''}
-    ${tlRow(s.display_ts ?? s.ts, head, s.media, true, s.id)}
-    ${primary.map(e => tlRow(e.ts, esc(e.label || e.event_type || ''), e.media, false, e.id)).join('')}
-    ${detail.length ? `<details class="tl-more"><summary>show ${detail.length} more step${detail.length > 1 ? 's' : ''}</summary>${detail.map(e => tlRow(e.ts, esc(e.label || e.event_type || ''), e.media, false, e.id)).join('')}</details>` : ''}
+  const stepsOpen = TL_STEPS_OPEN.has(s.id);
+  const dbgOpen = TL_DBG_OPEN.has(s.id);
+  const chev = outlineIcon('chevron-right', { cls: 'chev' });
+  return `<div class="tl-row" role="listitem">
+    <div class="tl-time" title="${esc(hhmmss(s.display_ts ?? s.ts))}">${esc(hhmm(s.display_ts ?? s.ts))}</div>
+    <div class="tl-body"${sev ? ` data-k="${sev}"` : ''}>
+      <div class="tl-t">${esc(title)}</div>
+      <div class="tl-meta">${metaHtml}</div>
+      ${s.media && _has(s.media) ? `<div class="tl-media">${mediaThumbs(s.media)}</div>` : ''}
+      ${primary.length || detail.length ? `<div class="tl-steps">${primary.map(stepRow).join('')}${detail.length ? `<button type="button" class="tl-tog" data-action="tl-steps" data-id="${esc(s.id)}" aria-expanded="${stepsOpen}">${chev}${stepsOpen ? 'Hide' : 'Show'} ${detail.length} more step${detail.length > 1 ? 's' : ''}</button>${stepsOpen ? detail.map(stepRow).join('') : ''}` : ''}</div>` : ''}
+      <button type="button" class="tl-tog" data-action="tl-dbg" data-id="${esc(s.id)}" aria-expanded="${dbgOpen}">${chev}Debug</button>
+      ${dbgOpen ? `<div class="tl-dbgp">${dbgPanel(s)}</div>` : ''}
+    </div>
   </div>`;
 }
 

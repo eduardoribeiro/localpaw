@@ -33,7 +33,7 @@
   /* Timeline time column. Overridden to a wider value by `sizeTimeColumn()` in
      timeline.js when the viewer's locale renders 12-hour times, which are 3-4
      characters longer and used to overrun this track onto the row's content. */
-  --tl-time-w: 70px;
+  --tl-time-w: 72px;
   --lp-bg: var(--primary-background-color, #f8fafc);
   --lp-bg-2: var(--secondary-background-color, #eef3f7);
   --lp-surface: var(--card-background-color, #ffffff);
@@ -1545,62 +1545,7 @@ details.adv summary {
 .tl-nb {
   white-space: nowrap;
 }
-.tl-row.anchor .tl-media .tl-thumb {
-  width: 100%;
-  max-width: 380px;
-}
-.tl-card {
-  padding: 12px 16px;
-}
-.tl-dev {
-  float: right;
-  font-size: 11px;
-  color: var(--mut);
-}
-.tl-row {
-  display: grid;
-  grid-template-columns: var(--tl-time-w, 70px) 1fr;
-  column-gap: 12px;
-  align-items: baseline;
-  padding: 3px 0;
-}
-.tl-t {
-  font-variant-numeric: tabular-nums;
-  color: var(--mut);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.tl-row.anchor {
-  padding-bottom: 2px;
-}
-.tl-row.anchor .tl-t {
-  color: var(--fg);
-  font-weight: 700;
-  font-size: 13px;
-}
-.tl-kind {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(127, 127, 127, 0.14);
-  color: var(--mut);
-  margin-right: 7px;
-  vertical-align: 1px;
-}
-.tl-kind.visit {
-  background: rgba(10, 162, 230, 0.16);
-  color: var(--accent);
-}
-.tl-kind.pet {
-  background: rgba(139, 92, 246, 0.16);
-  color: #8b5cf6;
-}
-.tl-kind.error {
-  background: rgba(239, 68, 68, 0.16);
-  color: var(--bad);
-}
+
 /* thumbnails: preserve aspect ratio — contain, never crop */
 .tl-media {
   display: flex;
@@ -1698,91 +1643,17 @@ details.adv summary {
     transform: rotate(360deg);
   }
 }
-details.tl-more {
-  margin: 2px 0 0 82px;
-}
-details.tl-more > summary {
-  cursor: pointer;
-  color: var(--mut);
-  font-size: 12px;
-  list-style: none;
-  padding: 2px 0;
-}
-details.tl-more > summary::-webkit-details-marker {
-  display: none;
-}
-details.tl-more > summary:before {
-  content: '▸ ';
-  font-size: 10px;
-}
-details.tl-more[open] > summary:before {
-  content: '▾ ';
-}
-details.tl-more .tl-row {
-  grid-template-columns: var(--tl-time-w, 64px) 1fr;
-}
+
 /* Confirmed facts decoded off the payload, sitting inline on the card. */
 /* Debug info. The feed is a 430px phone-width column, which a decode table
    cannot live in, so debug mode widens it — gated on the toggle so the
    normal reading view is untouched. */
-#timelineView.dbg {
-  max-width: 1180px;
-}
+
 /* The filter chips are one control, not five buttons that happen to be
    adjacent. `.row`'s 14px gap and flex-wrap broke the group across two lines as
    soon as the counts grew, so they get their own tight, non-wrapping group that
    scrolls sideways on a narrow screen instead of reflowing. */
-.tl-filterbar {
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  margin-top: 10px;
-  padding-top: 10px;
-}
-.chips {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  overflow-x: auto;
-  padding: 3px;
-  background: var(--card2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  /* Firefox/WebKit: keep the scrollbar from adding height to the pill. */
-  scrollbar-width: none;
-}
-.chips::-webkit-scrollbar {
-  display: none;
-}
-.chip-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mut);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.chip-btn:hover {
-  color: var(--fg);
-  background: var(--line);
-}
-.chip-btn.on {
-  background: var(--lp-btn-bg);
-  color: var(--lp-btn-fg);
-}
-.chip-n {
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: rgba(127, 127, 127, 0.22);
-}
+
 /* A pet's mugshot inside its chip — the same face the cards below show, so the
    filter and the results are visibly about the same animal. Sized to the cap
    height of the label beside it, and given a negative left margin so the round
@@ -1802,45 +1673,8 @@ details.tl-more .tl-row {
   justify-content: center;
   font-size: 10px;
 }
-.chip-btn.on .chip-n {
-  background: rgba(255, 255, 255, 0.25);
-}
-.tl-dbgtog {
-  width: auto;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.tl-dbgtog input {
-  width: auto;
-  vertical-align: middle;
-  margin-right: 4px;
-}
-.tl-dbgbtn {
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 2px 6px;
-  margin-left: 6px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mut);
-  cursor: pointer;
-  vertical-align: 1px;
-}
-.tl-dbgbtn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.tl-dbg:empty {
-  display: none;
-}
+
 .tl-dbgin {
-  background: var(--card2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin: 4px 0 8px 82px;
   font-size: 12px;
 }
 .tl-dbgin h4 {
@@ -2790,18 +2624,45 @@ body.drawer-open {
 .setbody {
   min-width: 0;
 }
-.actbar {
+/* Activity's head: the page header, then the three views on a hairline with the device picker at its
+   right end (the concept's tab bar). The bar is shared by Timeline, Logs and History. */
+.actbar .page-h {
+  margin-bottom: 20px;
+}
+.acttabs {
   display: flex;
-  align-items: center;
-  gap: 18px;
+  align-items: flex-end;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  border-bottom: 1px solid var(--lp-line);
+  margin-bottom: 24px;
 }
-.actbar .pagetitle {
+.acttabs .viewswitch {
   margin: 0;
+  gap: 4px;
 }
-.actbar .viewswitch {
-  margin: 0;
+.acttabs .viewswitch button {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 0;
+}
+.acttabs .viewswitch button::after {
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+}
+.acttabs .actdev {
+  min-height: 40px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
 }
 @media (max-width: 760px) {
   .setgrid {
@@ -3050,189 +2911,16 @@ body.drawer-open {
 /* Wide enough that a visit's summary line — kind, pet, duration, weight,
    waste — fits on one row. At 430px it wrapped mid-phrase. */
 
-#timelineView {
-  max-width: 1040px;
-  margin: 0 auto;
-  display: grid;
-  margin-top: 18px;
-  grid-template-columns: minmax(0, 1fr) 88px;
-  gap: 24px;
-  align-items: start;
-}
 .tl-main {
   min-width: 0;
 }
-.tl-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.tl-kicker {
-  color: var(--accent2);
-  font-weight: 600;
-  font-size: 14px;
-}
-.tl-date {
-  font-size: 34px;
-  letter-spacing: -0.03em;
-  margin: 2px 0 4px;
-  font-weight: 650;
-}
-.tl-sum {
-  font-size: 14px;
-}
-.tl-nav {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  position: relative;
-}
-.tl-nav .round {
-  min-width: 42px;
-  height: 42px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--fg);
-  font-size: 18px;
-  cursor: pointer;
-  padding: 0 12px;
-}
-.tl-nav .round.wide {
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0 20px;
-}
-.tl-nav .round:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-.tl-nav .round:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.tl-datepick {
-  position: absolute;
-  right: 0;
-  top: 44px;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-.tl-search {
-  width: 100%;
-  margin: 0 0 12px;
-  padding: 12px 16px;
-  border-radius: 14px;
-}
-.tl-nomatch {
-  padding: 16px 4px;
-}
+
 /* The spine: a line down the left of the day, a dot per card. */
-#tlList {
-  position: relative;
-  padding-left: 30px;
-  margin-top: 8px;
-}
-#tlList::before {
-  content: '';
-  position: absolute;
-  left: 9px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  background: var(--line);
-}
-#tlList .tl-card {
-  position: relative;
-}
-#tlList .tl-card::before {
-  content: '';
-  position: absolute;
-  left: -27px;
-  top: 20px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--accent2);
-  border: 3px solid var(--bg);
-  box-sizing: content-box;
-  margin-left: -3px;
-}
-#tlList .tl-card.tl-alert::before {
-  background: var(--bad);
-}
-#tlList .tl-card[hidden] {
-  display: none;
-}
+
 /* The hour scale: newest at the top, a bar per hour, sticky beside the list. */
-.tl-scrub {
-  position: sticky;
-  top: 74px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.sc-row {
-  display: grid;
-  grid-template-columns: 30px 1fr;
-  align-items: center;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mut);
-  font-size: 11px;
-  cursor: pointer;
-  text-align: right;
-}
-.sc-row .sc-l {
-  padding-right: 6px;
-}
-.sc-bar {
-  display: block;
-  height: 8px;
-}
-.sc-bar i {
-  display: block;
-  height: 100%;
-  background: color-mix(in srgb, var(--mut) 55%, transparent);
-  border-radius: 2px;
-}
-.sc-row.has:hover .sc-bar i {
-  background: var(--accent2);
-}
-.sc-row.now {
-  color: var(--accent2);
-  font-weight: 700;
-}
-.sc-row.now .sc-bar i {
-  background: var(--accent2);
-}
+
 /* The same timeline inside a device's drawer. */
-#timelineView.tl-embedded {
-  max-width: none;
-  margin-top: 0;
-  grid-template-columns: minmax(0, 1fr) 70px;
-  gap: 14px;
-}
-.tl-embedded .tl-date {
-  font-size: 26px;
-}
-.tl-embedded .tl-scrub {
-  top: 52px;
-}
-@media (max-width: 760px) {
-  #timelineView {
-    grid-template-columns: 1fr;
-  }
-  .tl-scrub {
-    display: none;
-  }
-}
+
 /* Pets: cards, a profile drawer, links. */
 .pets-head {
   display: flex;
@@ -3387,14 +3075,10 @@ body.drawer-open {
     min-width: 44px;
   }
   #devGroupSel,
-  .dact .act,
-  .round,
-  .chip-btn {
+  .dact .act {
     min-height: 44px;
   }
-  .round {
-    min-width: 44px;
-  }
+
   /* The "?" stays small to look at; its touch area grows around it. */
   button.help {
     position: relative;
@@ -3411,11 +3095,12 @@ body.drawer-open {
   .viewswitch button {
     white-space: nowrap;
   }
-  .actbar {
+  .acttabs {
     gap: 8px;
   }
-  .actbar .actdev {
+  .acttabs .actdev {
     width: 100%;
+    margin: 0 0 8px;
   }
   table {
     display: block;
@@ -4514,5 +4199,474 @@ details.adv[open] > summary::before {
 @media (max-width: 680px) {
   .pgrid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==== TIMELINE (LPW-185): the concept's Activity page ==== */
+.tl-main {
+  min-width: 0;
+}
+.tl-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.tl-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* 36px outlined icon buttons: previous and next day. */
+.tl-ib {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+  cursor: pointer;
+}
+.tl-ib .oicon {
+  width: 18px;
+  height: 18px;
+}
+.tl-ib:hover:not(:disabled) {
+  border-color: var(--lp-accent-text);
+  color: var(--lp-accent-text);
+}
+.tl-datein,
+.tl-search {
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+  font: inherit;
+}
+.tl-datein {
+  width: 160px;
+}
+.tl-search {
+  width: 220px;
+}
+.tl-datein:hover,
+.tl-search:hover {
+  border-color: var(--lp-accent-text);
+}
+.tl-day {
+  font-weight: 650;
+}
+.tl-count {
+  font-size: 14px;
+}
+/* The Filters button, and the menu it opens. */
+.fmenu-wrap {
+  position: relative;
+}
+.tl-fbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tl-fbtn .oicon {
+  width: 16px;
+  height: 16px;
+}
+.tl-fbtn:hover,
+.tl-fbtn[aria-expanded='true'] {
+  border-color: var(--lp-accent-text);
+  color: var(--lp-accent-text);
+}
+.tl-fn {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.fmenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: 260px;
+  max-height: min(70vh, 420px);
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r-lg);
+  box-shadow: var(--lp-shadow-2);
+}
+.fmenu[hidden] {
+  display: none;
+}
+.fm-sec + .fm-sec {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lp-line);
+}
+.fm-h {
+  padding: 4px 12px;
+}
+.fm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.fm-item:hover,
+.fm-item:focus-visible {
+  background: var(--lp-bg-2);
+}
+.fm-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: 4px;
+  background: var(--lp-surface);
+  color: var(--lp-btn-fg, #fff);
+}
+.fm-box .oicon {
+  width: 14px;
+  height: 14px;
+  visibility: hidden;
+}
+.fm-item[aria-checked='true'] {
+  font-weight: 600;
+}
+.fm-item[aria-checked='true'] .fm-box {
+  background: var(--lp-btn-bg, var(--lp-accent));
+  border-color: var(--lp-btn-bg, var(--lp-accent));
+}
+.fm-item[aria-checked='true'] .fm-box .oicon {
+  visibility: visible;
+}
+.fm-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lp-line);
+}
+/* "Clear all": a button with no border. */
+.tl-clear {
+  min-height: 36px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: var(--lp-r);
+  color: var(--lp-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tl-clear:hover:not(:disabled) {
+  background: var(--lp-bg-2);
+}
+.tl-clear:disabled {
+  color: var(--lp-text-2);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+/* The filters in force, one chip each. */
+.tl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.tl-chips[hidden] {
+  display: none;
+}
+.tl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--lp-accent-text);
+  border-radius: 18px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tl-chip .oicon {
+  width: 14px;
+  height: 14px;
+}
+/* The day: one card, a grey line down it, the time to the line's left. */
+.tl-panel {
+  margin-top: 16px;
+  padding: 8px 20px;
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r-lg);
+}
+.tl {
+  display: grid;
+  grid-template-columns: var(--tl-time-w, 72px) 1fr;
+  gap: 0 16px;
+}
+.tl[hidden] {
+  display: none;
+}
+.tl-row {
+  display: contents;
+}
+.tl-time {
+  padding-top: 16px;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.tl-body {
+  position: relative;
+  min-width: 0;
+  padding: 16px 0 16px 20px;
+  border-left: 2px solid var(--lp-line);
+}
+/* A hollow dot on the line: blue, amber for attention, red for a fault. */
+.tl-body::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 22px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--lp-surface);
+  border: 2px solid var(--lp-accent);
+}
+.tl-body[data-k='alert']::before {
+  border-color: var(--lp-warn-dot);
+}
+.tl-body[data-k='error']::before {
+  border-color: var(--lp-err-dot);
+}
+.tl-t {
+  font-weight: 650;
+}
+.tl-meta {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--lp-text-2);
+}
+.tl-steps {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.tl-step {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--lp-text-2);
+}
+.tl-st {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.tl-sb {
+  min-width: 0;
+}
+/* "Debug" and "N more steps": small folding buttons that turn their chevron when open. */
+.tl-tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--lp-text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tl-tog:hover {
+  color: var(--lp-text);
+}
+.tl-tog .chev {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+.tl-tog[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.tl-steps .tl-tog {
+  justify-self: start;
+}
+.tl-body > .tl-media .tl-thumb {
+  width: 200px;
+}
+.tl-body > .tl-media .tl-thumb.small {
+  width: 104px;
+}
+.tl-dbgp {
+  margin: 4px 0 4px;
+}
+.tl-dbgh {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: var(--lp-text-2);
+}
+.tl-dbgin pre.raw {
+  margin: 0 0 8px;
+  padding: 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--lp-bg-2);
+  border-radius: var(--lp-r);
+  font-family: var(--lp-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tl-dbgin details.adv {
+  margin: 4px 0;
+}
+.tl-dbgin details.adv > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lp-text-2);
+}
+.tl-foot {
+  padding: 16px 0 8px;
+  text-align: center;
+}
+.tl-foot[hidden],
+.tl-empty[hidden] {
+  display: none;
+}
+.tl-morebtn {
+  min-height: 36px;
+  padding: 0 16px;
+  background: none;
+  border: 1px solid var(--lp-accent-text);
+  border-radius: var(--lp-r);
+  color: var(--lp-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tl-morebtn:hover {
+  background: var(--lp-accent-soft);
+}
+.tl-empty {
+  padding: 48px 16px;
+  text-align: center;
+}
+.tl-eic {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background: var(--lp-bg-2);
+  color: var(--lp-text-2);
+}
+.tl-eic .oicon,
+.tl-eic .mdi {
+  width: 26px;
+  height: 26px;
+}
+.tl-empty h3 {
+  margin: 8px 0 4px;
+}
+.tl-empty p {
+  margin: 0 0 16px;
+}
+/* Inside a device's drawer the same page, without the outer card's side padding. */
+.tl-embedded {
+  margin-top: 0;
+}
+.tl-embedded .tl-panel {
+  padding: 4px 12px;
+}
+@media (max-width: 680px) {
+  .tl-day,
+  .tl-count {
+    display: none;
+  }
+  .tl-bar {
+    gap: 8px;
+  }
+  .tl-search {
+    order: 3;
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+  }
+  .tl-bar .grow {
+    display: none;
+  }
+  .tl-panel {
+    padding: 4px 12px;
+  }
+  .tl {
+    grid-template-columns: var(--tl-time-w-sm, 52px) 1fr;
+    gap: 0 12px;
+  }
+  .tl-time {
+    font-size: 14px;
+  }
+  .fmenu {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 72px;
+    width: auto;
+    max-height: 60vh;
+  }
+  .tl-ib {
+    width: 44px;
+    height: 44px;
+  }
+  .tl-fbtn {
+    min-height: 44px;
   }
 }

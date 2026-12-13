@@ -34,17 +34,32 @@ def test_the_device_dropdown_narrows_both_the_timeline_and_the_logs():
     assert "classList.toggle('hidden', v === 'history')" in nav
 
 
-def test_the_timeline_page_is_the_home_assistant_layout():
+def test_the_timeline_page_is_the_concepts_layout():
     js = _js("timeline.js")
-    for part in ("tl-kicker", "tl-date", "tl-sum", "tl-nav", 'id="tlSearch"', "tl-scrub",
-                 'data-action="tl-today"', 'data-action="tl-cal"', 'data-action="tl-jump"'):
+    # the date bar: previous, a date input, next, the day label and the count, then search and Filters
+    for part in ('data-action="tl-shift"', 'id="tlDate"', 'id="tlDay"', 'id="tlCount"',
+                 'id="tlSearch"', 'id="tlFbtn"', 'id="tlFmenu"', 'id="tlChips"'):
         assert part in js, part
-    # the kicker uses the browser's locale for both words, so it is never half in one language
+    # the old pill row, the big date heading and the hour scale are gone
+    for gone in ("tl-kicker", "tl-scrub", 'data-action="tl-jump"', "visibleFilters", "tl-filterbar"):
+        assert gone not in js, gone
+    # the day label uses the browser's locale for both words, so it is never half in one language
     assert "Intl.RelativeTimeFormat" in js
-    # a card knows its hour, for the scale to jump to
-    assert 'data-hour="${hourOf(s)}"' in js
-    # search narrows the cards on screen without a new request
-    assert "function applySearch()" in js and "onInput('tl-search'" in js
+    # the Filters menu is multi-select: Kind, Pet and Device, each a set
+    assert "const TL_KINDS = new Set()" in js and "TL_PETS" in js and "TL_DEVS" in js
+    for section in ("kindSection = menuSection(", "petSection = menuSection(", "deviceSection = showDevices"):
+        assert section in js, section
+    # search narrows from the answer already in hand, and the day is cut into pages with "Show N more"
+    assert "onInput('tl-search'" in js and 'data-action="tl-more"' in js
+    # every activity folds its Debug open, and the open state survives a repaint
+    assert 'data-action="tl-dbg"' in js and "TL_DBG_OPEN" in js
+
+
+def test_the_activity_head_is_a_page_header_above_the_tabs():
+    html = HTML.read_text()
+    bar = html[html.index('id="subActivity"'):html.index('id="tab-devices"')]
+    assert bar.index("page-h") < bar.index("acttabs"), "the header sits above the tabs"
+    assert 'class="eyebrow">Activity' in bar and "What <span" in bar and "from every device" in bar
 
 
 def test_a_devices_timeline_tab_is_the_activity_timeline_filtered_to_it():

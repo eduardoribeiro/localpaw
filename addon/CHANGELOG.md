@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.38.0
+
+- **The Activity page's Timeline follows the design (LPW-185, design review LPW-176).** The page now opens
+  with the eyebrow, "What *happened*" (the last word in italic blue, like "home" on Devices) and a line
+  saying what the page is for, then the three views (Timeline, Logs, History) as tabs on a hairline with the
+  device picker at its right end. Under them the date bar has previous and next day buttons around a date
+  field, the day ("Today, Sun, Dec 13") in bold and how many events it holds, and, on the right, a search box
+  and a **Filters** menu. The menu is multi-select and lists **Kind**, **Pet** and **Device** with a
+  **Clear all**; what is applied shows as removable chips under the bar, with a Clear all of their own, and
+  the button carries how many. The Device section is left out when a device is already chosen at the top or
+  when the Timeline is inside a device's drawer. The whole day is **one card** with a grey line down it, the
+  time to its left and a hollow dot per activity: blue normally, **amber** for a health alert (a yowling
+  visit) and **red** for an error the device reported. Each activity is a bold title ("Black used the litter
+  box", "Feeding completed"), one muted line with its type, device, how long it took, the weight and who it
+  was, then its photos and clips, any steps under it, and a **Debug** fold that opens the raw payload the
+  device sent, with how LocalPaw read it folded below. The first 10 activities show, then **Show N more**.
+  Searching covers the whole day, not only what is on screen, and no longer asks the server again. The
+  Timeline tab in a device's drawer is the same view filtered to that device and changed with it. The hour
+  scale at the right, the "Today" button and the old Debug-info switch are gone. The timeline API takes a
+  comma-separated list for `filter`, `pet` and `device` (one value works as before) and returns each
+  activity's `severity` and the day's `total`. Not done here: Logs and History keep their current look and
+  are the next passes, and the design's "received" note (for an event whose own clock is unknown) needs the
+  timeline to say which times are receipt times, which it does not yet.
+
 ## 3.37.0
 
 - **The Pets page and the pet drawer follow the design (LPW-182, design review LPW-176).** The page opens with
