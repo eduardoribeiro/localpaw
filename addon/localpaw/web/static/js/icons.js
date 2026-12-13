@@ -88,6 +88,10 @@ export const OUTLINE = {
   bulb: '<path d="M9 18h6M10 21h4M8.500 14.500A6 6 0 1 1 15.500 14.500c-.8.700-1 1.500-1 2.500h-5c0-1-.2-1.800-1-2.500z"/>',
   power: '<path d="M12 3v8M7 6.500a8 8 0 1 0 10 0"/>',
   'chevron-down': '<path d="M5 9l7 7 7-7"/>',
+  'chevron-left': '<path d="M15 5l-7 7 7 7"/>',
+  'chevron-right': '<path d="M9 5l7 7-7 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  filter: '<path d="M4 5h16l-6 7.500V19l-4 2v-8.500z"/>',
   chip: '<rect x="7" y="7" width="10" height="10" rx="1.500"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>',
 };
 

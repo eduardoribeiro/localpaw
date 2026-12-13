@@ -23,12 +23,23 @@ from localpaw.web.api._common import _pet_fields, _pets_by_id
 from localpaw.web.api.media import _has_media, _session_media_urls
 
 
+def _int_list(raw: str | None) -> list[int]:
+    """`"3,x,5"` -> `[3, 5]`; nothing usable -> `[]` (which means "no narrowing")."""
+    out: list[int] = []
+    for part in (raw or "").split(","):
+        n = to_int(part.strip(), None) if part.strip() else None
+        if n is not None:
+            out.append(n)
+    return out
+
+
 async def api_timeline(request: web.Request) -> web.Response:
     """Grouped visit sessions for one LOCAL day, with their media.
 
-    `GET /api/timeline?device=&filter=&date=`; grouping is
+    `GET /api/timeline?device=&filter=&pet=&date=` (each of the first three takes
+    one value or a comma-separated list); grouping is
     events/sessions.py::group_sessions. Answers
-    `{"date", "tz_offset", "counts", "sessions"}`: `counts` is per filter chip
+    `{"date", "tz_offset", "counts", "total", "sessions"}`: `counts` is per filter chip
     and is computed BEFORE filtering, so the chips keep showing their totals
     while one of them is active. Sessions are grouped in Python at query time
     rather than read pre-grouped from SQL. An unparseable `date` falls back to
@@ -44,25 +55,35 @@ async def api_timeline(request: web.Request) -> web.Response:
     if store is None:
         return web.json_response({"error": "event store not available"}, status=400)
 
-    device = request.query.get("device")
-    did = to_int(device, None) if device else None
-    pet = request.query.get("pet")
-    pet_id = to_int(pet, None) if pet else None
-    filt = request.query.get("filter", "all")
+    # `device`, `pet` and `filter` each take one value or a comma-separated list
+    # (the Filters menu is multi-select): a session survives a list when it
+    # matches ANY entry, and the three narrow one another. One value behaves
+    # exactly as it always did. A junk entry is skipped, not an error.
+    dids = _int_list(request.query.get("device"))
+    pet_ids = _int_list(request.query.get("pet"))
+    kinds = [k for k in (request.query.get("filter") or "all").split(",") if k.strip()]
 
     start_ts, end_ts, day_label = local_day_bounds(request.query.get("date", ""))
 
-    rows = await store.query_timeline(device_id=did, start_ts=start_ts, end_ts=end_ts, limit=2000)
+    # One device is narrowed in SQL, as before; several are cut in Python below.
+    rows = await store.query_timeline(device_id=dids[0] if len(dids) == 1 else None,
+                                      start_ts=start_ts, end_ts=end_ts, limit=2000)
     sessions = ingest.group_sessions(rows)
+    if len(dids) > 1:
+        sessions = [s for s in sessions if s.get("device_id") in dids]
+    # What the day holds before any pet or kind is chosen, so "N events are hidden
+    # by your filters" can say N.
+    total = len(sessions)
     # Narrowing by pet happens BEFORE the counts, like the device filter and
     # unlike the chips: picking a cat means "this is her timeline", so the chip
     # badges should count her events, not the household's. Attribution is a
     # property of the grouped session (it can fill down from a detail event), so
     # this cannot move into the SQL query.
-    if pet_id is not None:
-        sessions = [s for s in sessions if s.get("pet_id") == pet_id]
+    if pet_ids:
+        sessions = [s for s in sessions if s.get("pet_id") in pet_ids]
     counts = ingest.filter_counts(sessions)
-    filtered = [s for s in sessions if ingest.matches_filter(s, filt)]
+    filtered = [s for s in sessions if any(ingest.matches_filter(s, k) for k in kinds)] \
+        if kinds else sessions
 
     media_root = request.app["cfg"].get("media_root", "")
     reg = request.app["registry"]
@@ -110,6 +131,11 @@ async def api_timeline(request: web.Request) -> web.Response:
                      else decode.event_label(s.get("event_type"), content,
                                              device_type, s.get("state")),
             "event_kind": s.get("event_kind"), "duration_sec": s.get("duration_sec"),
+            # How loudly the card's dot should speak: a device-reported error is "error", a
+            # health alert (a yowling visit) is "alert" -- it asks for attention but nothing is
+            # broken -- and everything else is "info".
+            "severity": ("error" if s.get("event_kind") == codes.KIND_ERROR
+                         else "alert" if ingest.matches_filter(s, "health_alert") else "info"),
             "weight": s.get("weight"),
             # Confirmed facts worth putting on the card itself: waste weight,
             # litter level, a named fault. Everything else stays in Debug info.
@@ -124,6 +150,7 @@ async def api_timeline(request: web.Request) -> web.Response:
         # picker cuts "today" where the server did.
         "tz_offset": int(round(local_offset_hours(start_ts) * 3600)),
         "counts": counts,
+        "total": total,
         "sessions": payload,
     })
 

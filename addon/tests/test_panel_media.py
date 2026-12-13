@@ -840,3 +840,48 @@ async def test_timeline_filters_by_pet():
             assert bad["counts"] == everything["counts"]
         finally:
             await c.close()
+
+
+async def test_timeline_filters_take_lists_and_report_the_day_total_and_severity():
+    """The Filters menu is multi-select: `filter`, `pet` and `device` each take a comma-separated list
+    and a session survives when it matches ANY entry of each list given. `total` is what the day holds
+    before a pet or kind is chosen, so "N events hidden by your filters" can say N; `severity` picks the
+    dot's colour (red for a device-reported error, amber for a health alert, blue otherwise)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app, reg, device, store, retention, pet_registry, ha_publisher, media_root = _panel(tmp)
+        reg.get_or_create(petkit_id=2, device_type="t5", serial_number="SN2")
+        now = _midday()
+        a = await pet_registry.create("A", device_ids=[1])
+        b = await pet_registry.create("B", device_ids=[1])
+        for n, (pet, dev) in enumerate([(a, 1), (b, 1), (None, 2)]):
+            await store.upsert_event({"device_id": dev, "event_type": "pet_out", "ts": now + n * 4000,
+                                      "event_kind": "toilet_visit", "event_uid": f"v{n}",
+                                      "related_event": f"r{n}", "pet_id": pet["id"] if pet else None})
+        await store.upsert_event({"device_id": 1, "event_type": "2", "ts": now - 9000,
+                                  "event_kind": "error", "event_uid": "err", "related_event": "re"})
+        c = await _client(app)
+        try:
+            day = await (await c.get("/api/timeline")).json()
+            assert day["total"] == 4 and len(day["sessions"]) == 4
+            assert sorted({s["severity"] for s in day["sessions"]}) == ["error", "info"]
+            err = next(s for s in day["sessions"] if s["event_kind"] == "error")
+            assert err["severity"] == "error"
+
+            # two pets at once: either one's visits, nobody else's
+            both = await (await c.get(f"/api/timeline?pet={a['id']},{b['id']}")).json()
+            assert sorted(s["pet_name"] for s in both["sessions"]) == ["A", "B"]
+            # the day total is unaffected by the pet or kind chosen
+            assert both["total"] == 4
+            # two kinds at once
+            kinds = await (await c.get("/api/timeline?filter=toileting,fault")).json()
+            assert len(kinds["sessions"]) == 4
+            # a junk entry in a list is skipped, not an error
+            skip = await (await c.get(f"/api/timeline?pet=x,{a['id']}")).json()
+            assert [s["pet_name"] for s in skip["sessions"]] == ["A"]
+            # two devices at once, and one device on its own still narrows in SQL
+            devs = await (await c.get("/api/timeline?device=1,2")).json()
+            assert len(devs["sessions"]) == 4
+            one = await (await c.get("/api/timeline?device=2")).json()
+            assert len(one["sessions"]) == 1 and one["total"] == 1
+        finally:
+            await c.close()
