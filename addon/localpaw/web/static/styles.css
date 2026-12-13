@@ -4595,29 +4595,34 @@ details.adv[open] > summary::before {
   background: var(--lp-accent-soft);
 }
 .tl-empty {
+  margin: 12px 0;
   padding: 48px 16px;
   text-align: center;
+  border: 1px dashed var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r-lg);
 }
 .tl-eic {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 8px;
-  border-radius: 50%;
-  background: var(--lp-bg-2);
-  color: var(--lp-text-2);
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 16px;
+  border-radius: var(--lp-r-lg);
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-text);
 }
 .tl-eic .oicon,
 .tl-eic .mdi {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 }
 .tl-empty h3 {
-  margin: 8px 0 4px;
+  margin: 0 0 4px;
+  font-size: 16px;
 }
 .tl-empty p {
-  margin: 0 0 16px;
+  max-width: 440px;
+  margin: 0 auto 16px;
 }
 /* Inside a device's drawer the same page, without the outer card's side padding. */
 .tl-embedded {
