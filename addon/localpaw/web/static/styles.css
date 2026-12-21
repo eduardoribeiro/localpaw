@@ -5279,3 +5279,59 @@ body.hidehb #logView .l[data-hb='1'] {
 .setrow .cn input.inp-num {
   width: 80px;
 }
+
+/* ==== SETTINGS: PATCHERS AND BLUETOOTH SET-UP (LPW-189) ==== */
+.dgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .dgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .dgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dname {
+  font-weight: 650;
+  font-size: 16px;
+}
+.pat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lp-line);
+}
+.pat-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.pat-d {
+  margin: 0;
+  white-space: pre-line;
+}
+.small {
+  font-size: 13px;
+}
+#tab-provision .blk-foot .oicon,
+#tab-provision .blk-foot [data-oicon] {
+  display: inline-flex;
+  margin-right: 6px;
+}
+#tab-provision .banner {
+  margin: 14px 0;
+}

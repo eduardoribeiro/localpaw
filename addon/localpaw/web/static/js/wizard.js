@@ -1048,6 +1048,21 @@ function close() {
 }
 
 onAction('open-add', open);
+// Settings -> Bluetooth set-up opens the wizard already on PetKit's Bluetooth method. When this browser
+// cannot do Web Bluetooth the method is switched off, so it opens on the choice and the reason shows there.
+onAction('open-add-ble', () => {
+  open();
+  const brand = BRANDS.find(b => b.id === 'petkit');
+  const method = METHODS.find(m => m.id === 'ble-wifi');
+  if (!brand || !method) return;
+  W.brand = brand;
+  if (method.unavailable && method.unavailable()) {
+    goTo(1);
+    return;
+  }
+  W.method = method;
+  goTo(2);
+});
 onAction('wiz-cancel', close);
 onAction('wiz-brand', el => {
   W.brand = BRANDS.find(b => b.id === el.dataset.id) || null;

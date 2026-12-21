@@ -1,5 +1,5 @@
 import { onAction } from './delegate.js';
-import { loadDevices } from './devices.js';
+import { loadDevices, startCollapsed } from './devices.js';
 import { loadDeviceLogs } from './log.js';
 import { loadCapture } from './capture.js';
 import { loadPatchers } from './patchers.js';
@@ -37,6 +37,8 @@ const VIEWS = {
   patchers: { tab: 'patchers', load: () => loadPatchers() },
   provision: { tab: 'provision', load: () => loadProvision() },
 };
+// The Bluetooth page's second block is written in the page's HTML, folded; tell the fold memory so its first click opens it.
+startCollapsed('ble:Provide from this page');
 const GROUPS = {
   devices: { views: ['devices'] },
   pets: { views: ['pets'] },

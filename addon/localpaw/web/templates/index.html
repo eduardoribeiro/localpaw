@@ -164,9 +164,20 @@
   <section id="tab-capture" role="tabpanel" class="hidden"><div id="capView">…</div></section>
   <section id="tab-patchers" role="tabpanel" class="hidden"><div id="patchView">…</div></section>
   <section id="tab-provision" role="tabpanel" class="hidden">
+    <div class="stack-5">
+    <section class="card block">
+      <div class="block-h"><h3 class="blk-h"><button type="button" class="blk-t" data-action="toggle-block" data-key="ble:Set up over Bluetooth" aria-expanded="true" aria-controls="bb-ble1">Set up over Bluetooth<span class="blk-chev" data-oicon="chevron-down"></span></button></h3></div>
+      <div class="block-body" id="bb-ble1">
+        <p class="small">Send Wi-Fi details to a new PetKit device straight from this browser, using Web Bluetooth. This needs Chrome or Edge and an HTTPS address.</p>
+        <div class="banner" data-k="info"><span data-oicon="info"></span><div>For first-time set-up, the Add device button guides you step by step. This page is for repeat or advanced use.</div></div>
+        <div class="blk-foot" style="justify-content:flex-start"><button type="button" class="act primary" data-action="open-add-ble"><span data-oicon="bluetooth"></span>Start Bluetooth set-up</button></div>
+      </div>
+    </section>
+    <section class="card block is-collapsed">
+      <div class="block-h"><h3 class="blk-h"><button type="button" class="blk-t" data-action="toggle-block" data-key="ble:Provide from this page" aria-expanded="false" aria-controls="bb-ble2">Provide from this page<span class="blk-chev" data-oicon="chevron-down"></span></button></h3></div>
+      <div class="block-body" id="bb-ble2" hidden>
     <div id="provWarn" class="card notice" style="display:none"></div>
-    <div id="provForm" class="card">
-      <h3>Provision a device over Bluetooth</h3>
+    <div id="provForm">
       <p class="sub">Put the PetKit device in pairing mode (hold the WiFi/reset button until it advertises), then fill in your WiFi and provision. The device will join your WiFi and call this app.</p>
       <div class="row">
         <div class="col"><label class="mut">WiFi SSID<button class="help" type="button" data-action="help" data-help="The network the DEVICE will join — not necessarily the one this browser is on. It is sent to the device over Bluetooth and never leaves your network.">?</button></label><input id="p-ssid" autocomplete="off"></div>
@@ -178,6 +189,9 @@
       <div class="form-actions"><button id="p-btn" class="act" data-action="provision">Provision via Bluetooth</button>
         <span id="p-status" class="mut"></span></div>
       <pre id="p-log" style="display:none"></pre>
+    </div>
+      </div>
+    </section>
     </div>
   </section>
     </div>

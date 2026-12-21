@@ -1091,6 +1091,8 @@ function offlineNote(id, kind) {
 // from the device's own state every few seconds and would otherwise unfold itself.
 const COLLAPSED = new Set();
 const blockDomId = key => 'bb-' + key.replace(/\W/g, '');
+/** Mark a block, by its key, as folded before it is first drawn (for blocks written in the page's HTML). */
+export const startCollapsed = key => COLLAPSED.add(key);
 function block(id, title, body, { sub = '', cls = '', attr = '' } = {}) {
   const key = id + ':' + title;
   const col = COLLAPSED.has(key);
