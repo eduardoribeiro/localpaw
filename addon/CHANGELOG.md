@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.39.0
+
+- **The Activity page's Logs tab follows the design (LPW-187, design review LPW-176).** The three parts are
+  now the concept's blocks, with the same spacing and type as the rest of the panel: **Persistent service
+  diagnostics** folds from its chevron, **Live traffic** has its title and a line saying what it shows, and
+  **Device logs** has labelled fields. Live traffic gets the concept's toolbar: **Pause** (the traffic keeps
+  being collected and the list catches up on **Resume**), **Hide heartbeats**, **Autoscroll**, how many
+  messages there are, **Download** and a quiet **Clear**. A device picker in the same toolbar shows one
+  device's traffic only; it is the same filter as the one at the top of the page, so choosing in either
+  changes both and the Timeline. A row reads as the concept's console: the time (24-hour), the device's
+  name, the protocol and the message, in three colours on a dark panel. A row still **opens to show the whole
+  request** (headers, body, what was proxied) and still has its Copy button, which the design does not draw.
+  A row you opened stays open across a Resume. On a phone the message wraps instead of being cut off.
+  Nothing changes in what is collected or how.
+
 ## 3.38.0
 
 - **The Activity page's Timeline follows the design (LPW-185, design review LPW-176).** The page now opens

@@ -92,6 +92,7 @@ export const OUTLINE = {
   'chevron-right': '<path d="M9 5l7 7-7 7"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   filter: '<path d="M4 5h16l-6 7.500V19l-4 2v-8.500z"/>',
+  download: '<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>',
   chip: '<rect x="7" y="7" width="10" height="10" rx="1.500"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>',
 };
 
@@ -115,6 +116,12 @@ export function hydrateIcons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) {
     if (el.dataset.done) continue;
     el.innerHTML = icon(el.dataset.icon);
+    el.dataset.done = '1';
+  }
+  // The same for the outline set: <span data-oicon="download">.
+  for (const el of root.querySelectorAll('[data-oicon]')) {
+    if (el.dataset.done) continue;
+    el.innerHTML = outlineIcon(el.dataset.oicon);
     el.dataset.done = '1';
   }
 }

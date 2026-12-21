@@ -1323,141 +1323,6 @@ a:hover {
     height: 84px;
   }
 }
-/* ==== LOG ==== */
-.log {
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-}
-/* The scrolling viewport around a log. Both logs use it; the Device-logs one is
-   shorter because its card sits under the live one. */
-.log.pane {
-  max-height: 70vh;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.devlog .log.pane {
-  max-height: 50vh;
-}
-/* A card's title row: controls on one line with the heading, tight to the body
-   below it. */
-.row.head {
-  margin-bottom: 8px;
-  align-items: center;
-}
-.row.head h3 {
-  margin: 0;
-}
-/* Controls that must not take a whole flex row of their own — a checkbox and
-   its label, a picker, a grep box. `.col`'s 280px minimum is for form fields. */
-.row.head label,
-.row.head select {
-  width: auto;
-}
-.row.head label input[type='checkbox'] {
-  width: auto;
-  vertical-align: middle;
-}
-.row.head input[type='text'],
-.row.head input:not([type]) {
-  width: auto;
-  flex: 1;
-  min-width: 140px;
-}
-.log .l {
-  border-bottom: 1px solid var(--line);
-}
-.log .l.exp {
-  cursor: pointer;
-}
-.log .lh {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 4px 6px;
-}
-.log .l.exp:hover .lh {
-  background: rgba(127, 127, 127, 0.06);
-}
-.log .lsum {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Hidden until the row is hovered or opened: the log is a dense list and a
-   button on every line would compete with the summary text, which is the thing
-   being scanned. Kept in the layout (visibility, not display) so rows do not
-   shift under the cursor. Always shown on a touch screen, where there is no
-   hover to reveal it. */
-.log .logcopy {
-  visibility: hidden;
-  padding: 1px 7px;
-  font-size: 11px;
-  background: rgba(127, 127, 127, 0.18);
-  color: var(--fg);
-}
-.log .l:hover .logcopy,
-.log .l.open .logcopy {
-  visibility: visible;
-}
-@media (hover: none) {
-  .log .logcopy {
-    visibility: visible;
-  }
-}
-.log .chev {
-  transition: transform 0.12s;
-}
-.log .l.open .chev {
-  transform: rotate(90deg);
-}
-.log .ld {
-  display: none;
-  margin: 0 6px 8px;
-  max-height: 320px;
-}
-.log .l.open .ld {
-  display: block;
-}
-body.hidehb .log .l[data-hb='1'] {
-  display: none;
-}
-.k {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: #fff;
-}
-.k.http {
-  background: #6366f1;
-}
-.k.mqtt {
-  background: #0ea5e9;
-}
-.k.connect {
-  background: #16a34a;
-}
-.k.cmd {
-  background: #f59e0b;
-}
-.k.event {
-  background: #8b5cf6;
-}
-.k.patcher {
-  background: #e11d48;
-}
-.k.ping {
-  background: #9ca3af;
-}
-/* Proxy mode: a routine substitution vs something the cloud actually tried. */
-.k.redact {
-  background: #a855f7;
-}
-.k.blocked {
-  background: #dc2626;
-}
 .empty .big {
   font-size: 34px;
   margin-bottom: 8px;
@@ -1821,32 +1686,6 @@ table.tl-dbgt td:first-child {
   main {
     padding: 24px 16px 96px; /* the bottom bar sits over the last 56px */
   }
-}
-
-/* Device logs — the uploaded devRun.log viewer in the Log tab. */
-.devlog .dl {
-  display: flex;
-  gap: 10px;
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-  padding: 1px 6px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.devlog .dl .ln {
-  color: var(--mut);
-  text-align: right;
-  min-width: 4.5ch;
-  flex: none;
-  user-select: none;
-}
-.devlog mark {
-  background: var(--warn);
-  color: #fff;
-  border-radius: 3px;
-}
-.k.devlog {
-  background: #0d9488;
 }
 
 /* Provisioning form: labels that own their line, and the button row under them. */
@@ -4673,5 +4512,328 @@ details.adv[open] > summary::before {
   }
   .tl-fbtn {
     min-height: 44px;
+  }
+}
+
+/* ==== ACTIVITY LOGS (LPW-187): the concept's Logs tab ==== */
+.lg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.lg-block {
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r-lg);
+  padding: 24px;
+  min-width: 0;
+}
+.lg-h {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.lg-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--lp-text-2);
+}
+.lg-sub code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.lg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 12px;
+}
+.lg-bar .grow {
+  flex: 1;
+}
+.lg-count {
+  font-size: 13px;
+  color: var(--lp-text-2);
+}
+.lg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lg-btn:hover {
+  border-color: var(--lp-accent-text);
+  color: var(--lp-accent-text);
+}
+.lg-btn [data-oicon],
+.lg-chev {
+  display: inline-flex;
+}
+.lg-btn .oicon {
+  width: 16px;
+  height: 16px;
+}
+.lg-ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--lp-text-2);
+}
+.lg-ghost:hover {
+  border-color: transparent;
+  background: var(--lp-bg-2);
+  color: var(--lp-text);
+}
+.lg-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.lg-chk input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--lp-btn-bg);
+}
+.lg-sel,
+.lg-inp {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  font: inherit;
+}
+.lg-sel {
+  min-width: 0;
+  max-width: 260px;
+}
+.lg-fields {
+  align-items: flex-end;
+}
+.lg-field .lg-sel {
+  min-width: 220px;
+}
+.lg-field {
+  display: grid;
+  gap: 6px;
+}
+.lg-field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.lg-fill {
+  flex: 1;
+  min-width: 200px;
+}
+.lg-fill .lg-inp {
+  width: 100%;
+}
+.lg-fields .lg-count {
+  align-self: center;
+}
+/* Diagnostics: a folding block whose title is the summary. */
+.lg-diag > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.lg-diag > summary::-webkit-details-marker {
+  display: none;
+}
+.lg-chev .oicon {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  transition: transform 150ms var(--lp-ease-out, ease-out);
+}
+.lg-diag[open] .lg-chev .oicon {
+  transform: none;
+}
+.lg-body {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.lg-body .lg-sub {
+  margin: 0;
+}
+/* The console: the concept keeps it dark in both themes. */
+.lg-console {
+  margin: 0;
+  padding: 12px;
+  min-height: 120px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: var(--lp-r);
+  background: #0d161d;
+  color: #d5e3ec;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#logView.lg-console {
+  height: 320px;
+  white-space: normal;
+}
+.devlog .lg-console {
+  height: 200px;
+  max-height: 50vh;
+}
+.lg-console .t {
+  color: #8fa5b4;
+}
+.lg-console .d {
+  color: #7fd1f7;
+}
+.lg-console .x {
+  color: #f4bc4f;
+}
+.lg-console .x.k-blocked,
+.lg-console .x.k-patcher {
+  color: #ff8a8a;
+}
+.lg-console .x.k-cmd {
+  color: #7fd1f7;
+}
+.lg-console .x.k-event,
+.lg-console .x.k-redact {
+  color: #c4a5ff;
+}
+.lg-console .mut {
+  color: #8fa5b4;
+}
+.lg-console a,
+.lg-console mark {
+  color: inherit;
+}
+.lg-console mark {
+  background: var(--lp-warn-dot);
+  color: #111;
+  border-radius: 3px;
+}
+/* A live row: a single line, expandable to the request (kept from before the redesign). */
+#logView .l {
+  border-bottom: 0;
+}
+#logView .l.exp {
+  cursor: pointer;
+}
+#logView .lh {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 0 2px;
+  white-space: nowrap;
+}
+#logView .l.exp:hover .lh {
+  background: rgba(255, 255, 255, 0.06);
+}
+#logView .lsum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#logView .logcopy {
+  visibility: hidden;
+  padding: 0 8px;
+  border: 1px solid #3a4a56;
+  border-radius: 4px;
+  background: none;
+  color: #d5e3ec;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#logView .l:hover .logcopy,
+#logView .l.open .logcopy {
+  visibility: visible;
+}
+@media (hover: none) {
+  #logView .logcopy {
+    visibility: visible;
+  }
+}
+#logView .chev {
+  display: inline-flex;
+  align-self: center;
+  color: #8fa5b4;
+  transition: transform 120ms;
+}
+#logView .chev .oicon {
+  width: 12px;
+  height: 12px;
+}
+#logView .l.open .chev {
+  transform: rotate(90deg);
+}
+#logView .ld {
+  display: none;
+  margin: 4px 0 10px 12px;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: var(--lp-r);
+  background: #0a1117;
+  color: #d5e3ec;
+  white-space: pre-wrap;
+}
+#logView .l.open .ld {
+  display: block;
+}
+body.hidehb #logView .l[data-hb='1'] {
+  display: none;
+}
+.devlog .dl {
+  display: flex;
+  gap: 10px;
+}
+.devlog .dl .ln {
+  min-width: 4.5ch;
+  flex: none;
+  text-align: right;
+  color: #8fa5b4;
+  user-select: none;
+}
+@media (max-width: 680px) {
+  .lg-block {
+    padding: 16px;
+  }
+  .lg-sel {
+    max-width: none;
+    flex: 1;
+  }
+  .lg-bar .grow {
+    display: none;
+  }
+  /* A phone has no room for the endpoint on one line: let the message wrap, expand for the rest. */
+  #logView .lh {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  #logView .lsum {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

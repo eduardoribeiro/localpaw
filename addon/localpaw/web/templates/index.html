@@ -103,35 +103,41 @@
     </aside>
   </section>
   <section id="tab-log" role="tabpanel" class="hidden">
-    <details class="card" data-toggle="service-diagnostics-open">
-      <summary>Persistent service diagnostics</summary>
-      <p class="sub">Recent service activity survives restarts. Runtime values and exception messages are omitted to avoid recording credentials.</p>
-      <button class="act" data-action="service-diagnostics-load">Refresh</button>
-      <pre id="serviceDiagnostics" aria-live="polite">Open to load.</pre>
-    </details>
-    <div class="card">
-      <div class="row head">
-        <h3>Live traffic</h3>
-        <label class="mut"><input type="checkbox" id="hideHb" checked> hide heartbeats</label>
-        <label class="mut"><input type="checkbox" id="autoscroll" checked> autoscroll</label>
-        <span class="grow"></span>
-        <span id="logCount" class="mut"></span>
-        <button class="act" data-action="download-log">download</button>
-        <button class="act danger" data-action="clear-log">clear</button>
-      </div>
-      <div id="logView" class="log pane"></div>
-    </div>
-    <div class="card devlog">
-      <div class="row head">
-        <h3>Device logs</h3>
-        <select id="devLogPick" data-change="devlog-pick"></select>
-        <input id="devLogGrep" placeholder="grep…" data-input="devlog-grep" autocomplete="off" spellcheck="false">
-        <span class="grow"></span>
-        <span id="devLogCount" class="mut"></span>
-        <a id="devLogDl" class="act" style="display:none">download</a>
-      </div>
-      <p class="sub">The device's own <code>devRun.log</code>, uploaded here instead of to PetKit. Off until you turn on <b>Collect debug logs</b> on a device, and the device decides when to send one.</p>
-      <div id="devLogView" class="log pane"></div>
+    <div class="lg-stack">
+      <details class="lg-block lg-diag" data-toggle="service-diagnostics-open">
+        <summary><span class="lg-chev" data-oicon="chevron-down"></span>Persistent service diagnostics</summary>
+        <div class="lg-body">
+          <p class="lg-sub">Recent service activity survives restarts. Runtime values and exception messages are omitted to avoid recording credentials.</p>
+          <div><button type="button" class="lg-btn" data-action="service-diagnostics-load">Refresh</button></div>
+          <pre id="serviceDiagnostics" class="lg-console" aria-live="polite">Open to load.</pre>
+        </div>
+      </details>
+      <section class="lg-block">
+        <h3 class="lg-h">Live traffic</h3>
+        <p class="lg-sub">Messages between devices and LocalPaw, as they happen.</p>
+        <div class="lg-bar">
+          <button type="button" class="lg-btn" id="logPause" data-action="pause-log"><span data-oicon="pause"></span><span id="logPauseTxt">Pause</span></button>
+          <label class="lg-chk"><input type="checkbox" id="hideHb" checked> Hide heartbeats</label>
+          <label class="lg-chk"><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
+          <select id="logDevice" class="lg-sel" data-change="act-device" aria-label="Show one device only"></select>
+          <span class="grow"></span>
+          <span id="logCount" class="lg-count" role="status"></span>
+          <button type="button" class="lg-btn" data-action="download-log"><span data-oicon="download"></span>Download</button>
+          <button type="button" class="lg-btn lg-ghost" data-action="clear-log">Clear</button>
+        </div>
+        <div id="logView" class="log lg-console" role="log" aria-live="off" tabindex="0" aria-label="Live device traffic"></div>
+      </section>
+      <section class="lg-block devlog">
+        <h3 class="lg-h">Device logs</h3>
+        <p class="lg-sub">The device's own <code>devRun.log</code>, uploaded here instead of to PetKit. Off until you turn on <b>Collect debug logs</b> on a device, and the device decides when to send one.</p>
+        <div class="lg-bar lg-fields">
+          <div class="lg-field"><label for="devLogPick">Log file</label><select id="devLogPick" class="lg-sel" data-change="devlog-pick"></select></div>
+          <div class="lg-field lg-fill"><label for="devLogGrep">Filter text</label><input id="devLogGrep" class="lg-inp" data-input="devlog-grep" autocomplete="off" spellcheck="false"></div>
+          <span id="devLogCount" class="lg-count"></span>
+          <a id="devLogDl" class="lg-btn" style="display:none"><span data-oicon="download"></span>Download</a>
+        </div>
+        <div id="devLogView" class="log lg-console"></div>
+      </section>
     </div>
   </section>
 
