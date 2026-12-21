@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.41.0
+
+- **The Settings page follows the design, first part: its frame, Connection, Storage and Diagnostics (LPW-189,
+  design review LPW-176).** The page opens with the design's header (SETTINGS, **LocalPaw**, and a line saying a
+  device's own settings are in its drawer) and a menu with an icon per section; on a phone the menu is a row you
+  scroll sideways. Every section is a stack of cards that **fold from their chevron**, with the drawer's
+  spacing, and a setting is a row: its name and one sentence on the left, its control on the right.
+  **Connection** is "Addresses devices must use" (the API address, the ports a device dials and what each is
+  for, the broker certificate, the sign-in check), "Home Assistant" and "About this install" (the version).
+  **Storage** gains a **Storage health** card (disk used and free, media and database size, the oldest media),
+  and the retention caps are a table plus a History card of day counts; every category and field is still
+  there. **Diagnostics** is "Capture mode" (the switch, the sensitivity warning and a Recording/Off status) and
+  "Capture files" (each file with its lines and size, Download and Delete, and the viewer). Turning capture on,
+  and deleting a capture file, now ask in a dialog of the panel's own instead of the browser's. New read-only
+  `GET /api/storage` feeds the health card. Cloud proxy, Patchers, Bluetooth set-up and the new Preferences
+  page follow in the next releases.
+
 ## 3.40.0
 
 - **The Activity page's History tab follows the design (LPW-188, design review LPW-176).** The page is the

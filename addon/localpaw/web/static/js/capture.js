@@ -1,4 +1,6 @@
-import { icon } from './icons.js';
+import { outlineIcon } from './icons.js';
+import { block } from './devices.js';
+import { setRow, statusBadge, settingsBanner, confirmDialog } from './settings-ui.js';
 import { BASE, api, esc, toast, fmtBytes } from './core.js';
 import { onAction } from './delegate.js';
 
@@ -7,54 +9,43 @@ async function loadCapture() {
   const [c, info] = await Promise.all([api('capture'), api('info')]);
   const v = document.getElementById('capView');
   const writable = !!info.settings_writable;
-  // The switch itself: the same `save-setting` handler the proxy switches use (setup.js).
-  const toggle = `<div class="ctrls"><label class="ctrl"><span>Traffic capture<br><span class="mut" style="font-size:11px">record HTTP + MQTT to JSONL, applied immediately, no restart</span></span><span class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} ${writable ? '' : 'disabled'} data-change="save-setting" data-key="capture"><span class="sl"></span></span></label></div>${writable ? '' : '<p><span class="badge warn">read-only: running outside Home Assistant</span></p>'}`;
-  const what =
-    '<p class="sub">Capture records raw device traffic to <code>.jsonl</code> files (one JSON object per line) for protocol analysis — every HTTP request/response and every MQTT frame. Use it to reverse-engineer new payloads or debug a device that won\'t connect.</p>' +
-    '<div class="card" style="border-color:var(--warn);margin:0 0 14px"><p style="margin:0"><b>' +
-    icon('alert', { cls: 'inl' }) +
-    ' Every capture is sensitive.</b> These files are a verbatim recording of everything your device said and was told — nothing in them is filtered, because a capture is only useful if it is exact. Expect your <b>Wi-Fi SSID</b>, LAN addresses, the device serial and its signing secret in any of them, and in the <b>proxy</b> ones the full exchanges with PetKit <b>including your account credentials</b>. Read one before you send it anywhere.</p></div>';
-  if (!c.enabled) {
-    v.innerHTML =
-      '<h3>Capture is off</h3>' +
-      toggle +
-      what +
-      '<p class="sub">Turn <b>Traffic capture</b> on above to start recording to <code>' +
-      esc(c.dir || '/data/capture') +
-      '</code>. It applies immediately — there is no configuration option and no restart.</p>';
-    return;
-  }
-  if (!c.files.length) {
-    v.innerHTML =
-      '<h3>Capture is on</h3>' +
-      toggle +
-      what +
-      '<p class="mut">No files yet at <code>' +
-      esc(c.dir) +
-      '</code> — traffic will appear once a device talks to this app.</p>';
-    return;
-  }
-  v.innerHTML =
-    '<h3>Capture files</h3>' +
-    toggle +
-    what +
-    '<table><thead><tr><th>File</th><th>Lines</th><th>Size</th><th></th></tr></thead><tbody>' +
-    c.files
-      .map(
-        f => `<tr><td><a data-action="view-capture" data-name="${esc(f.name)}">${esc(f.name)}</a></td><td>${esc(f.lines)}</td><td>${esc(fmtBytes(f.size))}</td>
-      <td class="cap-acts"><a href="${esc(BASE + 'api/capture/' + encodeURIComponent(f.name) + '/download')}">download</a>
-      <a data-action="delete-capture" data-name="${esc(f.name)}" data-size="${esc(f.size)}" class="danger-link">delete</a></td></tr>`,
-      )
-      .join('') +
-    '</tbody></table>' +
-    `<p class="sub" style="margin-top:10px">Nothing prunes these — a capture is deliberate, so it is kept in full until you delete it. Total on disk: <b>${esc(fmtBytes(c.files.reduce((n, f) => n + f.size, 0)))}</b> in <code>${esc(c.dir)}</code>.</p>` +
-    '<div id="capBody"></div>';
+  const total = c.files.reduce((n, f) => n + f.size, 0);
+  const sw = `<span class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} ${writable ? '' : 'disabled'} aria-label="Record device traffic to files" data-change="toggle-capture"><span class="sl"></span></span>`;
+  const status = c.enabled ? statusBadge('pending', 'Recording') : statusBadge('offline', 'Off');
+  const files = c.files.length
+    ? `<ul class="rtl">${c.files
+        .map(
+          f => `<li>${outlineIcon('file')}<div class="od-fill"><a class="mono" data-action="view-capture" data-name="${esc(f.name)}">${esc(f.name)}</a>
+        <div class="xs muted">${esc(f.lines)} lines · ${esc(fmtBytes(f.size))}</div></div>
+        <a class="act ghost sm" href="${esc(BASE + 'api/capture/' + encodeURIComponent(f.name) + '/download')}">Download</a>
+        <button type="button" class="act ghost sm danger-link" data-action="delete-capture" data-name="${esc(f.name)}" data-size="${esc(f.size)}">Delete</button></li>`,
+        )
+        .join('')}</ul>
+      <p class="sub" style="margin-top:12px">Nothing prunes these: a capture is deliberate, so it is kept until you delete it. ${esc(fmtBytes(total))} in <code>${esc(c.dir)}</code>.</p>
+      <div id="capBody"></div>`
+    : `<p class="muted">${c.enabled ? 'No files yet — traffic appears once a device talks to this app.' : 'No capture files.'}</p>`;
+  v.innerHTML = `<div class="stack-5">
+    ${block(
+      'diag',
+      'Capture mode',
+      `${setRow('Record device traffic to files', 'Writes every message to a capture file so a developer can study a new model. Applies at once, no restart.', sw)}
+       ${settingsBanner('warn', 'alert', '<b>Every capture is sensitive.</b> The files are a verbatim recording of what your device said and was told. Expect your Wi-Fi name, LAN addresses, the device serial and its signing secret in any of them, and in proxy captures your account credentials. Read one before you send it anywhere.')}
+       <div class="blk-foot" style="justify-content:flex-start;gap:8px"><span class="muted">Status</span>${status}${writable ? '' : '<span class="muted">Read-only: running outside Home Assistant.</span>'}</div>`,
+    )}
+    ${block('diag', 'Capture files', files)}
+  </div>`;
 }
 onAction('delete-capture', el => deleteCapture(el.dataset.name, Number(el.dataset.size)));
 async function deleteCapture(name, size) {
   // Irreversible and there is no second copy — a capture is usually the only
   // record of whatever it was recorded to investigate.
-  if (!confirm(`Delete ${name} (${fmtBytes(size)})?\n\nThis cannot be undone.`)) return;
+  const ok = await confirmDialog({
+    title: `Delete ${name}?`,
+    body: `<p>${esc(fmtBytes(size))} will be removed. This cannot be undone.</p>`,
+    ok: 'Delete',
+    danger: true,
+  });
+  if (!ok) return;
   const r = await api('capture/' + encodeURIComponent(name), { method: 'DELETE' });
   toast(r.ok ? 'Deleted ' + name : 'Error: ' + (r.error || 'failed'));
   // Clear the viewer if it was showing the file that just went away.
