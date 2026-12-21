@@ -145,20 +145,23 @@
 
 
   <div id="settingsShell" class="setshell hidden">
-    <h2 class="pagetitle">Settings</h2>
-    <p class="mut pagesub">About this LocalPaw itself. Each device's own settings are on its card.</p>
+    <div class="page-h"><div>
+      <p class="eyebrow">Settings</p>
+      <h2 class="pagetitle">LocalPaw</h2>
+      <p class="mut pagesub">Everything about LocalPaw itself. Each device's own settings are in its drawer.</p>
+    </div></div>
     <div class="setgrid">
     <div id="subSettings" class="viewswitch setnav" data-group="settings" role="group" aria-label="Settings sections">
-      <button data-view="connection" class="on" aria-pressed="true">Connection</button>
-      <button data-view="storage" aria-pressed="false">Storage</button>
-      <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
-      <button data-view="proxy" aria-pressed="false">Cloud proxy</button>
-      <button data-view="patchers" aria-pressed="false">Patchers</button>
-      <button data-view="provision" aria-pressed="false">Bluetooth set-up</button>
+      <button data-view="connection" class="on" aria-pressed="true"><span data-oicon="wifi"></span>Connection</button>
+      <button data-view="storage" aria-pressed="false"><span data-oicon="database"></span>Storage</button>
+      <button data-view="diagnostics" aria-pressed="false"><span data-oicon="terminal"></span>Diagnostics</button>
+      <button data-view="proxy" aria-pressed="false"><span data-oicon="shield"></span>Cloud proxy</button>
+      <button data-view="patchers" aria-pressed="false"><span data-oicon="chip"></span>Patchers</button>
+      <button data-view="provision" aria-pressed="false"><span data-oicon="bluetooth"></span>Bluetooth set-up</button>
     </div>
     <div class="setbody">
   <section id="tab-setup" role="tabpanel" class="hidden"><div id="setupView">…</div></section>
-  <section id="tab-capture" role="tabpanel" class="hidden"><div id="capView" class="card">…</div></section>
+  <section id="tab-capture" role="tabpanel" class="hidden"><div id="capView">…</div></section>
   <section id="tab-patchers" role="tabpanel" class="hidden"><div id="patchView">…</div></section>
   <section id="tab-provision" role="tabpanel" class="hidden">
     <div id="provWarn" class="card notice" style="display:none"></div>

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 from typing import Any
 from urllib.parse import urlparse
 
@@ -294,6 +295,51 @@ async def api_info(request: web.Request) -> web.Response:
         # settles into polling only the heartbeat.
         "upstream": request.app["hub"].upstream_counts(),
     })
+
+
+def _tree_bytes(root: str) -> tuple[int, float | None]:
+    """Bytes under `root`, and the mtime of its oldest file. Unreadable entries count as nothing."""
+    total, oldest = 0, None
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            try:
+                st = os.stat(os.path.join(base, name))
+            except OSError:
+                continue
+            total += st.st_size
+            if oldest is None or st.st_mtime < oldest:
+                oldest = st.st_mtime
+    return total, oldest
+
+
+async def api_storage(request: web.Request) -> web.Response:
+    """GET how full the disk is and how much of it is media and database.
+
+    Read-only and cheap enough for the Settings page: one directory walk and one `stat`. A path that
+    does not exist (a fresh install, no media yet) reports zero rather than an error.
+    """
+    import asyncio  # noqa: PLC0415
+
+    cfg = request.app["cfg"]
+    media_root = cfg.get("media_root", "") or ""
+    data_dir = cfg.get("data_dir", "/data") or "/data"
+    db_path = os.path.join(data_dir, "petkit.db")
+
+    def measure() -> dict[str, Any]:
+        media, oldest = _tree_bytes(media_root) if media_root and os.path.isdir(media_root) else (0, None)
+        try:
+            db = os.stat(db_path).st_size
+        except OSError:
+            db = 0
+        target = media_root if media_root and os.path.isdir(media_root) else data_dir
+        try:
+            usage = shutil.disk_usage(target)
+            disk = {"total": usage.total, "free": usage.free}
+        except OSError:
+            disk = {"total": 0, "free": 0}
+        return {"media_bytes": media, "oldest_media": oldest, "db_bytes": db, **disk}
+
+    return web.json_response(await asyncio.to_thread(measure))
 
 
 def _upstream_choices() -> list[dict[str, str | bool]]:

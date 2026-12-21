@@ -2,6 +2,8 @@ import { api, esc, toast } from './core.js';
 import { onAction, onChange } from './delegate.js';
 import { help } from './help.js';
 import { loadCapture } from './capture.js';
+import { block } from './devices.js';
+import { setRow, statusBadge, settingsTable, confirmDialog } from './settings-ui.js';
 
 // ---------------- Setup ----------------
 // Categories with BOTH a size and an age cap, in display order. This is the
@@ -69,6 +71,7 @@ async function loadSetup(section) {
   // device count, which is the only thing Setup actually needs to say.
   const ret = await api('retention');
   const pl = await api('petlibro/proxy').catch(() => ({ enabled: false }));
+  const st = SECTION === 'storage' ? await api('storage').catch(() => ({})) : {};
   const v = document.getElementById('setupView');
   const s = i.settings || {};
   const w = i.settings_writable;
@@ -188,42 +191,97 @@ async function loadSetup(section) {
         : ''
     }
   </div>`;
-  const connCard = `
-  <div class="card"><h3>Connection <span class="badge">restart to change</span></h3>
-    <p class="sub">Bound at startup — set these in the <b>Configuration</b> tab, then restart.</p>
-    <table><tbody>
-      <tr><td>Version</td><td><code>${esc(i.version || '?')}</code></td><td class="mut">The code actually running. If an update did not take effect this still shows the old number, which is the quickest way to tell a stale build from a real bug.</td></tr>
-      <tr><td>API URL (apiServers)</td><td><code>${esc(i.api_url)}</code></td><td class="mut">The URL a device calls. Most models take it over Bluetooth from the Add device wizard; the oldest, which have no Bluetooth setup, need a DNS redirect.</td></tr>
-      <tr><td>MQTT host</td><td><span class="badge ok">automatic</span></td><td class="mut">No global setting — every device is handed our own broker (derived from the API URL host). A patched <code>ctrl</code> connects over MQTT; an unpatched one simply heartbeats over HTTP (it does not crash). Commands fall back to the HTTP heartbeat when there\'s no live MQTT session.</td></tr>
-      <tr><td>MQTT broker port</td><td><code>${esc(i.mqtt_port)}</code>${i.mqtt_tls ? ` · TLS <code>${esc(i.mqtt_tls_port)}</code>` : ''}</td><td class="mut">TLS cert ${i.cert_exists ? '<span class="badge ok">present</span>' : '<span class="badge bad">missing</span>'}${help('The self-signed certificate the broker presents. "missing" means the file named by cert_path is not there, and a device that expects TLS will not connect.')}</td></tr>
-      <tr><td>MQTT auth</td><td>${i.strict_auth ? '<span class="badge warn">strict HMAC</span>' : '<span class="badge">accept-all</span>'}</td><td class="mut">Accept-all is fine for a trusted LAN; strict enforces the Aliyun HMAC-SHA256 sign.</td></tr>
-      <tr><td>Bridge → HA</td><td>${
-        !i.ha_enabled
-          ? '<span class="badge">disabled</span>'
-          : i.ha_publishing
-            ? '<span class="badge ok">publishing</span>'
-            : '<span class="badge bad">down</span>'
-      }</td><td class="mut">Whether entities are reaching Home Assistant right now.${help('This is the connection to HOME ASSISTANT\'s broker, not the one your devices talk to — a device can be perfectly healthy while this is down, and vice versa. "disabled" means publishing was switched off (no ha_mqtt_host, or --no-ha), which is a valid way to run.')}</td></tr>
-    </tbody></table>
+  // The port a device dials is the one in the API URL; the broker ports come from the same info.
+  const apiPort = (() => {
+    try {
+      const u = new URL(i.api_url);
+      return u.port || (u.protocol === 'https:' ? '443' : '80');
+    } catch {
+      return '';
+    }
+  })();
+  const ports = [
+    ['PetKit HTTP', apiPort, 'Devices call this for setup, state and uploads.'],
+    ['MQTT broker', i.mqtt_port, 'PetKit devices publish here once they reach the broker.'],
+    ...(i.mqtt_tls
+      ? [
+          [
+            'MQTT over TLS',
+            i.mqtt_tls_port,
+            'The same broker, encrypted. Needs the certificate below.',
+          ],
+        ]
+      : []),
+  ].filter(p => p[1]);
+  const haBadge = !i.ha_enabled
+    ? statusBadge('offline', 'Disabled')
+    : i.ha_publishing
+      ? statusBadge('ok', 'Connected')
+      : statusBadge('failed', 'Down');
+  const connCard = `<div class="stack-5">
+    ${block(
+      'conn',
+      'Addresses devices must use',
+      `${setRow('API address (apiServers)', 'The address a device calls instead of PetKit’s cloud. Most models take it over Bluetooth from Add device; the oldest need a DNS redirect.', `<code>${esc(i.api_url)}</code>`)}
+       ${settingsTable(
+         ['Service', 'Port', 'What it does'],
+         ports.map(
+           p =>
+             `<tr><td>${esc(p[0])}</td><td class="mono">${esc(p[1])}</td><td class="muted">${esc(p[2])}</td></tr>`,
+         ),
+       )}
+       ${setRow('Broker certificate', 'The self-signed certificate the broker shows. If it is missing, a device that expects TLS will not connect.', i.cert_exists ? statusBadge('ok', 'Present') : statusBadge('failed', 'Missing'))}
+       ${setRow('MQTT sign-in check', 'Accept-all suits a trusted network; strict enforces the device’s own signature.', i.strict_auth ? statusBadge('pending', 'Strict') : statusBadge('offline', 'Accept-all'))}`,
+      { sub: 'Bound at startup. Change them in the add-on’s Configuration tab, then restart.' },
+    )}
+    ${block(
+      'conn',
+      'Home Assistant',
+      `${setRow('Entities in Home Assistant', 'Whether this app’s entities are reaching Home Assistant right now. This is its connection to HA’s broker, not the one your devices use.', haBadge)}
+       ${setRow('Devices known', 'Counted from the devices that have connected at least once.', `<b>${esc(i.device_count ?? 0)}</b>`)}`,
+    )}
+    ${block(
+      'conn',
+      'About this install',
+      `${setRow('Version', 'The code actually running. If an update did not take effect this still shows the old number.', `<code>${esc(i.version || '?')}</code>`)}`,
+    )}
   </div>`;
-  const storageCard = `
-  <div class="card"><h3>Media Retention${help(
-    'Over the size cap, the oldest files go first; past the age cap they go regardless of size. The sweep runs about every 10 minutes. Leave a field blank for no cap — 0 also means no cap, not "delete everything".',
-  )}</h3>
-    <table><thead><tr><th></th><th>Max size (MB)</th><th>Max age (days)</th></tr></thead><tbody>
-      ${Object.keys(RETENTION_LABELS)
-        .map(k => {
-          const c = rd[k] || {};
-          return `<tr><td>${RETENTION_LABELS[k]}</td>
-        <td><input type="number" id="ret_${k}_mb" value="${esc(c.max_mb ?? '')}" min="0" style="width:100px"></td>
-        <td><input type="number" id="ret_${k}_days" value="${esc(c.max_days ?? '')}" min="0" style="width:100px"></td></tr>`;
-        })
-        .join('')}
-      <tr><td>Raw events (Timeline)</td><td class="mut">—</td><td><input type="number" id="ret_events_days" value="${esc((rd.events || {}).max_days ?? '')}" min="0" style="width:100px"></td></tr>
-      <tr><td>Shared event and reading history</td><td class="mut">—</td><td><input type="number" id="ret_history_days" value="${esc((rd.history || {}).max_days ?? '')}" min="0" style="width:100px"></td></tr>
-      <tr><td>Blocked attempts${help('How long to keep the record of instructions the real cloud sent that we refused. Rows are tiny and rare, so a long window costs almost nothing and is worth having if you ever need to show what happened.')}</td><td class="mut">—</td><td><input type="number" id="ret_blocked_days" value="${esc((rd.blocked || {}).max_days ?? '')}" min="0" style="width:100px"></td></tr>
-    </tbody></table>
-    <div style="margin-top:10px"><button class="act" data-action="save-retention">Save retention settings</button></div>
+  const gb = n => (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB';
+  const used = (st.media_bytes || 0) + (st.db_bytes || 0);
+  const pct = st.total ? Math.min(100, Math.round((100 * (st.total - st.free)) / st.total)) : 0;
+  const oldest = st.oldest_media ? new Date(st.oldest_media * 1000).toLocaleDateString() : '—';
+  const numIn = (id, val) =>
+    `<input type="number" class="inp-num" id="${id}" value="${esc(val ?? '')}" min="0" aria-label="${esc(id)}">`;
+  const retRows = Object.keys(RETENTION_LABELS).map(k => {
+    const c = rd[k] || {};
+    return `<tr><td>${RETENTION_LABELS[k]}</td><td>${numIn('ret_' + k + '_mb', c.max_mb)}</td><td>${numIn('ret_' + k + '_days', c.max_days)}</td></tr>`;
+  });
+  const dayRow = (title, hint, id, val) =>
+    setRow(title, hint, `<span class="cn">${numIn(id, val)}<span class="muted">days</span></span>`);
+  const saveBtn = `<div class="blk-foot"><button type="button" class="act primary" data-action="save-retention">Save retention</button></div>`;
+  const storageCard = `<div class="stack-5">
+    ${block(
+      'stor',
+      'Storage health',
+      `<div class="od-row" style="--od-gap:16px"><div class="od-fill"><div class="bar" role="img" aria-label="${pct}% of the disk is used"><i style="width:${pct}%"></i></div></div><span class="small">${st.total ? `${gb(st.total - st.free)} of ${gb(st.total)} used` : 'Disk size unknown'}</span></div>
+       <dl class="kvs"><div><dt>Free on disk</dt><dd>${st.total ? gb(st.free) : '—'}</dd></div><div><dt>Media and database</dt><dd>${st.total ? gb(used) : '—'}</dd></div><div><dt>Oldest media</dt><dd>${esc(oldest)}</dd></div></dl>`,
+    )}
+    ${block(
+      'stor',
+      'Media retention',
+      `${settingsTable(['Kind', 'Size cap (MB)', 'Keep for (days)'], retRows)}${saveBtn}`,
+      {
+        sub: 'Over the size cap the oldest files go first; past the age cap they go regardless of size. A blank field, or 0, means no cap. The sweep runs about every 10 minutes.',
+      },
+    )}
+    ${block(
+      'stor',
+      'History',
+      `${dayRow('Raw events (Timeline)', 'How long the events behind the Timeline are kept.', 'ret_events_days', (rd.events || {}).max_days)}
+       ${dayRow('Shared event and reading history', 'What Activity, History is drawn from.', 'ret_history_days', (rd.history || {}).max_days)}
+       ${dayRow('Blocked attempts', 'Instructions the real cloud sent that were refused. The rows are tiny, so a long window costs almost nothing.', 'ret_blocked_days', (rd.blocked || {}).max_days)}
+       ${saveBtn}`,
+    )}
   </div>`;
   v.innerHTML =
     { connection: connCard, storage: storageCard, proxy: proxyCard + plProxyCard }[SECTION] ||
@@ -265,6 +323,21 @@ onAction('pl-proxy-address', async () => {
 });
 onAction('pl-proxy-refresh', () => loadSetup());
 onChange('save-setting', el => saveSetting(el.dataset.key, el.checked));
+// Capture records everything a device says, secrets included, so turning it ON asks first. Off does not.
+onChange('toggle-capture', async el => {
+  if (el.checked) {
+    const ok = await confirmDialog({
+      title: 'Turn capture on?',
+      body: '<p>LocalPaw will record all device traffic, including sensitive details, until you turn it off.</p>',
+      ok: 'Start capture',
+    });
+    if (!ok) {
+      el.checked = false;
+      return;
+    }
+  }
+  saveSetting('capture', el.checked);
+});
 // "custom…" only reveals the text box; nothing is saved until a real value is
 // picked, so switching to it does not blank a working upstream.
 onChange('save-upstream', el =>
