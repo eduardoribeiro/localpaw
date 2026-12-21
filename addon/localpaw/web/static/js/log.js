@@ -1,4 +1,5 @@
 import { BASE, api, esc, toast, fmtTs, fmtBytes, copyText } from './core.js';
+import { outlineIcon } from './icons.js';
 import { onAction, onChange, onInput, onToggle } from './delegate.js';
 
 async function loadServiceDiagnostics() {
@@ -116,25 +117,57 @@ function applyLogDevice() {
 }
 function setLogDevice(id) {
   LOG_DEV = id ? String(id) : '';
+  const pick = document.getElementById('logDevice');
+  if (pick && pick.value !== LOG_DEV) pick.value = LOG_DEV;
   applyLogDevice();
 }
+// Names for the device column and the picker inside Live traffic. The Activity page learns the
+// device list when the Timeline loads, so a row that arrived before it shows `#id` until then.
+const LOG_NAMES = {};
+function setLogDevices(ds) {
+  for (const d of ds) LOG_NAMES[String(d.id)] = d.name;
+  const pick = document.getElementById('logDevice');
+  if (pick) {
+    const opts =
+      '<option value="">All devices</option>' +
+      ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)} #${esc(d.id)}</option>`).join('');
+    if (pick.dataset.shape !== opts) {
+      pick.innerHTML = opts;
+      pick.dataset.shape = opts;
+    }
+    pick.value = LOG_DEV;
+  }
+  document.querySelectorAll('#logView .l .d').forEach(n => {
+    const name = LOG_NAMES[n.closest('.l').dataset.dev];
+    if (name) n.textContent = name;
+  });
+}
+// 24-hour, like the concept's console, and the same width on every row.
+const logTime = ts => (ts ? new Date(ts * 1000).toLocaleTimeString([], { hourCycle: 'h23' }) : '—');
+const logName = id => (id == null ? '' : LOG_NAMES[String(id)] || '#' + id);
 
 function makeLogNode(e) {
   const hb = isHeartbeat(e);
   const dt = e.detail ? logDetailText(e.detail) : '';
   return (
-    `<div class="l ${dt ? 'exp' : ''}" data-hb="${hb ? 1 : 0}" data-dev="${e.device_id != null ? esc(e.device_id) : ''}"${logRowShown(e) ? '' : ' hidden'}${dt ? ' data-action="toggle-log"' : ''}>` +
-    `<div class="lh"><span class="mut">${fmtTs(e.ts)}</span><span class="k ${esc(e.kind)}">${esc(e.kind)}</span>` +
-    `${e.device_id != null ? `<span class="mut">#${esc(e.device_id)}</span>` : ''}<span class="lsum">${esc(e.summary)}</span>` +
+    `<div class="l ${dt ? 'exp' : ''}${OPEN_ROWS.has(e._n) ? ' open' : ''}" data-n="${e._n}" data-hb="${hb ? 1 : 0}" data-dev="${e.device_id != null ? esc(e.device_id) : ''}"${logRowShown(e) ? '' : ' hidden'}${dt ? ' data-action="toggle-log"' : ''}>` +
+    `<div class="lh"><span class="t">${logTime(e.ts)}</span>${e.device_id != null ? `<span class="d">${esc(logName(e.device_id))}</span>` : ''}` +
+    `<span class="x k-${esc(e.kind)}">${esc(e.kind)}</span><span class="lsum">${esc(e.summary)}</span>` +
     // Inside the row, which also carries data-action="toggle-log". `delegate`
     // resolves the innermost [data-action], so this swallows the click instead
     // of expanding the row on the way past — no stopPropagation needed.
     `${dt ? '<button class="mini logcopy" data-action="copy-log" title="Copy this entry">Copy</button>' : ''}` +
-    `${dt ? '<span class="mut chev">▸</span>' : ''}</div>` +
+    `${dt ? `<span class="chev">${outlineIcon('chevron-right')}</span>` : ''}</div>` +
     `${dt ? `<pre class="ld">${esc(dt)}</pre>` : ''}</div>`
   );
 }
-onAction('toggle-log', el => el.classList.toggle('open'));
+// Which rows are expanded, by arrival number, so a redraw (Resume) does not fold them.
+const OPEN_ROWS = new Set();
+onAction('toggle-log', el => {
+  el.classList.toggle('open');
+  if (el.classList.contains('open')) OPEN_ROWS.add(Number(el.dataset.n));
+  else OPEN_ROWS.delete(Number(el.dataset.n));
+});
 // The whole entry, header included: a pasted detail with no timestamp or
 // endpoint on it is hard to place once it is out of the list.
 onAction('copy-log', el => {
@@ -162,16 +195,36 @@ function showLogCount() {
   el.textContent = !LOG.rows.length
     ? ''
     : LOG.rows.length >= LOG_CAP
-      ? `last ${LOG_CAP} requests`
-      : `${LOG.rows.length} requests`;
+      ? `last ${LOG_CAP} messages`
+      : `${LOG.rows.length} messages`;
 }
 
-function pushLog(e) {
-  if (e.kind === 'ping') return;
-  LOG.rows.push(e);
-  if (LOG.rows.length > LOG_CAP) LOG.rows.shift();
+// Paused: rows are still kept, so nothing is lost, but the view stops moving until Resume.
+let LOG_PAUSED = false;
+function redrawLog() {
   const v = document.getElementById('logView');
   if (!v) return;
+  v.innerHTML = LOG.rows.map(makeLogNode).join('');
+  if (document.getElementById('autoscroll').checked) v.scrollTop = v.scrollHeight;
+  showLogCount();
+}
+onAction('pause-log', el => {
+  LOG_PAUSED = !LOG_PAUSED;
+  el.querySelector('#logPauseTxt').textContent = LOG_PAUSED ? 'Resume' : 'Pause';
+  el.firstElementChild.innerHTML = outlineIcon(LOG_PAUSED ? 'play' : 'pause');
+  el.setAttribute('aria-pressed', String(LOG_PAUSED));
+  if (!LOG_PAUSED) redrawLog();
+});
+
+let LOG_SEQ = 0;
+function pushLog(e) {
+  if (e.kind === 'ping') return;
+  e._n = ++LOG_SEQ;
+  LOG.rows.push(e);
+  if (LOG.rows.length > LOG_CAP) OPEN_ROWS.delete(LOG.rows.shift()._n);
+  const v = document.getElementById('logView');
+  if (!v) return;
+  if (LOG_PAUSED) return showLogCount();
   const nearBottom = v.scrollHeight - v.scrollTop - v.clientHeight < 60;
   v.insertAdjacentHTML('beforeend', makeLogNode(e));
   while (v.children.length > LOG_CAP) v.removeChild(v.firstChild);
@@ -180,6 +233,7 @@ function pushLog(e) {
 }
 function clearLog() {
   LOG.rows = [];
+  OPEN_ROWS.clear();
   document.getElementById('logView').innerHTML = '';
   showLogCount();
 }
@@ -197,7 +251,7 @@ function downloadLog() {
   if (!rows.length) return toast('Nothing to download yet');
   const text = rows
     .map(e => {
-      const head = `[${fmtTs(e.ts)}] ${e.kind}${e.device_id != null ? ' #' + e.device_id : ''} — ${e.summary || ''}`;
+      const head = `[${logTime(e.ts)}] ${e.kind}${e.device_id != null ? ' #' + e.device_id : ''} — ${e.summary || ''}`;
       const body = e.detail ? logDetailText(e.detail) : '';
       return body ? head + '\n' + body : head;
     })
@@ -319,4 +373,4 @@ onInput('devlog-grep', el => {
   _devlogT = setTimeout(readDeviceLog, 200);
 });
 
-export { DEVLOG_REASONS, pushLog, loadDeviceLogs, setLogDevice };
+export { DEVLOG_REASONS, pushLog, loadDeviceLogs, setLogDevice, setLogDevices };

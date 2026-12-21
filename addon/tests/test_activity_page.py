@@ -72,3 +72,29 @@ def test_a_devices_timeline_tab_is_the_activity_timeline_filtered_to_it():
     assert "tabOf(id) === 'timeline' && body.querySelector('#timelineView')" in devices
     # live refreshes keep reaching it while it is in the drawer
     assert "!EMBED && (!tab || tab.classList.contains('hidden'))" in timeline
+
+
+def test_the_logs_tab_is_the_concepts_three_blocks_with_a_device_picker_in_live_traffic():
+    html = HTML.read_text()
+    logs = html[html.index('id="tab-log"'):html.index('id="devLogView"')]
+    for part in ("Persistent service diagnostics", "Live traffic", "Device logs"):
+        assert part in logs
+    # the concept's toolbar: Pause, Hide heartbeats, Autoscroll, count, Download, Clear
+    for hook in ('data-action="pause-log"', 'id="hideHb"', 'id="autoscroll"', 'id="logCount"',
+                 'data-action="download-log"', 'data-action="clear-log"'):
+        assert hook in logs, hook
+    # the picker inside Live traffic is the same filter as the one on top of the page
+    assert 'id="logDevice"' in logs and 'data-change="act-device"' in logs
+    # no leftover boxed card with the old "hide heartbeats" / "last 600 requests" wording
+    assert "last 600 requests" not in _js("log.js")
+
+
+def test_live_traffic_rows_show_time_device_and_protocol_and_still_expand():
+    log = _js("log.js")
+    assert 'class="t"' in log and 'class="d"' in log and 'class="x k-' in log
+    # expanding a request is kept (the design has no such thing), and survives a redraw
+    assert "toggle-log" in log and "OPEN_ROWS" in log
+    # Pause keeps collecting and redraws on Resume
+    assert "onAction('pause-log'" in log and "if (LOG_PAUSED) return" in log
+    # the device names come from the Timeline's device list
+    assert "setLogDevices(ds)" in _js("timeline.js")

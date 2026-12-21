@@ -1340,11 +1340,11 @@ def _panel_js() -> str:
 
 
 def test_every_hub_kind_the_proxy_publishes_has_a_colour():
-    """web/hub.py's kinds are rendered as `.k.<kind>`; one with no CSS rule is
-    an unstyled grey blob in the Log tab."""
+    """web/hub.py's kinds are rendered as `.x.k-<kind>` in the live log; one with no CSS
+    rule is plain orange like any protocol, which hides that a request was blocked."""
     css = _static("styles.css")
     for kind in ("redact", "blocked"):
-        assert re.search(rf"\.k\.{kind}\s*\{{", css), kind
+        assert re.search(rf"\.x\.k-{kind}\b", css), kind
 
 
 def test_proxy_dependent_controls_are_gated_on_proxy_mode():

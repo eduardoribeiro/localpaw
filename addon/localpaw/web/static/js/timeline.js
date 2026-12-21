@@ -2,7 +2,7 @@ import { icon, outlineIcon } from './icons.js';
 import { BASE, api, esc } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
-import { setLogDevice } from './log.js';
+import { setLogDevice, setLogDevices } from './log.js';
 
 // ---------------- Timeline ----------------
 // How many cards a day shows before "Show N more", and how many each press adds.
@@ -422,6 +422,7 @@ function paint() {
   }
 
   syncDeviceSelect(ds);
+  setLogDevices(ds);
   // The page: the bar, then the whole day inside one card. Built once; every refresh patches inside it.
   let main = v.querySelector('.tl-main');
   if (!main) {
