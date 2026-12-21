@@ -5,6 +5,7 @@ import { loadCapture } from './capture.js';
 import { loadPatchers } from './patchers.js';
 import { loadSetup } from './setup.js';
 import { loadProvision } from './provision.js';
+import { loadPreferences } from './preferences-settings.js';
 import { loadTimeline } from './timeline.js';
 import { loadPets } from './pets.js';
 import { initDeviceHistory } from './device-history.js';
@@ -36,6 +37,7 @@ const VIEWS = {
   proxy: { tab: 'setup', load: () => loadSetup('proxy') },
   patchers: { tab: 'patchers', load: () => loadPatchers() },
   provision: { tab: 'provision', load: () => loadProvision() },
+  prefs: { tab: 'prefs', load: () => loadPreferences() },
 };
 // The Bluetooth page's second block is written in the page's HTML, folded; tell the fold memory so its first click opens it.
 startCollapsed('ble:Provide from this page');
@@ -44,7 +46,7 @@ const GROUPS = {
   pets: { views: ['pets'] },
   activity: { views: ['timeline', 'log', 'history'], switchId: 'subActivity' },
   settings: {
-    views: ['connection', 'storage', 'diagnostics', 'proxy', 'patchers', 'provision'],
+    views: ['connection', 'storage', 'diagnostics', 'proxy', 'patchers', 'provision', 'prefs'],
     switchId: 'subSettings',
     shellId: 'settingsShell',
   },

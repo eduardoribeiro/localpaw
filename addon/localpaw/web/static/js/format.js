@@ -1,4 +1,5 @@
 import { esc } from './core.js';
+import { fmtWhen, convertUnit } from './prefs.js';
 
 function fmtVal(v) {
   if (v === null || v === undefined) return '<span class="mut">—</span>';
@@ -30,7 +31,6 @@ function fmtDuration(sec) {
 // checks whether a sensor is working.
 function fmtEntityValue(e) {
   const v = e.value;
-  const unit = e.unit ? ` <span class="mut">${esc(e.unit)}</span>` : '';
   if (v === null || v === undefined) return '<span class="mut">—</span>';
   if (e.options && e.options.length && e.component !== 'event') {
     const vals = e.option_values && e.option_values.length ? e.option_values : e.options;
@@ -47,7 +47,12 @@ function fmtEntityValue(e) {
     if (pretty) return esc(pretty);
   }
   if (e.device_class === 'timestamp') return esc(fmtDateTime(v));
-  return fmtVal(v) + unit;
+  // A unit the household prefers to see differently (g to oz, ml to fl oz, °C to °F) is converted for
+  // display only; the entity keeps its native unit and value everywhere else.
+  const c = e.unit ? convertUnit(v, e.unit) : { value: v, unit: e.unit };
+  const converted = c.unit !== e.unit && Number.isFinite(Number(c.value));
+  const unit = c.unit ? ` <span class="mut">${esc(c.unit)}</span>` : '';
+  return fmtVal(converted ? Math.round(c.value * 10) / 10 : v) + unit;
 }
 
 // A timestamp sensor holds an ISO string; printing it raw next to "2 hours ago"
@@ -55,7 +60,7 @@ function fmtEntityValue(e) {
 function fmtDateTime(v) {
   const t = typeof v === 'number' ? v * 1000 : Date.parse(v);
   if (!isFinite(t)) return String(v);
-  return new Date(t).toLocaleString();
+  return fmtWhen(t / 1000);
 }
 
 export { fmtEntityValue };

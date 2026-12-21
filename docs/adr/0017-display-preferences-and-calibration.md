@@ -1,6 +1,6 @@
 # ADR-0017: Display preferences and portion calibration
 
-Status: **proposed** (2026-12-11). Ticket LPW-158, for the story LPW-155. Applies to every manufacturer.
+Status: **accepted** (2026-12-21). Ticket LPW-158, for the story LPW-155. Applies to every manufacturer.
 
 ## Context
 
@@ -60,6 +60,13 @@ What the references do (read 2026-12-11, facts only):
   are undecided, LPW-112); Home Assistant statistics for derived consumption.
 
 ## Open questions
+
+*Checked 2026-12-21 against Petlibro Local's source (facts only):* its protocol documents show a device reporting
+grams (`currentWeight`, `weight`) and portions (`grainNum`) with no unit field, so the units are the app's display
+setting and the first question below is answered: nothing to read from the device. Its only read of Home Assistant
+is `/config`, used for the HA version, and its frontend takes the language list from the browser's
+`navigator.languages`; I found no code that reads Home Assistant's unit system or time format, so that stays to
+be checked on a real instance.
 
 - Does a Petlibro device's own report carry a unit? Check the captured reports; the answer would only add a
   `reported` note, not change the decision.

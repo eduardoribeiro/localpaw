@@ -2,6 +2,7 @@ import { esc } from './core.js';
 import { help } from './help.js';
 import { block } from './devices.js';
 import { setRow, statusBadge, settingsTable, settingsBanner } from './settings-ui.js';
+import { fmtClock, fmtWhen } from './prefs.js';
 
 // The Cloud proxy section (LPW-189): one set of cards per brand, built from the same rows, with a switch
 // at the top to choose which brand's cards are showing. A brand's mode, its guards and what it has seen
@@ -12,7 +13,7 @@ export const CUSTOM_UPSTREAM = '__custom__';
 const sw = (attrs, on, enabled, label) =>
   `<span class="sw"><input type="checkbox" ${on ? 'checked' : ''} ${enabled ? '' : 'disabled'} aria-label="${esc(label)}" ${attrs}><span class="sl"></span></span>`;
 
-const plTime = ts => (ts ? new Date(ts * 1000).toLocaleString() : '—');
+const plTime = ts => (ts ? fmtWhen(ts) : '—');
 
 // Once a taken-over device settles down it polls only the heartbeat, PetKit refuses that, and we answer
 // locally, so nothing in the UI would otherwise differ from proxy being off. This row is what says it is
@@ -168,7 +169,7 @@ function petlibro(pl, w) {
     const why = [x.rules && x.rules.length ? x.rules.join(', ') : '', x.why || '']
       .filter(Boolean)
       .join(' · ');
-    return `<li><span class="mono muted">${esc(new Date((x.ts || 0) * 1000).toLocaleTimeString())}</span><div class="od-fill"><b>${msg}</b>${why ? `<div class="xs muted">${esc(why)}</div>` : ''}<details><summary class="xs muted">body</summary><code style="word-break:break-all">${esc(x.body)}</code></details></div>${st}</li>`;
+    return `<li><span class="mono muted">${esc(fmtClock(x.ts || 0, { seconds: true }))}</span><div class="od-fill"><b>${msg}</b>${why ? `<div class="xs muted">${esc(why)}</div>` : ''}<details><summary class="xs muted">body</summary><code style="word-break:break-all">${esc(x.body)}</code></details></div>${st}</li>`;
   };
   const blocked = x =>
     `<tr><td><code>${esc(x.rule)}</code></td><td>${esc(x.channel)}</td><td>${esc(x.cmd || '—')}</td><td>${esc(x.count)}</td><td class="muted">${plTime(x.last_seen)}</td></tr>`;

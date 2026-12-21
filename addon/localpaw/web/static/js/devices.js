@@ -14,6 +14,7 @@ import { fmtEntityValue } from './format.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
+import { fmtClock, fmtWhen, convertUnit } from './prefs.js';
 
 let DEVICES = [];
 let ACCESSORIES = [];
@@ -340,7 +341,7 @@ function plHistoryHtml(c) {
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Reading</th><th>Value</th></tr></thead><tbody>${h.items
     .map(
       r =>
-        `<tr><td>${esc(new Date(r.observed_at * 1000).toLocaleString())}</td><td>${esc(name[r.reading_type] || r.reading_type)}</td><td>${esc(Math.round(r.value * 10) / 10)} ${esc(r.unit || '')}</td></tr>`,
+        `<tr><td>${esc(fmtWhen(r.observed_at))}</td><td>${esc(name[r.reading_type] || r.reading_type)}</td><td>${esc(Math.round(convertUnit(r.value, r.unit).value * 10) / 10)} ${esc(convertUnit(r.value, r.unit).unit || '')}</td></tr>`,
     )
     .join('')}</tbody></table></div>
     <p class="sub" style="margin-top:12px">Changes only, newest first. Missing history is not proof the device was idle.</p>`;
@@ -1462,7 +1463,7 @@ function deferredList(id) {
   return `<ul class="rtl">${items
     .map(x => {
       const dt = new Date(x.fire_at * 1000);
-      const when = `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      const when = `${dt.toLocaleDateString()} ${fmtClock(x.fire_at)}`;
       const amounts = [x.a1 != null || x.a2 != null ? [x.a1, x.a2] : [x.a]]
         .flat()
         .map(Number)

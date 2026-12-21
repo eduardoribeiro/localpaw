@@ -4,6 +4,7 @@ import { loadCapture } from './capture.js';
 import { block } from './devices.js';
 import { setRow, statusBadge, settingsTable, confirmDialog } from './settings-ui.js';
 import { proxyHtml, CUSTOM_UPSTREAM } from './proxy-settings.js';
+import { fmtWhen } from './prefs.js';
 
 // ---------------- Setup ----------------
 // Categories with BOTH a size and an age cap, in display order. This is the
@@ -309,7 +310,7 @@ async function loadBlocked() {
     ? settingsTable(
         ['When', 'Kind', 'Endpoint', 'What it tried'],
         rows.map(
-          b => `<tr><td class="muted" style="white-space:nowrap">${esc(new Date((b.created_at || 0) * 1000).toLocaleString())}</td>
+          b => `<tr><td class="muted" style="white-space:nowrap">${esc(fmtWhen(b.created_at || 0))}</td>
         <td>${statusBadge('failed', REDACT_LABELS[b.kind] || b.kind)}</td>
         <td><code>${esc(b.endpoint || '')}</code></td>
         <td class="muted">${esc(b.payload_json || '')}</td></tr>`,
