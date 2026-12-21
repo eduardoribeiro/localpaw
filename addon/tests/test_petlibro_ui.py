@@ -60,25 +60,33 @@ def test_stopping_the_pump_asks_first_and_turning_it_on_does_not():
 
 
 def test_settings_has_a_petlibro_proxy_card_that_warns_before_it_sends_anything():
-    s = js("setup.js")
-    assert "petlibro/proxy" in s and "Petlibro cloud proxy" in s
+    s, p = js("setup.js"), js("proxy-settings.js")
+    assert "petlibro/proxy" in s and "Petlibro cloud proxy" in p
     assert "A feeder never receives anything" in s
-    assert "window.confirm(" in s and "serial number, readings, Wi-Fi signal" in s, "turning it on asks first"
-    assert "pl.enabled" in s, "the card does not exist when Petlibro is off"
+    assert "confirmDialog(" in s and "serial number, readings, Wi-Fi signal" in s, "turning it on asks first"
+    assert "window.confirm(" not in s
+    assert "pl.enabled" in p, "the card does not exist when Petlibro is off"
 
 
 def test_the_proxy_card_shows_sessions_blocked_rules_and_what_the_cloud_said():
-    s = js("setup.js")
-    for part in ("plSession", "plBlocked", "plLearned", "would be blocked", "the only thing kept on disk"):
-        assert part in s
-    assert "esc(x.body)" in s, "cloud text is escaped, never injected as markup"
+    p = js("proxy-settings.js")
+    for part in ("session", "blocked", "learned", "Would be blocked", "The only thing kept on disk"):
+        assert part in p
+    assert "esc(x.body)" in p, "cloud text is escaped, never injected as markup"
 
 
 def test_each_mode_that_sends_something_asks_first_and_the_card_says_what_was_delivered():
-    s = js("setup.js")
+    s, p = js("setup.js"), js("proxy-settings.js")
     assert "PL_MODE_WARNING" in s and "observe:" in s and "relay:" in s
-    assert "delivered to the device" in s and "x.why" in s
+    assert "Delivered to the device" in p and "x.why" in p
     assert "body: JSON.stringify({ mode })" in s
+
+
+def test_both_brands_proxy_cards_share_one_switch_and_the_same_rows():
+    p, s = js("proxy-settings.js"), js("setup.js")
+    assert "data-action=\"proxy-brand\"" in p and "onAction('proxy-brand'" in s
+    assert "const both = !!pl.enabled" in p, "the brand switch only exists when Petlibro is on"
+    assert "Forward to PetKit" in s and "pk-mode" in s, "turning PetKit forwarding on asks first"
 
 
 def test_a_petlibro_drawer_lists_its_kept_readings_from_the_shared_history():

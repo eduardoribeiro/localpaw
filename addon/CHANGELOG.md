@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.42.0
+
+- **The Settings page's Cloud proxy follows the design (LPW-189, design review LPW-176).** A switch at the top
+  chooses **PetKit** or **Petlibro** (it only appears when Petlibro is on), and each brand's cards are built from
+  the same rows and cards. **PetKit** has a Mode row (Block cloud, recommended, or Forward to PetKit), the upstream
+  server and DNS rows when forwarding, a **Guards** card with one row and switch for each of the six guards, and a
+  **Blocked attempts** card that now always shows and says "Nothing blocked so far" when it is empty.
+  **Petlibro** has the experimental banner, the three modes as tiles (Off, Observe, Relay), the cloud server and
+  port, and cards for Current sessions, Blocked rules and What the cloud said. Switching Petlibro's mode now asks
+  in the panel's own dialog, and Relay's button is red; turning on PetKit forwarding asks too, which it did not
+  before. Nothing was removed: every option, field and table is still there. Next in this redesign are Patchers,
+  Bluetooth set-up and Preferences.
+
 ## 3.41.0
 
 - **The Settings page follows the design, first part: its frame, Connection, Storage and Diagnostics (LPW-189,
