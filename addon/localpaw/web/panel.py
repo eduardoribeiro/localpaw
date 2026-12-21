@@ -82,6 +82,7 @@ from localpaw.web.api.pets import (
     api_pets_import, api_pets_list_create, api_pets_unbound,
 )
 from localpaw.web.api.schedules import api_deferred_feed, api_save_schedule
+from localpaw.web.api.preferences import api_preferences
 from localpaw.web.api.settings import (
     api_blocked,
     api_info,
@@ -300,6 +301,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/retention", api_retention)
     app.router.add_post("/api/retention", api_retention)
     app.router.add_get("/api/storage", api_storage)
+    app.router.add_get("/api/preferences", api_preferences)
+    app.router.add_put("/api/preferences", api_preferences)
 
     # --- live log (ring buffer poll + WebSocket stream) ---
     app.router.add_get("/api/events", api_events)

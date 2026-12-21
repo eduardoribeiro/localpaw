@@ -4,6 +4,7 @@ import { onAction, onChange, onInput } from './delegate.js';
 import { help } from './help.js';
 import { controlRow } from './entities.js';
 import { AI_ENTITY_KEYS, block, facesOnDevice, fetchDeviceDetail } from './devices.js';
+import { fmtWhen, fmtQuantity } from './prefs.js';
 
 onChange('set-ai', el => setAiEnabled(Number(el.dataset.id), el.checked));
 async function setAiEnabled(id, on) {
@@ -85,7 +86,7 @@ function petTile(p) {
   return `<button type="button" class="pcard" data-action="pet-open" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">
     <div class="pc-top">${avatarHtml(p)}<div class="pc-id"><div class="dname">${esc(p.name)}</div>
       <div class="mut pc-sub">${esc(sub || 'No details yet')}</div></div></div>
-    <div class="dfacts"><div><span class="fk">Last weight</span><span class="fv">${p.weight ? esc(p.weight) + ' kg' : '—'}</span></div>
+    <div class="dfacts"><div><span class="fk">Last weight</span><span class="fv">${p.weight ? esc(fmtQuantity(p.weight, 'kg')) : '—'}</span></div>
       <div><span class="fk">Age</span><span class="fv">${esc(ageText(p.birthday) || '—')}</span></div></div>
     <div class="mut pc-dev">${icon('devices')}<span>${used}</span></div></button>`;
 }
@@ -337,7 +338,7 @@ function unrecTab(p) {
       u => `<li class="unbound">${icon('paw')}
       <div class="od-fill"><b>Unknown pet #${esc(u.pet_ref)}</b>
         <div class="small mut">Seen ${esc(u.count)} time${u.count === 1 ? '' : 's'}${
-          u.last_ts ? ', last ' + esc(new Date(u.last_ts * 1000).toLocaleString()) : ''
+          u.last_ts ? ', last ' + esc(fmtWhen(u.last_ts)) : ''
         }</div></div>
       <select data-role="bind-pet" aria-label="Attach to">${pets
         .map(q => opt(q.id, q.name, p.id))

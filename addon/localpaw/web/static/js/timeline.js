@@ -4,6 +4,7 @@ import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
 import { setLogDevice, setLogDevices } from './log.js';
 import { setHistoryDevice } from './device-history.js';
+import { fmtClock, fmtWhen, fmtQuantity } from './prefs.js';
 
 // ---------------- Timeline ----------------
 // How many cards a day shows before "Show N more", and how many each press adds.
@@ -546,34 +547,13 @@ const KIND_TAG = {
 // The time column is a time of day: "08:12", or "8:12 AM" where the viewer's locale says so. Seconds
 // stay on the steps under a card and in Debug, where two reports a few seconds apart matter.
 function hhmm(ts) {
-  return ts
-    ? new Date(ts * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : '';
+  return fmtClock(ts);
 }
 function hhmmss(ts) {
-  return ts ? new Date(ts * 1000).toLocaleTimeString() : '';
+  return fmtClock(ts, { seconds: true });
 }
 
-// The timeline's time column is a FIXED grid track, and `toLocaleTimeString()`
-// follows the viewer's locale — so "13:23" and "1:23 PM" have to share one
-// width. They don't: a 12-hour time is 3 characters longer and would run into
-// the line. Widening unconditionally would waste room for everyone on a 24-hour
-// locale, and forcing `hour12: false` would override a preference that is the
-// viewer's to make. So the track is sized once, from what the locale resolves to.
-(function sizeTimeColumn() {
-  let twelve = false;
-  try {
-    twelve = !!new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).resolvedOptions().hour12;
-  } catch (_) {
-    // Older engine with no resolved `hour12`: 13:00 is unambiguous — a 12-hour locale renders it
-    // with a suffix, a 24-hour one does not.
-    twelve = /[AaPp]\.?[Mm]/.test(new Date(2020, 0, 1, 13, 0, 0).toLocaleTimeString());
-  }
-  if (twelve) {
-    document.documentElement.style.setProperty('--tl-time-w', '88px');
-    document.documentElement.style.setProperty('--tl-time-w-sm', '72px');
-  }
-})();
+// The time column's width follows the clock in use: prefs.js sizes it and re-sizes it when the preference changes.
 
 // A decoded field's grade is the honest part of this panel: it says whether we
 // are reading a value we have confirmed, one we inferred from captures, one
@@ -591,7 +571,7 @@ function dbgGrade(g) {
 function fieldText(f) {
   if (!f.epoch) return f.text;
   const n = Number(f.raw);
-  return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toLocaleString() : f.text;
+  return Number.isFinite(n) && n > 0 ? fmtWhen(n) : f.text;
 }
 
 // One event's Debug body: the raw payload first, as the device sent it, then — folded — how LocalPaw
@@ -623,7 +603,7 @@ function dbgBody(d) {
     ['Kind', e.event_kind],
     ['Transport', e.source],
     ['Device', [e.device_id, e.device_type].filter(Boolean).join(' · ')],
-    ['Received', e.ts ? new Date(e.ts * 1000).toLocaleString() : ''],
+    ['Received', fmtWhen(e.ts)],
     ['Episode', e.related_event],
     ['Parent episode', e.parent_event],
     ['Dedup key', e.event_uid],
@@ -712,8 +692,8 @@ function cardParts(s) {
         `spent <b>${Math.round(s.duration_sec)}s</b>`,
       ]);
     if (s.weight != null) {
-      const kg = (s.weight / 1000).toFixed(2);
-      facts.push([`weighed ${kg} kg`, `weighed <b>${kg} kg</b>`]);
+      const w = fmtQuantity(s.weight / 1000, 'kg', 2);
+      facts.push([`weighed ${w}`, `weighed <b>${w}</b>`]);
     }
   }
   for (const b of s.bits || []) {

@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.44.0
+
+- **Preferences: how LocalPaw shows units and times (LPW-155, ADR-0017; design review LPW-176).** The Settings
+  page has a new **Preferences** section with a **Display** card: **Measurement system** (Automatic, Metric or
+  Imperial), **Time format** (Automatic, 12-hour or 24-hour) and **Language** (Automatic or English, the only one
+  there is for now), with a live preview. "Automatic" is worked out from your browser. The choice is stored in
+  `preferences.json` in the data directory (new `GET`/`PUT /api/preferences`; a value outside the allowed set is
+  refused). It only changes what the panel shows: imperial turns grams into ounces, kilograms into pounds, ml
+  into fluid ounces and °C into °F on entity values, a pet's weight and the Timeline's weigh-ins, and the time
+  format applies to every time the panel writes (the Timeline's time column resizes with it). Nothing is sent to
+  a device, and no entity key, unique id or value published to Home Assistant changes. The pet weight field
+  still takes kilograms. Portion calibration for feeders is the next release.
+
 ## 3.43.0
 
 - **The Settings page's Patchers and Bluetooth set-up follow the design (LPW-189, design review LPW-176).**

@@ -32,6 +32,7 @@ import { api } from './core.js';
 import { hydrateIcons } from './icons.js';
 import { onAction } from './delegate.js';
 import { loadDevices } from './devices.js';
+import { initPreferences } from './preferences-settings.js';
 import { connectWS } from './ws.js';
 
 // Imported for their side effects: each one registers its handlers into the
@@ -83,6 +84,7 @@ async function checkPageIsCurrent() {
 onAction('reload-panel', () => location.reload());
 
 hydrateIcons();
-loadDevices();
+// The stored display preferences first, so the first paint already uses them.
+initPreferences().finally(() => loadDevices());
 connectWS();
 checkPageIsCurrent();

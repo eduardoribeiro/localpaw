@@ -1,6 +1,7 @@
 import { api, esc, toast } from './core.js';
 import { onAction, onChange } from './delegate.js';
 import { loadFeeding } from './feeding-history.js';
+import { fmtClock, fmtWhen, getPrefs } from './prefs.js';
 
 // A page of rows is 50; the table loads the next one when it is scrolled near its end (the concept's
 // "iscroll"), so there is no Previous / Next.
@@ -21,7 +22,10 @@ const localDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
 const shortWhen = ts => {
   if (ts == null) return 'Unknown';
   const d = new Date(ts * 1000);
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // The design's compact 24-hour stamp, unless the household chose 12-hour.
+  const clock =
+    getPrefs().time_format === '12' ? fmtClock(ts) : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -177,7 +181,7 @@ function rowHtml(item, isEvent) {
   const badge = /receipt/i.test(prov || '')
     ? `<span class="hs-badge" data-k="stale">${esc(prov)}</span>`
     : esc(prov);
-  return `<tr><td class="hs-nowrap" title="${esc(ts == null ? '' : new Date(ts * 1000).toLocaleString())}">${esc(shortWhen(ts))}</td><td>${esc(device)}</td><td>${esc(type)}</td><td class="hs-nowrap">${esc(value)}</td><td>${badge}</td><td>${esc(item.source || 'Unknown')}</td></tr>`;
+  return `<tr><td class="hs-nowrap" title="${esc(fmtWhen(ts))}">${esc(shortWhen(ts))}</td><td>${esc(device)}</td><td>${esc(type)}</td><td class="hs-nowrap">${esc(value)}</td><td>${badge}</td><td>${esc(item.source || 'Unknown')}</td></tr>`;
 }
 
 function showCount() {

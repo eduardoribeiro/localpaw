@@ -1,3 +1,4 @@
+import { fmtClock } from './prefs.js';
 const BASE = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
 // Never rejects, and never resolves to something a caller could mistake for
 // data: a dead backend, an Ingress error page and a 500 all come back as the
@@ -47,7 +48,7 @@ const ESC_MAP = {
   '/': '&#x2F;',
 };
 const esc = s => (s == null ? '' : String(s)).replace(/[&<>"'\/]/g, c => ESC_MAP[c]);
-const fmtTs = t => (t ? new Date(t * 1000).toLocaleTimeString() : '—');
+const fmtTs = t => (t ? fmtClock(t, { seconds: true }) : '—');
 function relTime(t) {
   if (!t) return 'never';
   const s = Math.max(0, Math.floor(Date.now() / 1000 - t));
