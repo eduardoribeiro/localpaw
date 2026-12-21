@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.43.0
+
+- **The Settings page's Patchers and Bluetooth set-up follow the design (LPW-189, design review LPW-176).**
+  **Patchers** opens with the red "Risk" banner (an interrupted patch can leave a device unusable; everything
+  is written to the writable /system partition and removing a patch reboots back to stock), then one card per
+  device in a grid, each holding its patchers with their Applied badge, description, the space it needs, the
+  public-key field where one is needed, **Run patcher** (red) and Remove. Running or removing a patch now asks
+  in the panel's own dialog, with a red button, instead of the browser's. **Bluetooth set-up** is a card that
+  explains the method and has a **Start Bluetooth set-up** button, which opens the Add device wizard already on
+  PetKit's Bluetooth method (on a browser that cannot do Web Bluetooth it opens on the choice, where the reason
+  is shown). The old inline form is still there, in a folded card named "Provide from this page", so nothing
+  that worked is lost. Preferences is the last section still to come.
+
 ## 3.42.0
 
 - **The Settings page's Cloud proxy follows the design (LPW-189, design review LPW-176).** A switch at the top
