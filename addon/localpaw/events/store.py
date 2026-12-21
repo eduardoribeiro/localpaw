@@ -23,7 +23,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import URL, delete, event as sa_event, func, insert, select, update
+from sqlalchemy import URL, delete, event as sa_event, func, insert, literal, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -514,6 +514,27 @@ class EventStore:
         stmt = stmt.order_by(timestamp.desc(), tie.desc()).offset(offset).limit(limit)
         async with self._read() as session:
             return [row.as_dict() for row in await session.scalars(stmt)]
+
+    async def history_types(self, kind: str, *, device_id: int | None = None,
+                            start: float | None = None,
+                            end: float | None = None) -> list[tuple[str, str | None]]:
+        """The distinct record types a history query would find, for the Type picker.
+
+        Events come with their device type, because an HTTP code means different things per device category."""
+        if kind == "events":
+            model, timestamp = HistoryEvent, HistoryEvent.received_at
+            stmt = select(HistoryEvent.event_type, HistoryEvent.device_type).distinct()
+        else:
+            model, timestamp = HistoryReading, HistoryReading.observed_at
+            stmt = select(HistoryReading.reading_type, literal(None)).distinct()
+        if device_id is not None:
+            stmt = stmt.where(model.device_id == device_id)
+        if start is not None:
+            stmt = stmt.where(timestamp >= start)
+        if end is not None:
+            stmt = stmt.where(timestamp < end)
+        async with self._read() as session:
+            return [(row[0], row[1]) for row in await session.execute(stmt) if row[0] is not None]
 
     async def prune_shared_history(self, before_ts: float) -> dict[str, int]:
         """Apply the independent history cap to both streams in one transaction."""

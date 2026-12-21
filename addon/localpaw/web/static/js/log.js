@@ -1,4 +1,4 @@
-import { BASE, api, esc, toast, fmtTs, fmtBytes, copyText } from './core.js';
+import { BASE, api, esc, toast, fmtTs, fmtBytes, copyText, deviceLabeler } from './core.js';
 import { outlineIcon } from './icons.js';
 import { onAction, onChange, onInput, onToggle } from './delegate.js';
 
@@ -124,19 +124,23 @@ function setLogDevice(id) {
 // Names for the device column and the picker inside Live traffic. The Activity page learns the
 // device list when the Timeline loads, so a row that arrived before it shows `#id` until then.
 const LOG_NAMES = {};
+let LOG_DEVS = [];
 function setLogDevices(ds) {
+  LOG_DEVS = ds;
   for (const d of ds) LOG_NAMES[String(d.id)] = d.name;
   const pick = document.getElementById('logDevice');
   if (pick) {
+    const label = deviceLabeler(ds);
     const opts =
       '<option value="">All devices</option>' +
-      ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)} #${esc(d.id)}</option>`).join('');
+      ds.map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`).join('');
     if (pick.dataset.shape !== opts) {
       pick.innerHTML = opts;
       pick.dataset.shape = opts;
     }
     pick.value = LOG_DEV;
   }
+  fillDevLogDevices();
   document.querySelectorAll('#logView .l .d').forEach(n => {
     const name = LOG_NAMES[n.closest('.l').dataset.dev];
     if (name) n.textContent = name;
@@ -277,7 +281,7 @@ document.body.classList.toggle('hidehb', document.getElementById('hideHb').check
 // Filtering is server-side: a devRun.log runs to a few thousand lines, and
 // shipping the whole file on every keystroke costs more than shipping the
 // matches. The input is debounced so a fast typist queues one request, not ten.
-const DEVLOG = { files: [], sel: '', q: '', reason: '' };
+const DEVLOG = { files: [], dev: '', sel: '', q: '', reason: '', enabled: false };
 let _devlogT = null;
 
 const DEVLOG_REASONS = {
@@ -287,33 +291,75 @@ const DEVLOG_REASONS = {
     'the bucket address cannot be split into a host the device can build — it needs a dotted name or IP',
 };
 
-async function loadDeviceLogs() {
-  const r = await api('devicelogs');
-  DEVLOG.files = r.files || [];
-  DEVLOG.reason = r.reason || '';
-  const pick = document.getElementById('devLogPick');
+// The concept's Device logs has a Device picker. A device can have uploaded several files, so a second
+// "Log file" picker appears only then; the newest is shown until one is chosen.
+const filesOf = dev => DEVLOG.files.filter(f => String(f.device) === String(dev));
+
+function fillDevLogDevices() {
+  const pick = document.getElementById('devLogDevice');
   if (!pick) return;
-  if (!DEVLOG.files.length) {
-    pick.innerHTML = '<option value="">no logs yet</option>';
+  const label = deviceLabeler(LOG_DEVS);
+  const known = new Set(LOG_DEVS.map(d => String(d.id)));
+  // A device that uploaded a file but is no longer registered is still readable.
+  const extra = [...new Set(DEVLOG.files.map(f => String(f.device ?? '')))].filter(
+    id => id && !known.has(id),
+  );
+  const options = [
+    ...LOG_DEVS.map(d => [String(d.id), label(d)]),
+    ...extra.map(id => [id, '#' + id]),
+  ];
+  if (!options.some(([id]) => id === DEVLOG.dev)) {
+    // Default to a device that has something to read.
+    const withFiles = options.find(([id]) => filesOf(id).length);
+    DEVLOG.dev = (withFiles || options[0] || [''])[0];
+  }
+  pick.innerHTML = options.length
+    ? options
+        .map(
+          ([id, l]) =>
+            `<option value="${esc(id)}"${id === DEVLOG.dev ? ' selected' : ''}>${esc(l)}</option>`,
+        )
+        .join('')
+    : '<option value="">No devices</option>';
+  showDeviceLog();
+}
+
+function showDeviceLog() {
+  const pick = document.getElementById('devLogPick');
+  const field = document.getElementById('devLogFileField');
+  if (!pick) return;
+  const files = filesOf(DEVLOG.dev).sort((a, b) => b.mtime - a.mtime);
+  field.hidden = files.length < 2;
+  if (!files.length) {
+    DEVLOG.sel = '';
+    pick.innerHTML = '';
     const why = DEVLOG.reason
       ? `Cannot collect: ${DEVLOG_REASONS[DEVLOG.reason] || esc(DEVLOG.reason)}.`
-      : (r.enabled_devices || []).length
+      : DEVLOG.enabled
         ? 'Collection is on. The device uploads on its own schedule — a reboot is the usual trigger.'
         : 'No device has debug log collection turned on.';
     document.getElementById('devLogView').innerHTML =
-      `<p class="mut" style="padding:14px">${esc(why)}</p>`;
+      `<p class="mut" style="padding:14px">No log from this device yet. ${esc(why)}</p>`;
     document.getElementById('devLogDl').style.display = 'none';
     document.getElementById('devLogCount').textContent = '';
     return;
   }
-  if (!DEVLOG.files.some(f => f.rel === DEVLOG.sel)) DEVLOG.sel = DEVLOG.files[0].rel;
-  pick.innerHTML = DEVLOG.files
+  if (!files.some(f => f.rel === DEVLOG.sel)) DEVLOG.sel = files[0].rel;
+  pick.innerHTML = files
     .map(
       f =>
-        `<option value="${esc(f.rel)}" ${f.rel === DEVLOG.sel ? 'selected' : ''}>${esc(fmtTs(f.mtime))} · #${esc(f.device ?? '?')} · ${esc(fmtBytes(f.size))}</option>`,
+        `<option value="${esc(f.rel)}" ${f.rel === DEVLOG.sel ? 'selected' : ''}>${esc(fmtTs(f.mtime))} · ${esc(fmtBytes(f.size))}</option>`,
     )
     .join('');
   readDeviceLog();
+}
+
+async function loadDeviceLogs() {
+  const r = await api('devicelogs');
+  DEVLOG.files = r.files || [];
+  DEVLOG.reason = r.reason || '';
+  DEVLOG.enabled = (r.enabled_devices || []).length > 0;
+  fillDevLogDevices();
 }
 
 function devlogUrl(rel, extra) {
@@ -328,6 +374,7 @@ async function readDeviceLog() {
   const view = document.getElementById('devLogView');
   const dl = document.getElementById('devLogDl');
   dl.style.display = '';
+  dl.title = 'Export as received';
   dl.href = BASE + 'api/' + devlogUrl(DEVLOG.sel, '?download=1');
   document.getElementById('devLogCount').textContent = q
     ? `${r.matched} of ${r.total} lines`
@@ -363,6 +410,11 @@ function hl(text, q) {
   return out + esc(text.slice(i));
 }
 
+onChange('devlog-device', el => {
+  DEVLOG.dev = el.value;
+  DEVLOG.sel = '';
+  showDeviceLog();
+});
 onChange('devlog-pick', el => {
   DEVLOG.sel = el.value;
   readDeviceLog();

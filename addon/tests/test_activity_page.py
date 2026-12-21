@@ -30,8 +30,9 @@ def test_the_device_dropdown_narrows_both_the_timeline_and_the_logs():
     # a row that arrives after the filter was set is hidden too, and the download honours it
     assert 'data-dev="${' in log and "logRowShown(e)" in log
     assert "!(hideHb && isHeartbeat(e)) && logRowShown(e)" in log
-    # History keeps its own pickers, so the dropdown is hidden there
-    assert "classList.toggle('hidden', v === 'history')" in nav
+    # History uses the same picker as its device filter, so it stays visible there
+    assert "classList.toggle('hidden', v === 'history')" not in nav
+    assert "setHistoryDevice()" in timeline
 
 
 def test_the_timeline_page_is_the_concepts_layout():
@@ -98,3 +99,25 @@ def test_live_traffic_rows_show_time_device_and_protocol_and_still_expand():
     assert "onAction('pause-log'" in log and "if (LOG_PAUSED) return" in log
     # the device names come from the Timeline's device list
     assert "setLogDevices(ds)" in _js("timeline.js")
+
+
+def test_the_history_tab_is_the_concepts_blocks_with_scrolling_tables():
+    html = HTML.read_text()
+    history = html[html.index('id="tab-history"'):html.index('id="tab-pets"')]
+    # filters (Show, Type, From, To, Group by), the coverage banner, Summary, Events, Feeding history
+    for hook in ('id="deviceHistoryKind"', 'id="deviceHistoryType"', 'id="deviceHistoryStart"',
+                 'id="deviceHistoryEnd"', 'id="deviceHistoryGroup"', 'class="hs-banner"',
+                 'id="deviceHistorySummary"', 'id="deviceHistoryResult"', 'id="deviceHistoryCount"',
+                 'data-action="device-history-download"', 'id="historyDevice"', 'id="historyGroup"'):
+        assert hook in history, hook
+    # no "Show history" button and no Previous / Next: filters apply as they change, tables load on scroll
+    assert "Show history" not in history and "device-history-prev" not in history
+    js = _js("device-history.js")
+    assert "capture: true" in js and "maybeLoadMore" in js
+    # the device filter is the page's picker, which also lists Petlibro devices with kept history
+    assert "actDevice" in js and "c.kind === 'petlibro'" in js
+    # the Feeding history block uses the page's date range
+    assert "deviceHistoryStart" in _js("feeding-history.js")
+    # Type is a picker, Device logs picks a device, and pickers show names (an id only to tell two apart)
+    assert '<select id="deviceHistoryType"' in history and "history/${$('deviceHistoryKind').value}/types" in js
+    assert 'id="devLogDevice"' in html and "deviceLabeler" in _js("log.js") and "deviceLabeler" in _js("timeline.js")

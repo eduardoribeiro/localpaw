@@ -69,7 +69,7 @@ from localpaw.web.api.v2 import (
     api_v2_command, api_v2_device, api_v2_device_capabilities, api_v2_devices,
 )
 from localpaw.web.api.feeding_history import api_feeding_history
-from localpaw.web.api.history import api_history
+from localpaw.web.api.history import api_history, api_history_types
 from localpaw.web.api.history_summary import api_history_summary
 from localpaw.web.api.logs import (
     api_capture_delete, api_capture_download, api_capture_list, api_capture_read,
@@ -315,6 +315,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/feeding-history", api_feeding_history)
     app.router.add_get("/api/history-summary", api_history_summary)
     app.router.add_get("/api/history/{kind}", api_history)
+    app.router.add_get("/api/history/{kind}/types", api_history_types)
     app.router.add_get("/api/timeline", api_timeline)
     # Registered after the static "/api/events": aiohttp resolves a literal
     # path before a dynamic one, so this cannot shadow the hub's event list.

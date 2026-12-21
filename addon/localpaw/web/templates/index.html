@@ -59,38 +59,37 @@
     <div id="timelineView">…</div>
   </section>
   <section id="tab-history" role="tabpanel" class="hidden">
-    <p class="mut pagesub">What each device reported over time, by day or month. Use Timeline to read one day as it happened.</p>
-    <details class="card" id="deviceHistory" data-toggle="device-history-open" open>
-      <summary>Device history</summary>
-      <p class="sub">Retained reports and readings. Coverage may be incomplete; event dates show when reports arrived.</p>
-      <div class="row">
-        <label>Device <select id="deviceHistoryDevice"><option value="">All devices</option></select></label>
-        <label>From <input id="deviceHistoryStart" type="date"></label>
-        <label>To <input id="deviceHistoryEnd" type="date"></label>
-        <label>Records <select id="deviceHistoryKind"><option value="events">Events</option><option value="readings">Readings</option></select></label>
-        <label>Type <input id="deviceHistoryType" placeholder="Exact code or reading type"></label>
-        <label>Summary <select id="deviceHistoryGroup"><option value="day">Day</option><option value="month">Month</option></select></label>
-        <button class="act" data-action="device-history-load">Show history</button>
-      </div>
-      <div id="deviceHistorySummary" aria-live="polite" style="overflow-x:auto"></div>
-      <div id="deviceHistoryResult" aria-live="polite" style="overflow-x:auto"></div>
-      <div class="row">
-        <button class="act" data-action="device-history-prev" id="deviceHistoryPrev" disabled>Previous</button>
-        <button class="act" data-action="device-history-next" id="deviceHistoryNext" disabled>Next</button>
-      </div>
-    </details>
-    <details class="card" id="feedingHistory" data-toggle="feeding-history-open" open>
-      <summary>Feeding history</summary>
-      <p class="sub">D4S portions from reported completions. History coverage may be incomplete.</p>
-      <div class="row">
-        <label>Feeder <select id="historyDevice"></select></label>
-        <label>From <input id="historyStart" type="date"></label>
-        <label>To <input id="historyEnd" type="date"></label>
-        <label>Group <select id="historyGroup"><option value="day">Day</option><option value="month">Month</option></select></label>
-        <button class="act" data-action="feeding-history-load">Show history</button>
-      </div>
-      <div id="feedingHistoryResult" aria-live="polite"></div>
-    </details>
+    <div class="lg-stack">
+      <section class="lg-block" id="deviceHistory">
+        <div class="hs-grid">
+          <div class="lg-field"><label for="deviceHistoryKind">Show</label><select id="deviceHistoryKind" class="lg-sel" data-change="hs-filter"><option value="events">Events</option><option value="readings">Readings</option></select></div>
+          <div class="lg-field"><label for="deviceHistoryType">Type</label><select id="deviceHistoryType" class="lg-sel" data-change="hs-filter"><option value="">All types</option></select></div>
+          <div class="lg-field"><label for="deviceHistoryStart">From</label><input id="deviceHistoryStart" class="lg-inp" type="date" data-change="hs-filter"></div>
+          <div class="lg-field"><label for="deviceHistoryEnd">To</label><input id="deviceHistoryEnd" class="lg-inp" type="date" data-change="hs-filter"></div>
+          <div class="lg-field"><label for="deviceHistoryGroup">Group by</label><select id="deviceHistoryGroup" class="lg-sel" data-change="hs-filter"><option value="day">Day</option><option value="month">Month</option></select></div>
+        </div>
+        <p class="hs-hint" id="deviceHistoryHint">Device: use the picker at the top right. Currently all devices.</p>
+      </section>
+      <div class="hs-banner" role="note"><span data-icon="info"></span><div><b>Coverage is unknown.</b> Missing history is not proof of no activity. LocalPaw only records what a device reported while it was connected.</div></div>
+      <section class="lg-block">
+        <h3 class="lg-h">Summary</h3>
+        <div id="deviceHistorySummary" class="hs-body" aria-live="polite"></div>
+      </section>
+      <section class="lg-block">
+        <div class="hs-head">
+          <h3 class="lg-h" id="deviceHistoryTitle">Events</h3>
+          <div class="hs-tools"><span class="lg-count" id="deviceHistoryCount" role="status"></span><button type="button" class="lg-btn lg-icon" id="deviceHistoryDownload" data-action="device-history-download" aria-label="Export as received (JSON)" title="Export as received (JSON)" hidden><span data-oicon="download"></span></button></div>
+        </div>
+        <div id="deviceHistoryResult" class="hs-body hs-scroll" aria-live="polite" tabindex="0" aria-label="History results"></div>
+      </section>
+      <section class="lg-block" id="feedingHistory">
+        <div class="hs-head">
+          <div><h3 class="lg-h">Feeding history</h3><p class="lg-sub">Portions per day or month, from reported completions. Gram amounts use your calibration where set.</p></div>
+          <div class="hs-tools" id="feedingHistoryTools"><label class="sr" for="historyDevice">Feeder</label><select id="historyDevice" class="lg-sel" data-change="fh-filter"></select><label class="sr" for="historyGroup">Group by</label><select id="historyGroup" class="lg-sel" data-change="fh-filter"><option value="day">Day</option><option value="month">Month</option></select></div>
+        </div>
+        <div id="feedingHistoryResult" class="hs-body" aria-live="polite"></div>
+      </section>
+    </div>
   </section>
   <section id="tab-pets" role="tabpanel" class="hidden">
     <div id="petsView">…</div>
@@ -131,7 +130,8 @@
         <h3 class="lg-h">Device logs</h3>
         <p class="lg-sub">The device's own <code>devRun.log</code>, uploaded here instead of to PetKit. Off until you turn on <b>Collect debug logs</b> on a device, and the device decides when to send one.</p>
         <div class="lg-bar lg-fields">
-          <div class="lg-field"><label for="devLogPick">Log file</label><select id="devLogPick" class="lg-sel" data-change="devlog-pick"></select></div>
+          <div class="lg-field"><label for="devLogDevice">Device</label><select id="devLogDevice" class="lg-sel" data-change="devlog-device"></select></div>
+          <div class="lg-field" id="devLogFileField" hidden><label for="devLogPick">Log file</label><select id="devLogPick" class="lg-sel" data-change="devlog-pick"></select></div>
           <div class="lg-field lg-fill"><label for="devLogGrep">Filter text</label><input id="devLogGrep" class="lg-inp" data-input="devlog-grep" autocomplete="off" spellcheck="false"></div>
           <span id="devLogCount" class="lg-count"></span>
           <a id="devLogDl" class="lg-btn" style="display:none"><span data-oicon="download"></span>Download</a>

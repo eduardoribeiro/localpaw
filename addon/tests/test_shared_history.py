@@ -14,7 +14,7 @@ from localpaw.events.store import EventStore
 from localpaw.http.server import create_app
 from localpaw.media.retention import RetentionConfig, sweep_all
 from localpaw.mqtt.bridge import MQTTBridge
-from localpaw.web.api.history import api_history
+from localpaw.web.api.history import api_history, api_history_types
 
 
 async def test_events_survive_pruning_and_correct_after_restart(tmp_path):
@@ -221,5 +221,35 @@ async def test_http_and_mqtt_reports_record_readings(event_store):
         await bridge._handle_event(device, "property", {"params": {"litter": {"percent": 30}}})
         rows = await event_store.query_history("readings", device_id=100)
         assert [(row["value"], row["source"]) for row in rows] == [(30, "mqtt"), (40, "http")]
+    finally:
+        await client.close()
+
+
+async def test_history_types_lists_what_the_filters_would_find(event_store):
+    ts = datetime(2026, 11, 30, 12).timestamp()
+    await event_store.upsert_event({"device_id": 1, "device_type": "t5", "event_type": "10",
+        "event_uid": "a:10", "ts": ts, "source": "http"})
+    await event_store.upsert_event({"device_id": 1, "device_type": "t5", "event_type": "10",
+        "event_uid": "b:10", "ts": ts + 1, "source": "http"})
+    await event_store.upsert_event({"device_id": 2, "device_type": "d4s", "event_type": "5",
+        "event_uid": "c:5", "ts": ts, "source": "http"})
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 40}, "mqtt", ts)
+    app = web.Application()
+    app["event_store"] = event_store
+    app.router.add_get("/api/history/{kind}/types", api_history_types)
+    client = TestClient(TestServer(app))
+    await client.start_server()
+    try:
+        everything = await (await client.get("/api/history/events/types")).json()
+        assert [t["value"] for t in everything["types"]].count("10") == 1  # one entry per code
+        assert {t["value"] for t in everything["types"]} == {"10", "5"}
+        assert all(t["label"].endswith(f"({t['value']})") for t in everything["types"])
+        # narrowed to a device, only its own types are offered
+        one = await (await client.get("/api/history/events/types", params={"device": "2"})).json()
+        assert [t["value"] for t in one["types"]] == ["5"]
+        readings = await (await client.get("/api/history/readings/types", params={"device": "1"})).json()
+        assert readings["types"] and all(t["value"] == t["label"] for t in readings["types"])
+        assert (await client.get("/api/history/events/types?start=bad")).status == 400
+        assert (await client.get("/api/history/nonsense/types")).status == 404
     finally:
         await client.close()

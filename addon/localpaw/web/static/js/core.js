@@ -109,4 +109,12 @@ function toast(msg) {
   t._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-export { BASE, api, esc, fmtTs, relTime, fmtBytes, copyText, toast };
+// How a device reads in a picker: its name, plus "#id" only when another device has the same name
+// (two unnamed feeders of one model), so the usual list is just names, like the concept's.
+function deviceLabeler(devices) {
+  const count = {};
+  for (const d of devices) count[d.name] = (count[d.name] || 0) + 1;
+  return d => (count[d.name] > 1 ? `${d.name} #${d.id}` : d.name);
+}
+
+export { BASE, api, esc, fmtTs, relTime, fmtBytes, copyText, toast, deviceLabeler };

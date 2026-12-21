@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.40.0
+
+- **The Activity page's History tab follows the design (LPW-188, design review LPW-176).** The page is the
+  concept's stack of blocks. The first holds the filters on one row, **Show** (Events or Readings), **Type**,
+  **From**, **To** and **Group by**, and they apply as you change them, so there is no "Show history" button.
+  The device filter is the **picker at the top right of the page**, which now stays visible on History
+  (it lists the Petlibro devices with kept history too), and a line under the filters says which device it
+  is on. Then comes the blue **Coverage is unknown** banner, a **Summary** block (periods are named "Today,
+  Fri 11 Dec", "Wed 9 Dec" or "Dec 2026"), an **Events** or **Readings** block with how many results it has
+  and a Download button, and **Feeding history**, whose Feeder and Group by are in its header and whose
+  rows carry a bar for the portions. The tables are one rounded frame with a sticky header and **load more as
+  you scroll** (ten rows show, the next 50 come when you reach the end), so Previous and Next are gone;
+  Download saves what is loaded. A provenance of "Receipt time" shows as an amber badge, and a time is
+  `12-21 14:48`, with the full date and seconds on hover. Feeding history now uses the same From and To as the
+  rest of the page instead of its own. The dropdowns follow the concept too: **Type** is a picker with "All
+  types" and the types that exist for the chosen device and dates (a new `GET /api/history/{events|readings}/types`
+  answers it; the history query itself is unchanged), **Device logs** picks a device instead of a file (a
+  second "Log file" picker shows only when a device has uploaded more than one), and every device picker
+  lists names only, with "#id" added just when two devices share a name. The Download icon says "Export as
+  received (JSON)".
+
 ## 3.39.0
 
 - **The Activity page's Logs tab follows the design (LPW-187, design review LPW-176).** The three parts are

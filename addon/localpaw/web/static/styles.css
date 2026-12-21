@@ -4636,6 +4636,9 @@ details.adv[open] > summary::before {
   font-size: 13px;
   font-weight: 600;
 }
+.lg-field[hidden] {
+  display: none;
+}
 .lg-fill {
   flex: 1;
   min-width: 200px;
@@ -4836,4 +4839,189 @@ body.hidehb #logView .l[data-hb='1'] {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/* ==== ACTIVITY HISTORY (LPW-188): the concept's History tab ==== */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.lg-icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: none;
+  color: var(--lp-text-2);
+}
+.hs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.hs-grid .lg-field .lg-sel,
+.hs-grid .lg-field .lg-inp {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.hs-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--lp-text-2);
+}
+.hs-banner {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--lp-info) 45%, transparent);
+  border-radius: var(--lp-r);
+  background: var(--lp-info-bg);
+  color: var(--lp-info);
+  font-size: 13px;
+}
+.hs-banner > span {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+.hs-banner .mdi {
+  width: 18px;
+  height: 18px;
+}
+.hs-banner b {
+  font-weight: 650;
+}
+.hs-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.hs-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hs-tools .lg-sel {
+  max-width: 220px;
+}
+.hs-body > .hs-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--lp-text-2);
+}
+.hs-body > .hs-note:last-child {
+  margin-bottom: 0;
+}
+.hs-tw {
+  overflow-x: auto;
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-r);
+}
+/* Ten rows, then it scrolls (and loads more): the head stays put. */
+.hs-iscroll {
+  max-height: calc(42px + 10 * 46px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hs-iscroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.hs-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hs-tbl th {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lp-line);
+  background: var(--lp-bg-2);
+  color: var(--lp-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.hs-tbl td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lp-line);
+  font-size: 13px;
+  vertical-align: top;
+}
+.hs-tbl tr:last-child td {
+  border-bottom: 0;
+}
+.hs-nowrap {
+  white-space: nowrap;
+}
+.hs-chart {
+  width: 30%;
+  min-width: 120px;
+}
+.hs-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--lp-bg-2);
+  overflow: hidden;
+}
+.hs-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lp-btn-bg);
+}
+.hs-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--lp-warn-bg);
+  color: var(--lp-warn);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hs-empty {
+  padding: 32px 16px;
+  border: 1px dashed var(--lp-line-strong, var(--lp-line));
+  border-radius: var(--lp-r);
+  text-align: center;
+}
+.hs-empty p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--lp-text-2);
+}
+@media (max-width: 960px) {
+  .hs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .hs-head {
+    flex-direction: column;
+  }
+  .hs-tools {
+    flex-wrap: wrap;
+  }
+  .hs-iscroll {
+    max-height: 60vh;
+  }
+}
+.lg-btn[hidden] {
+  display: none;
+}
+.hs-tools[hidden] {
+  display: none;
 }
