@@ -79,8 +79,6 @@ function show(group, view) {
       );
     });
   });
-  // The device dropdown narrows the Timeline and the Logs; the History page has its own pickers.
-  document.getElementById('actDevice').classList.toggle('hidden', v === 'history');
   // Devices needs an entry now: refreshes are skipped while the tab is
   // hidden, so coming back to it has to repaint rather than wait for a tick.
   VIEWS[v].load();

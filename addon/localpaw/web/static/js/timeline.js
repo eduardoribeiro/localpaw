@@ -3,6 +3,7 @@ import { BASE, api, esc } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
 import { setLogDevice, setLogDevices } from './log.js';
+import { setHistoryDevice } from './device-history.js';
 
 // ---------------- Timeline ----------------
 // How many cards a day shows before "Show N more", and how many each press adds.
@@ -371,6 +372,7 @@ function syncDeviceSelect(ds) {
 onChange('act-device', el => {
   setLogDevice(el.value);
   tlSetDevice(el.value);
+  setHistoryDevice();
 });
 
 // ---- search: narrows what is on the day, from the answer already in hand -----------------------
