@@ -39,6 +39,7 @@ globalThis.fetch = async url => {
   let result;
   if (parsed.pathname.endsWith('/devices')) result = [{id: 1, name: '<cat>'}];
   else if (parsed.pathname.endsWith('/cards')) result = [];
+  else if (parsed.pathname.endsWith('/types')) result = {types: [{value: '10', label: '<Toilet visit> (10)'}, {value: 'litter.level', label: 'litter.level'}]};
   else if (parsed.pathname.endsWith('/feeding-history')) result = {periods: []};
   else if (parsed.pathname.endsWith('/history-summary')) result = {periods: [{
     period: '2026-11-30', observed_toilet_visits: 1, observed_cleaning_completions: 2,
@@ -76,9 +77,11 @@ await flush();
 if (!requests.some(r => r.includes('history-summary') && r.includes('device=1'))) throw Error('summary not asked');
 if (!el('deviceHistorySummary').innerHTML.includes('Nov')) throw Error('summary not shown');
 if (!el('deviceHistoryHint').textContent.includes('<cat>')) throw Error('hint does not name the device');
+// the Type picker is filled from the API, escaped
+if (!el('deviceHistoryType').innerHTML.includes('&lt;Toilet visit&gt; (10)')) throw Error('types not offered');
 // Show, Type and the dates apply as they change, with no button
 el('deviceHistoryKind').value = 'readings';
-el('deviceHistoryType').value = 'litter.level';
+el('deviceHistoryType').value = 'litter.level';  // chosen from the picker
 trigger('change', 'change', 'hs-filter');
 await flush();
 if (!requests.some(r => r.includes('history/readings') && r.includes('type=litter.level') && r.includes('device=1')))

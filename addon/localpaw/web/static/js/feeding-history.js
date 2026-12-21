@@ -1,4 +1,4 @@
-import { api, esc } from './core.js';
+import { api, esc, deviceLabeler } from './core.js';
 import { onChange } from './delegate.js';
 
 let initialized = false;
@@ -13,8 +13,9 @@ async function initialize() {
     return;
   }
   const feeders = devices.filter(d => String(d.type).toLowerCase() === 'd4s');
+  const label = deviceLabeler(devices);
   $('historyDevice').innerHTML = feeders
-    .map(d => `<option value="${esc(d.id)}">${esc(d.name)} (#${esc(d.id)})</option>`)
+    .map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`)
     .join('');
   $('feedingHistoryTools').hidden = !feeders.length;
   if (!feeders.length) {

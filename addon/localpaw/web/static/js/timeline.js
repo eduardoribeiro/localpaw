@@ -1,5 +1,5 @@
 import { icon, outlineIcon } from './icons.js';
-import { BASE, api, esc } from './core.js';
+import { BASE, api, esc, deviceLabeler } from './core.js';
 import { onAction, onChange, onInput } from './delegate.js';
 import { mediaThumbs, observeLazyVideos, _has } from './media.js';
 import { setLogDevice, setLogDevices } from './log.js';
@@ -139,9 +139,9 @@ let PET_NAMES = new Map(),
 const FSETS = { kind: TL_KINDS, pet: TL_PETS, dev: TL_DEVS };
 const filterCount = () => TL_KINDS.size + TL_PETS.size + TL_DEVS.size;
 
-// The device a card belongs to reads "Name #id" in the Activity bar's picker, so the menu says the
-// same: two feeders of one model would otherwise be indistinguishable.
-const devLabel = d => `${d.name} #${d.id}`;
+// The device a card belongs to reads the same in the Activity bar's picker and in the menu: its name, and
+// "#id" too only when two devices share a name (see `deviceLabeler`).
+let devLabel = d => d.name;
 
 function menuItem(g, v, label) {
   return `<button type="button" role="menuitemcheckbox" class="fm-item" aria-checked="false" data-action="tl-fchk" data-g="${g}" data-v="${esc(v)}"><span class="fm-box">${outlineIcon('check')}</span><span>${esc(label)}</span></button>`;
@@ -357,6 +357,7 @@ function unmountTimeline() {
 }
 
 function syncDeviceSelect(ds) {
+  devLabel = deviceLabeler(ds);
   const sel = document.getElementById('actDevice');
   if (!sel) return;
   const opts =

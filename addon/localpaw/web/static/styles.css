@@ -4636,6 +4636,9 @@ details.adv[open] > summary::before {
   font-size: 13px;
   font-weight: 600;
 }
+.lg-field[hidden] {
+  display: none;
+}
 .lg-fill {
   flex: 1;
   min-width: 200px;

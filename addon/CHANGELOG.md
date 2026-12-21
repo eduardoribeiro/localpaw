@@ -14,8 +14,12 @@
   you scroll** (ten rows show, the next 50 come when you reach the end), so Previous and Next are gone;
   Download saves what is loaded. A provenance of "Receipt time" shows as an amber badge, and a time is
   `12-21 14:48`, with the full date and seconds on hover. Feeding history now uses the same From and To as the
-  rest of the page instead of its own. Nothing changes in what is recorded, in the totals or in the
-  history API.
+  rest of the page instead of its own. The dropdowns follow the concept too: **Type** is a picker with "All
+  types" and the types that exist for the chosen device and dates (a new `GET /api/history/{events|readings}/types`
+  answers it; the history query itself is unchanged), **Device logs** picks a device instead of a file (a
+  second "Log file" picker shows only when a device has uploaded more than one), and every device picker
+  lists names only, with "#id" added just when two devices share a name. The Download icon says "Export as
+  received (JSON)".
 
 ## 3.39.0
 

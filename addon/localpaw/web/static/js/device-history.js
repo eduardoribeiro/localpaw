@@ -1,5 +1,5 @@
 import { api, esc, toast } from './core.js';
-import { onAction, onChange, onInput } from './delegate.js';
+import { onAction, onChange } from './delegate.js';
 import { loadFeeding } from './feeding-history.js';
 
 // A page of rows is 50; the table loads the next one when it is scrolled near its end (the concept's
@@ -13,7 +13,6 @@ let requestNumber = 0;
 let loading = false;
 let rows = []; // what has been loaded for the current query, for Download
 const NAMES = {}; // device id -> name, for the Device column and the hint
-let searchTimer = null;
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -97,13 +96,35 @@ async function initialize() {
   updateHint();
 }
 
+// The Type picker offers what exists for the chosen device and dates, not a fixed list; a type that no
+// longer exists after a filter change falls back to "All types".
+async function refreshTypes() {
+  const sel = $('deviceHistoryType');
+  const params = new URLSearchParams();
+  for (const [key, value] of [
+    ['device', pickedDevice()],
+    ['start', $('deviceHistoryStart').value],
+    ['end', $('deviceHistoryEnd').value],
+  ]) {
+    if (value) params.set(key, value);
+  }
+  const answer = await api(`history/${$('deviceHistoryKind').value}/types?` + params);
+  const types = Array.isArray(answer.types) ? answer.types : [];
+  const keep = sel.value;
+  sel.innerHTML =
+    '<option value="">All types</option>' +
+    types.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join('');
+  sel.value = types.some(t => t.value === keep) ? keep : '';
+}
+
 async function startSearch() {
+  await refreshTypes();
   activeQuery = {
     kind: $('deviceHistoryKind').value,
     device: pickedDevice(),
     start: $('deviceHistoryStart').value,
     end: $('deviceHistoryEnd').value,
-    type: $('deviceHistoryType').value.trim(),
+    type: $('deviceHistoryType').value,
     group: $('deviceHistoryGroup').value,
   };
   offset = 0;
@@ -251,10 +272,6 @@ function download() {
 }
 
 onChange('hs-filter', () => startSearch());
-onInput('hs-type', () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(startSearch, 250);
-});
 onAction('device-history-download', download);
 
 /** The page's device picker changed: History follows it when it has been opened. */

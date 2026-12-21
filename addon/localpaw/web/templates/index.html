@@ -63,7 +63,7 @@
       <section class="lg-block" id="deviceHistory">
         <div class="hs-grid">
           <div class="lg-field"><label for="deviceHistoryKind">Show</label><select id="deviceHistoryKind" class="lg-sel" data-change="hs-filter"><option value="events">Events</option><option value="readings">Readings</option></select></div>
-          <div class="lg-field"><label for="deviceHistoryType">Type</label><input id="deviceHistoryType" class="lg-inp" data-input="hs-type" placeholder="Exact code or reading type" autocomplete="off" spellcheck="false"></div>
+          <div class="lg-field"><label for="deviceHistoryType">Type</label><select id="deviceHistoryType" class="lg-sel" data-change="hs-filter"><option value="">All types</option></select></div>
           <div class="lg-field"><label for="deviceHistoryStart">From</label><input id="deviceHistoryStart" class="lg-inp" type="date" data-change="hs-filter"></div>
           <div class="lg-field"><label for="deviceHistoryEnd">To</label><input id="deviceHistoryEnd" class="lg-inp" type="date" data-change="hs-filter"></div>
           <div class="lg-field"><label for="deviceHistoryGroup">Group by</label><select id="deviceHistoryGroup" class="lg-sel" data-change="hs-filter"><option value="day">Day</option><option value="month">Month</option></select></div>
@@ -78,7 +78,7 @@
       <section class="lg-block">
         <div class="hs-head">
           <h3 class="lg-h" id="deviceHistoryTitle">Events</h3>
-          <div class="hs-tools"><span class="lg-count" id="deviceHistoryCount" role="status"></span><button type="button" class="lg-btn lg-icon" id="deviceHistoryDownload" data-action="device-history-download" aria-label="Download these results" title="Download what is loaded" hidden><span data-oicon="download"></span></button></div>
+          <div class="hs-tools"><span class="lg-count" id="deviceHistoryCount" role="status"></span><button type="button" class="lg-btn lg-icon" id="deviceHistoryDownload" data-action="device-history-download" aria-label="Export as received (JSON)" title="Export as received (JSON)" hidden><span data-oicon="download"></span></button></div>
         </div>
         <div id="deviceHistoryResult" class="hs-body hs-scroll" aria-live="polite" tabindex="0" aria-label="History results"></div>
       </section>
@@ -130,7 +130,8 @@
         <h3 class="lg-h">Device logs</h3>
         <p class="lg-sub">The device's own <code>devRun.log</code>, uploaded here instead of to PetKit. Off until you turn on <b>Collect debug logs</b> on a device, and the device decides when to send one.</p>
         <div class="lg-bar lg-fields">
-          <div class="lg-field"><label for="devLogPick">Log file</label><select id="devLogPick" class="lg-sel" data-change="devlog-pick"></select></div>
+          <div class="lg-field"><label for="devLogDevice">Device</label><select id="devLogDevice" class="lg-sel" data-change="devlog-device"></select></div>
+          <div class="lg-field" id="devLogFileField" hidden><label for="devLogPick">Log file</label><select id="devLogPick" class="lg-sel" data-change="devlog-pick"></select></div>
           <div class="lg-field lg-fill"><label for="devLogGrep">Filter text</label><input id="devLogGrep" class="lg-inp" data-input="devlog-grep" autocomplete="off" spellcheck="false"></div>
           <span id="devLogCount" class="lg-count"></span>
           <a id="devLogDl" class="lg-btn" style="display:none"><span data-oicon="download"></span>Download</a>

@@ -118,3 +118,6 @@ def test_the_history_tab_is_the_concepts_blocks_with_scrolling_tables():
     assert "actDevice" in js and "c.kind === 'petlibro'" in js
     # the Feeding history block uses the page's date range
     assert "deviceHistoryStart" in _js("feeding-history.js")
+    # Type is a picker, Device logs picks a device, and pickers show names (an id only to tell two apart)
+    assert '<select id="deviceHistoryType"' in history and "history/${$('deviceHistoryKind').value}/types" in js
+    assert 'id="devLogDevice"' in html and "deviceLabeler" in _js("log.js") and "deviceLabeler" in _js("timeline.js")
