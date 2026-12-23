@@ -74,6 +74,8 @@ class Family:
     acks: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     #: May LocalPaw set this device's clock (LPW-110)? Only a feeder: what it feeds depends on its clock.
     sets_clock: bool = False
+    #: Controls a model of this family does not have: model -> control names. Nothing is built or sent for them.
+    unsupported: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _derive_fountain(readings: dict[str, Any]) -> dict[str, Any]:
@@ -86,6 +88,7 @@ FOUNTAIN = Family(
     decode_attributes=dockstream.decode_attributes,
     events={"WATER_CAP_EVENT": dockstream.decode_water_cap},
     derive=_derive_fountain,
+    unsupported={model: frozenset({"pump"}) for model in dockstream.NO_PUMP_MODELS},
     controls={
         "pump": Control("x-petlibro.pump", "pump_on", lambda v, i, r: dockstream.set_pump(bool(v), i),
                         _parse_switch, "switch"),

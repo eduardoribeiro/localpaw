@@ -199,7 +199,7 @@ class PetlibroRuntime:
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
                 readings["next_meal_at"] = nxt[0]
             out.append({
-                "serial": serial, "model": protocol.model_for_serial(serial) or "",
+                "serial": serial, "model": (st.model if st else "") or protocol.model_for_serial(serial) or "",
                 "enrolled": self.policy.is_enrolled(serial),
                 "online": bool(st and st.online and now - seen < ONLINE_SECONDS),
                 "last_seen": seen or None, "rssi": st.rssi if st else None,

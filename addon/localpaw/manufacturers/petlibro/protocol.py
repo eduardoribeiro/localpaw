@@ -23,7 +23,11 @@ MODELS: dict[str, str] = {
     "AF03": "PLAF203",                          # Granary camera feeder (no video)
     "AF04": "PLAF108",                          # Air feeder (beta)
 }
-FOUNTAIN_MODELS = frozenset({"PLWF106", "PLWF116", "PLWF305"})
+#: Models a serial prefix may ALSO speak on the wire. A `WF01` unit is sold as the 2.5 L Dockstream (PLWF105) and has been
+#: seen under both codes (Petlibro Local keeps the model a device actually reported, `wire_model`), so a topic naming
+#: either belongs to it. The list is fixed and short: a topic is still limited to the client's own serial.
+ALSO_SPEAKS: dict[str, tuple[str, ...]] = {"WF01": ("PLWF105",)}
+FOUNTAIN_MODELS = frozenset({"PLWF106", "PLWF116", "PLWF305", "PLWF105"})
 FEEDER_MODELS = frozenset({"PLAF301", "PLAF103", "PLAF109", "PLAF203", "PLAF108"})
 
 CHANNELS = frozenset({"heart", "event", "service", "ntp", "config", "system", "ota"})
@@ -40,6 +44,13 @@ class Refused(ValueError):
 def model_for_serial(serial: str) -> str | None:
     """The MQTT model for a serial number, from its four-character prefix; None if unknown."""
     return MODELS.get((serial or "").strip().upper()[:4])
+
+
+def models_for_serial(serial: str) -> tuple[str, ...]:
+    """Every model code a serial's topics may carry: the one `model_for_serial` gives, then any it also speaks."""
+    prefix = (serial or "").strip().upper()[:4]
+    primary = MODELS.get(prefix)
+    return () if primary is None else (primary, *ALSO_SPEAKS.get(prefix, ()))
 
 
 @dataclass(frozen=True)

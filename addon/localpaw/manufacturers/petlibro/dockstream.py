@@ -80,10 +80,26 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: The 2.5 L Dockstream (PLWF105) has no pump control: it reports none and the vendor app never sends one
+#: (Petlibro Local removed the switch for it, issue #50), so neither an entity nor a command exists for it.
+NO_PUMP_MODELS = frozenset({"PLWF105"})
+
+#: What the empty container weighs on the scale, in grams. The scale reads container plus water, and Petlibro Local
+#: measured about 599 g empty on a PLWF105 (and 620 g on a Dockstream 2) and takes 600 off. `reported`, one owner's figure.
+EMPTY_CONTAINER_G = 600
+
+
 def low_water(readings: dict[str, Any]) -> bool | None:
-    """Is the water below the device's own low level? `None` when either number is unknown (inferred, not confirmed)."""
+    """Is the water below the device's own low level? `None` when either number is unknown (inferred, not confirmed).
+
+    On a PLWF105 the level the device sends (500) can only be water, since its empty container alone weighs about 599 g, so
+    comparing it with the scale as it is would never call it low (upstream's issue: the alert could never go off); there the
+    container's weight is taken off the scale first. The Dockstream 2's level (1100) fits the scale as it is.
+    """
     grams, level = readings.get("water_grams"), readings.get("low_water_below_g")
     if isinstance(grams, (int, float)) and isinstance(level, int):
+        if readings.get("_model") == "PLWF105":
+            grams = max(0.0, grams - EMPTY_CONTAINER_G)
         return grams < level
     return None
 
