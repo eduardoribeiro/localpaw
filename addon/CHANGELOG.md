@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.52.0
+
+- **Dual-hopper feeders: an empty hopper's meals can come from the other one (LPW-199).** A D4S or D4SH has a new
+  switch, **Use Other Hopper When Empty**, **off by default** because the two hoppers often hold different food. When it
+  is on and exactly one hopper reads empty (`food1`/`food2` is 0) while the other does not, every meal's portions for
+  the empty hopper are added to the other in what the device is *given* (its schedule fetch, the schedule push and a
+  panel save). The schedule saved here is not touched, so refilling the hopper puts the plan back. When a hopper
+  empties or is refilled, or the switch is flipped, the device is told to fetch its schedule again, since it runs the
+  one it last fetched (today and tomorrow). An unknown reading never redirects, and neither does both hoppers being empty.
+  **Not redirected:** the manual Feed buttons, which name a hopper on purpose. Hardware-gated: it relies on the hopper
+  readings being right and on the feeder running the schedule it fetched (the D4S meal still needs confirming).
+
 ## 3.51.0
 
 - **Proxy mode: "Keep my feeding schedule", and the cloud can no longer push a schedule over MQTT (LPW-198).** The
