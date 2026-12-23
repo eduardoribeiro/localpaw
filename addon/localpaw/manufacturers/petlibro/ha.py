@@ -40,6 +40,14 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
                                                   "icon": "mdi:water-percent"}),
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
+    "water_today_ml": ("sensor", "Water today", {"unit_of_measurement": "mL", "state_class": "total_increasing",
+                                                  "icon": "mdi:cup-water"}),
+    "water_yesterday_ml": ("sensor", "Water yesterday", {"unit_of_measurement": "mL", "state_class": "measurement",
+                                                          "icon": "mdi:cup-water"}),
+    "drinks_today": ("sensor", "Drinks today", {"state_class": "total_increasing", "icon": "mdi:counter"}),
+    "last_drink": ("sensor", "Last drink", {"device_class": "timestamp", "icon": "mdi:clock-outline"}),
+    "last_drink_ml": ("sensor", "Last drink amount", {"unit_of_measurement": "mL", "state_class": "measurement",
+                                                       "icon": "mdi:cup-water"}),
     "charging": ("binary_sensor", "Charging", {"device_class": "battery_charging"}),
     "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
     "pet_detected": ("binary_sensor", "Pet detected", {"device_class": "occupancy", "icon": "mdi:cat"}),
@@ -65,7 +73,7 @@ FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected",
-                 "pump_on", "light_on", "low_water",
+                 "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source"),
 }
@@ -104,6 +112,11 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     if isinstance(readings.get("last_fed_at"), (int, float)) and not isinstance(readings["last_fed_at"], bool):
         try:
             out["last_fed"] = datetime.fromtimestamp(readings["last_fed_at"], timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            pass
+    if isinstance(readings.get("last_drink_at"), (int, float)) and not isinstance(readings["last_drink_at"], bool):
+        try:
+            out["last_drink"] = datetime.fromtimestamp(readings["last_drink_at"], timezone.utc).isoformat()
         except (OverflowError, OSError, ValueError):
             pass
     if isinstance(readings.get("next_meal_at"), (int, float)) and not isinstance(readings["next_meal_at"], bool):

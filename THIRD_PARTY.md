@@ -21,6 +21,8 @@ first.
 - Licence: MIT, copyright (c) 2026 Shawn McNeece
 - Pinned reference commit: `824ba30c4749709e307b176ca7ae0e03474a9e03` (2026-12-04,
   "Credit vggonz for v2026.12.2"); re-pin deliberately, never float.
+- Code adapted from it: `addon/localpaw/manufacturers/petlibro/water_cap.py` is `addon/app/water_cap.py` at
+  `e697f6d` (release v2026.12.5, 2026-12-22), repackaged with its logic and constants unchanged (LPW-194).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
   graded), and, when Petlibro support is implemented, protocol handling written against those notes with
   that project's handlers as the reference. Any file that contains code adapted from it says so in its header

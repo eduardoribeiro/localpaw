@@ -15,7 +15,7 @@ from datetime import timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import families, history, plans, protocol
+from localpaw.manufacturers.petlibro import drinks, families, history, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -85,6 +85,9 @@ class PetlibroRuntime:
         self.store = store
         self.history_ids = history.IdStore(f"{data_dir}/petlibro_history_ids.json")
         self.service.on_readings = self._sample
+        #: Finished drinks (`water_cap.Tracker`), kept so today's and yesterday's water can be summed.
+        self.drinks = drinks.DrinkLog(f"{data_dir}/petlibro_drinks.json")
+        self.service.on_drink = self._drink
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -109,6 +112,9 @@ class PetlibroRuntime:
             async def route(topic: str, payload: bytes) -> None:
                 await exporter.handle_command(topic, payload, self.command)
             publisher.add_command_route("localpaw/petlibro/", "localpaw/petlibro/+/cmd/+", route)
+
+    def _drink(self, serial: str, drink: dict[str, Any]) -> None:
+        self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time())
 
     async def _sample(self, st: DeviceState, fresh: set[str]) -> None:
         await history.record_readings(self.store, self.history_ids, st.serial, st.model, st.readings, fresh)
@@ -183,6 +189,8 @@ class PetlibroRuntime:
             st: DeviceState | None = self.service.devices.get(serial)
             seen = st.last_seen if st else 0.0
             readings = dict(st.readings) if st else {}
+            if serial in self.service.trackers or self.drinks.known(serial):
+                readings.update(self.drinks.figures(serial, self.tz, now))  # figures roll over at local midnight
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
                 readings["next_meal_at"] = nxt[0]
             out.append({
