@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.50.1
+
+- **The feeding-schedule entity in Home Assistant fits its 255 characters, and saving from HA no longer erases queued
+  feeds (LPW-192, from upstream petkit-local PRs #69 and #77).** HA caps a text entity at 255 characters and, past that,
+  shows "unknown" and logs a warning on every publish; the stored schedule carries each group twice (`it` and its
+  `itemJsonString`) plus bookkeeping, so a handful of meals already overflowed it. A **D4** (and the other single-hopper
+  feeders that store portions) now shows `07:00=1, 18:30=2` (`none` when empty) and takes the same on save; a bare
+  `07:00` is one portion. Other feeders (dual-hopper, D4H) get a compact JSON of just `re` and `it`, cut to whole
+  groups if it would still overflow. A save from HA is **merged over what is stored**, so `deferred` (queued one-off
+  feeds) and the rest of what the view hides survive it; before, any save from HA replaced the whole schedule. A blank or
+  malformed compact save, or non-JSON on a model that takes JSON, is refused and leaves the schedule alone. A save from
+  the panel now refreshes the HA entity. The entity's key and value path are unchanged.
+
 ## 3.50.0
 
 - **Petlibro feeders: food, door, battery and power source, and how the last feed went (LPW-196, parity with Petlibro
