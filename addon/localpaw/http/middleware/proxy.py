@@ -95,6 +95,18 @@ def _reports_a_local_log_upload(request: web.Request, config: dict) -> bool:
     return bool(bucket) and key.startswith(bucket)
 
 
+def _owns_feed_schedule(endpoint: str, device) -> bool:
+    """Whether the device's `dev_feed_get` is answered by US even in proxy mode.
+
+    Once a feeding schedule has been saved here it is the one the owner edits, and the cloud's
+    answer to a device it knows is an EMPTY one (`{"schedule": [], "latest": []}`, captured on a
+    registered D4S): serving that replaced the saved meals on every poll and nothing ever
+    dispensed. A device with no schedule saved here keeps whatever the cloud says, so proxy mode
+    still shows a cloud-managed feeder as it is.
+    """
+    return endpoint == "dev_feed_get" and bool(device.config.get("feed_schedule"))
+
+
 def _is_heartbeat(path: str) -> bool:
     """Whether this path is one of the three heartbeat routes.
 
@@ -260,7 +272,8 @@ async def proxy_middleware(request: web.Request, handler: Handler) -> web.Stream
         await _record_exchange(request, device, exchange, body=body, local=local)
         _note_outcome(request, exchange)
 
-        if request.path.rstrip("/").rsplit("/", 1)[-1] in LOCAL_ONLY_ENDPOINTS:
+        endpoint = request.path.rstrip("/").rsplit("/", 1)[-1]
+        if endpoint in LOCAL_ONLY_ENDPOINTS or _owns_feed_schedule(endpoint, device):
             return local
 
         if not exchange.usable:

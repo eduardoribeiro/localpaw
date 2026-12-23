@@ -29,7 +29,7 @@ from localpaw.devices.state_parsers import (
 )
 from localpaw.events.normalize import clear_completed_t4_calibration
 from localpaw.manufacturers.petkit.readings import record_report_readings
-from localpaw.http.handlers._common import device_id, request_device
+from localpaw.http.handlers._common import device_id, mark_online, request_device
 from localpaw.utils.capture import capture_record
 from localpaw.utils.const import DEVICE_TYPES_STATE_REPORT_LOCAL_TIME
 from localpaw.utils.timeutil import cloud_timestamp
@@ -155,7 +155,7 @@ async def handle_state_report(request: web.Request) -> web.Response:
         await record_report_readings(request.app.get("event_store"), device, parsed, "http")
         device.last_state_report = time.time()
         device.note_state_update(device.last_state_report)
-        device.online = True
+        await mark_online(request, device)
         log.info("State report from %s (id=%d): %d state keys", device.device_type, device.petkit_id, len(device.state))
         registry.mark_dirty()
 

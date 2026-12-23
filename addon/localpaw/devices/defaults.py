@@ -313,6 +313,10 @@ def schedule_targets(device: Device) -> list[dict[str, Any]]:
             # Decided here rather than in the browser, next to the set that
             # already answers this question for `feed_realtime`.
             "dual": device.device_type in DEVICE_TYPES_FEEDER_DUAL,
+            # When this schedule was last saved, and when the device last asked for it
+            # (`dev_feed_get`): the one proof available that a save arrived over HTTP.
+            "saved_at": device.config.get("feed_saved_at"),
+            "served_at": device.config.get("feed_served_at"),
             # Which key a meal's amount goes in: `a` (raw device unit) on a
             # D4H, `a1` (portions) everywhere else. Wrong key, no food.
             "amount_key": "a" if device.device_type in DEVICE_TYPES_FEEDER_SCHEDULE_A

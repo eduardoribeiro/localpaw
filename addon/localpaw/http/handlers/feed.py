@@ -336,6 +336,9 @@ async def handle_feed_get(request: web.Request) -> web.Response:
         })
 
     feed = device.config["feed_schedule"]
+    # When the device last took the schedule, for the panel's badge (`devices/defaults.py`). Kept
+    # in memory until the next registry save: a poll must not write the disk.
+    device.config["feed_served_at"] = time.time()
     if not isinstance(feed, dict):
         return web.json_response({"result": feed})
 
