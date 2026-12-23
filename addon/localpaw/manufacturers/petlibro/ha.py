@@ -42,6 +42,11 @@ _FEEDER: dict[str, Entity] = {
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
     "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
     "last_feed_source": ("sensor", "Last feed source", {"icon": "mdi:account-clock"}),
+    "volume": ("number", "Volume", {"min": 0, "max": 100, "step": 1, "mode": "slider", "icon": "mdi:volume-high",
+                                    "entity_category": "config"}),
+    "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
+    "display_on": ("switch", "Display", {"icon": "mdi:monitor"}),
+    "buttons_locked": ("switch", "Buttons lock", {"icon": "mdi:lock", "entity_category": "config"}),
     # Upkeep (the One RFID and the Granary): kept here, see `maintenance.FEEDER_ITEMS`.
     **{f"{item}_days": ("sensor", f"{label} days remaining",
                         {"unit_of_measurement": "d", "state_class": "measurement", "entity_category": "diagnostic",
@@ -120,14 +125,15 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
-               "low_food", "door_open", "on_ac_power", "on_battery",
+               "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
-CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule"}
+CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
+              "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
-WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+WRITABLE = {"volume": "volume", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.

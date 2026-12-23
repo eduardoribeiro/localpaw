@@ -602,7 +602,7 @@ async def test_a_feeder_is_recognised_but_decodes_nothing_and_accepts_no_fountai
     await svc.handle(*beat(0, FEEDER, FEEDER_MODEL))
     await svc.handle(t("event", serial=FEEDER, model=FEEDER_MODEL), body(cmd="ATTR_PUSH_EVENT", waterStopSwitch=0,
                                                                        currentWeight=5, lightSwitch=1))
-    assert {k for k in svc.devices[FEEDER].readings} <= {"clock_offset_s"}, "no fountain reading is invented for a feeder"
+    assert {k for k in svc.devices[FEEDER].readings} <= {"clock_offset_s", "indicator_on"}, "no fountain reading is invented for a feeder (a feeder's own light is its own reading)"
 
     async def publish(topic, payload):
         raise AssertionError("nothing may be sent to a feeder for a fountain control")

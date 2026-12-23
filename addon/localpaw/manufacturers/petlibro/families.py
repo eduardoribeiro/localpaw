@@ -116,10 +116,26 @@ def _parse_portions(text: str) -> Any:
     return int(number) if 0 < number < 1000 and number == int(number) else None
 
 
+def _parse_volume(text: str) -> Any:
+    try:
+        number = float(text.strip())
+    except ValueError:
+        return None
+    return int(number) if 0 <= number <= 100 and number == int(number) else None
+
+
 FEEDER = Family(
     "feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=feeder.decode_attributes, derive=feeder.derive,
     controls={"feed_now": Control("x-petlibro.feed-now", "feed_now", feeder.feed_now, _parse_portions,
-                                  actuator=True)},
+                                  actuator=True),
+              "volume": Control("x-petlibro.volume", "volume", feeder.set_volume, _parse_volume),
+              "indicator_light": Control("x-petlibro.indicator-light", "indicator_on", feeder.set_indicator_light,
+                                         _parse_switch, "switch"),
+              "buttons_lock": Control("x-petlibro.buttons-lock", "buttons_locked", feeder.set_buttons_lock,
+                                      _parse_switch, "switch"),
+              "display": Control("x-petlibro.display", "display_on", feeder.set_display, _parse_switch, "switch")},
+    unsupported={model: feeder.ALL_CONTROLS - feeder.CONTROLS_OF.get(model, frozenset())
+                 for model in protocol.FEEDER_MODELS},
     events={cmd: feeder.decode_grain_output for cmd in feeder.ACKED_EVENTS},
     acks=feeder.ACKED_EVENTS, sets_clock=True,
 )
