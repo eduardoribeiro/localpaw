@@ -24,3 +24,5 @@ not yet implemented) or `superseded`.
 | [0015](0015-bluetooth-routes.md) | Bluetooth accessories: through Home Assistant, the LocalPaw base, or the relay | proposed |
 | [0016](0016-home-assistant-sign-in.md) | Sign in to the panel and MCP through Home Assistant | proposed; supersedes the token-only part of 0011 for installs with HA |
 | [0017](0017-display-preferences-and-calibration.md) | Display preferences and portion calibration | proposed |
+| [0018](0018-panel-design-system.md) | Panel design system | accepted |
+| [0019](0019-notifications.md) | A notification layer shared by every manufacturer | proposed |
