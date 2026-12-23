@@ -2,7 +2,7 @@
 
 ## 3.52.1
 
-- **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-203).** Settings that never go to the
+- **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-204).** Settings that never go to the
   device (**Use Other Hopper When Empty**, the Feed button portions) are saved here with no device reply, and nothing
   republished the device's state, so HA kept showing the old value (the hopper switch read off after being turned on in
   the panel) until something else triggered a publish. The panel now republishes right after saving.
