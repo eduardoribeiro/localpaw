@@ -196,6 +196,9 @@ class PetlibroRuntime:
             if st is not None and (family := families.family_of(protocol.model_for_serial(serial))) is not None \
                     and family.name == "fountain":
                 readings.update(self.maintenance.figures(serial, readings.get("filter_due_ms"), now))
+            if (st.model if st else "") in maintenance.FEEDER_UPKEEP_MODELS or \
+                    protocol.model_for_serial(serial) in maintenance.FEEDER_UPKEEP_MODELS:
+                readings.update(self.maintenance.feeder_figures(serial, now))
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
                 readings["next_meal_at"] = nxt[0]
             out.append({
@@ -246,6 +249,20 @@ class PetlibroRuntime:
         def answer(state: str, detail: str, **more: Any) -> dict[str, Any]:
             return {"state": state, "detail": detail, "control": control, "serial": serial, **more}
 
+        item = next((i for i in maintenance.FEEDER_ITEMS if control in (f"mark_{i}", f"{i}_interval")), None)
+        if item is not None:
+            model = protocol.model_for_serial(serial)
+            st = self.service.devices.get(serial)
+            if model not in maintenance.FEEDER_UPKEEP_MODELS and (st.model if st else "") not in maintenance.FEEDER_UPKEEP_MODELS:
+                return answer("rejected", f"this feeder has no {item} upkeep")
+            try:
+                if control == f"mark_{item}":
+                    self.maintenance.mark_item(serial, item, now)
+                    return answer("applied", "recorded here; nothing is sent to the device")
+                days = self.maintenance.set_item_interval(serial, item, value)
+                return answer("applied", f"{item} interval set to {days} days; kept here")
+            except ValueError as exc:
+                return answer("rejected", str(exc))
         if family is None or family.name != "fountain":
             return answer("rejected", "only a fountain has filter and cleaning upkeep")
         try:
