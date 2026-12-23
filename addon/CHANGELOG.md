@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.54.1
+## 3.54.2
 
 - **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-204).** Settings that never go to the
   device (**Use Other Hopper When Empty**, the Feed button portions) are saved here with no device reply, and nothing
