@@ -461,6 +461,11 @@ async def api_send_command(request: web.Request) -> web.Response:
             return web.json_response({"error": str(exc)}, status=400)
         reg.save()
         if result is None:
+            # A local-only setting has no device echo to trigger a publish, so HA
+            # would keep showing the old value until something else republished.
+            ha_publisher = request.app.get("ha_publisher")
+            if ha_publisher is not None:
+                await ha_publisher.publish_state(d)
             hub.record_command(d.petkit_id, "local", f"{ent.key}={body.get('value')}")
             return web.json_response({"ok": True, "delivered": "local", "entity": ent.key})
         suffix, envelope = result

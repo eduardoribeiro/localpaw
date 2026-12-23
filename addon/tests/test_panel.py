@@ -577,6 +577,30 @@ async def test_command_entity_setting_updates_and_queues():
         await c.close()
 
 
+async def test_local_setting_from_panel_is_republished_to_ha():
+    """A panel write to a LocalPaw-only setting has no device echo, so HA stayed on the old value."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="d4s", serial_number="SN")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    published = []
+
+    class FakePublisher:
+        async def publish_state(self, device):
+            published.append((device.petkit_id,
+                              dict(device.config.get("local") or {}).get("hopperFallback")))
+
+    app["ha_publisher"] = FakePublisher()
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/devices/1/command",
+                         data=json.dumps({"entity": "hopper_fallback", "value": "ON"}))
+        out = await r.json()
+        assert out["ok"] and out["delivered"] == "local"
+        assert published == [(1, 1)]
+    finally:
+        await c.close()
+
+
 async def test_settings_live_update_mutates_shared_config():
     # The panel edits the SAME dict the device-facing handlers read, so a proxy
     # toggle takes effect with no restart.
