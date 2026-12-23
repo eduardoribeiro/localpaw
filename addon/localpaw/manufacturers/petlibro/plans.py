@@ -120,6 +120,13 @@ def utc_form(meal: Meal, tz: tzinfo, reference: date) -> list[tuple[str, tuple[i
 PLAN_ID_BASE = 5_000_000
 
 
+def plan_id_of(meals: list[Meal], meal: Meal) -> int | None:
+    """The `planId` `wire_items` gives `meal` (its first entry: a week across a daylight-saving change adds
+    `+1` for the second), or None if it is disabled or not in `meals`. Ids of one meal share `id // 10`."""
+    enabled = [m for m in meals if m.enabled]
+    return PLAN_ID_BASE + enabled.index(meal) * 10 if meal in enabled else None
+
+
 def wire_items(meals: list[Meal], tz: tzinfo, reference: date, sync_ms: int) -> list[dict[str, Any]]:
     """The meals as `FEEDING_PLAN_SERVICE` items (`reported`, never seen by LocalPaw on a feeder): enabled meals only,
     `executionTime` in UTC, `repeatDay` the **UTC** weekdays as 1 (Monday) to 7 (Sunday) (ours are 0 to 6),
@@ -142,6 +149,9 @@ class PlanStore:
     def __init__(self, path: str) -> None:
         self._path = path
         self._plans: dict[str, list[Meal]] = {}
+        #: What was last acknowledged by each feeder, as a digest of the plan: the plan is on the device only while
+        #: this still equals the stored plan's digest, so any edit makes it unknown again until it is re-sent.
+        self._sent: dict[str, str] = {}
         self._load()
 
     def _load(self) -> None:
@@ -153,13 +163,15 @@ class PlanStore:
             for serial, meals in (data.get("plans") or {}).items():
                 self._plans[str(serial)] = [
                     Meal(m["at"], tuple(m["days"]), int(m["portions"]), bool(m.get("enabled", True))) for m in meals]
+            sent = data.get("sent")
+            self._sent = {str(k): str(v) for k, v in sent.items()} if isinstance(sent, dict) else {}
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             log.warning("Petlibro feeding plans at %s could not be read (%s); starting with none", self._path, exc)
             self._plans = {}
 
     def _save(self) -> None:
         atomic_write_text(self._path, json.dumps(
-            {"plans": {s: [m.as_dict() for m in ms] for s, ms in self._plans.items()}}, indent=1))
+            {"plans": {s: [m.as_dict() for m in ms] for s, ms in self._plans.items()}, "sent": self._sent}, indent=1))
 
     def get(self, serial: str) -> list[Meal] | None:
         """The stored plan, or None if none was ever stored (an empty plan is a plan: it says no meals)."""
@@ -179,5 +191,26 @@ class PlanStore:
             raise
 
     def forget(self, serial: str) -> None:
+        self._sent.pop(serial, None)
         if self._plans.pop(serial, None) is not None:
             self._save()
+
+    @staticmethod
+    def _digest(meals: list[Meal]) -> str:
+        return json.dumps([m.as_dict() for m in meals], sort_keys=True)
+
+    def mark_sent(self, serial: str) -> None:
+        """The feeder acknowledged the stored plan: from now on it is what the feeder holds."""
+        meals = self._plans.get(serial)
+        if meals is None:
+            return
+        self._sent[serial] = self._digest(meals)
+        try:
+            self._save()
+        except OSError as exc:
+            log.warning("Petlibro plan acknowledgement for %s could not be saved: %s", serial, exc)
+
+    def is_sent(self, serial: str) -> bool:
+        """True only if the plan now stored is exactly the one the feeder last acknowledged."""
+        meals = self._plans.get(serial)
+        return meals is not None and self._sent.get(serial) == self._digest(meals)

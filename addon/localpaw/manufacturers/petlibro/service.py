@@ -16,12 +16,12 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import tzinfo
+from datetime import datetime, tzinfo
 from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, families, protocol, water_cap
+from localpaw.manufacturers.petlibro import clock, families, feeder, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -59,6 +59,12 @@ class DeviceState:
     clock_note: str = ""
     clock_corrected_at: float = 0.0
     clock_code: str = ""
+    #: Corrections sent without the clock coming right, when one was first held, and when to try again.
+    clock_tries: int = 0
+    clock_held_since: float = 0.0
+    clock_backoff_until: float = 0.0
+    #: Scheduled dispenses seen: (our clock, the plan id the feeder named). Lost on a restart, which only holds more.
+    fed: list[tuple[float, int]] = field(default_factory=list)
 
 
 def _same(reported: Any, expected: Any) -> bool:
@@ -73,6 +79,21 @@ def _advance(receipt: CommandReceipt, state: CommandState, **kw: Any) -> None:
     receipt.advance(state, **kw)
     log.info("Petlibro command %s %s: %s -> %s (%s)", receipt.request_id[:8],
              receipt.device.native_id, before.value, state.value, kw.get("detail", ""))
+
+
+#: A slow clock is held back for a meal it would skip for at most this long, then set anyway and the skipped meal
+#: logged (the meal fires late meanwhile). A fast clock is never forced: waiting only costs a wrong clock, jumping back
+#: can feed a meal twice (Petlibro Local, LPW-110).
+CLOCK_SLOW_HOLD_MAX = 3600.0
+#: A meal counts as fed when a scheduled dispense with its plan id came from a couple of minutes early (a fast clock)
+#: to as late as a held slow clock can make it.
+SERVED_EARLY = 120.0
+SERVED_LATE = CLOCK_SLOW_HOLD_MAX + 900.0
+#: Corrections that did not fix the clock before the device is left alone for a while.
+CLOCK_MAX_TRIES = 3
+CLOCK_BACKOFF = 3600.0
+#: How many scheduled dispenses are remembered per feeder.
+FED_KEPT = 50
 
 
 class Service:
@@ -103,6 +124,14 @@ class Service:
         #: `(serial, from_s, to_s) -> bool | None`: is a scheduled feed inside that stretch of true time? None means
         #: the schedule is not known, which holds every correction (no feeder plan is kept here yet).
         self.feeds_between: Callable[[str, float, float], bool | None] = lambda serial, a, b: None
+        #: The feeder's meals in a stretch of epoch seconds as (time, plan id), or None when the plan the feeder holds
+        #: is not known to LocalPaw (set by the runtime; it supersedes `feeds_between` and lets a meal already fed
+        #: stop holding a correction).
+        self.planned_feeds: Callable[[str, float, float], list[tuple[float, int]] | None] | None = None
+        #: The `FEEDING_PLAN_SERVICE` items to answer a feeder's request for its plan with, or None to leave it alone.
+        self.plan_wire: Callable[[str], list[dict[str, Any]] | None] | None = None
+        #: Called with the serial when a feeder acknowledges a plan we sent.
+        self.on_plan_acked: Callable[[str], None] | None = None
 
     async def publish_raw(self, topic: str, body: bytes) -> None:
         """Publish one already-built message to a device. Only proxy mode's relay uses this, after its allowlist."""
@@ -179,6 +208,44 @@ class Service:
         self._pending[msg_id] = _Pending(receipt, serial, spec.key, on, now)
         return receipt
 
+    async def send_plan(self, serial: str, items: list[dict[str, Any]]) -> CommandReceipt:
+        """Replace a feeder's whole plan with `items` (`plans.wire_items`; `reported`, unseen on a feeder). Always
+        returns a receipt. Refused unless the feeder is connected and heard from in the last five minutes, and an
+        empty plan is never sent (it would erase the feeder's schedule). The device's `code` 0 reply is its evidence."""
+        now = self._clock()
+        st = self.devices.get(serial)
+        family = families.family_of(st.model) if st else None
+        request = CommandRequest(device=DeviceIdentity("petlibro", serial), capability="x-petlibro.feeding-plan",
+                                 action=f"feeding_plan:{len(items)} entries", arguments={"entries": len(items)},
+                                 issued_at=now)
+        receipt = CommandReceipt.for_request(request)
+        if self.command_log is not None:
+            self.command_log.record(receipt)
+
+        def refuse(why: str) -> CommandReceipt:
+            _advance(receipt, CommandState.REJECTED, at=now, detail=why)
+            return receipt
+
+        if st is None or family is None or not family.sets_clock:
+            return refuse("not a connected Petlibro feeder")
+        if not st.online or now - st.last_seen > 300:
+            return refuse("the device has not been heard from in the last five minutes")
+        if self._publish is None:
+            return refuse("LocalPaw's Petlibro broker is not connected")
+        msg_id = self._msg_id()
+        try:
+            topic, body = protocol.topic(st.model, serial, "service", SUB), feeder.plan_message(items, msg_id)
+            self._debug_out(topic, body)
+            await self._publish(topic, body)
+        except protocol.Refused as exc:
+            return refuse(str(exc))
+        except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
+            _advance(receipt, CommandState.FAILED, at=now, transport="mqtt", detail=f"publish failed: {type(exc).__name__}")
+            return receipt
+        _advance(receipt, CommandState.SENT, at=now, transport="mqtt", detail="published; the feeder has not answered yet")
+        self._pending[msg_id] = _Pending(receipt, serial, "feeding_plan", None, now)
+        return receipt
+
     def _settle(self, msg: dict[str, Any], st: DeviceState | None, fresh: set[str]) -> list[Reply]:
         """Turn device evidence into receipt states. Returns the replies to publish.
 
@@ -195,6 +262,11 @@ class Service:
             code = msg["code"]
             if code == 0 and pending.receipt.state == CommandState.SENT:
                 _advance(pending.receipt, CommandState.ACKNOWLEDGED, at=now, detail="the device accepted it (code 0)")
+                if pending.key == "feeding_plan":
+                    if self.on_plan_acked is not None:
+                        self.on_plan_acked(pending.serial)
+                    del self._pending[msg_id]  # a plan has no report to confirm it against: the device's answer is it
+                    return out
                 if (ask := self.request_state(pending.serial)) is not None:
                     out.append(ask)  # the quickest evidence of the effect is the device's own report
             elif code != 0 and not pending.receipt.is_terminal:
@@ -273,14 +345,38 @@ class Service:
             await self._on_update(st)
         return out
 
+    def _served(self, st: DeviceState, at: float, plan_id: int, now: float) -> bool:
+        """Whether the feeder already dispensed the meal at `at` (matched by plan id: a dispense with none can be a
+        press of its own button, and taking that for the meal would skip the real one)."""
+        return any(pid // 10 == plan_id // 10 and at - SERVED_EARLY <= d <= min(now, at + SERVED_LATE)
+                   for d, pid in st.fed)
+
+    def _crossing(self, st: DeviceState, offset: float, now: float, start: float, end: float,
+                  feeder: bool) -> tuple[bool | None, list[float]]:
+        """Whether a jump from the device's clock to ours would skip or repeat a meal, and which meals it would skip."""
+        if not feeder:
+            return None, []
+        planned = self.planned_feeds(st.serial, start, end) if self.planned_feeds is not None else None
+        if planned is None:
+            return self.feeds_between(st.serial, start, end), []
+        if offset < 0:  # slow: a meal already fed would be fed again by holding, so only meals not yet fed count
+            meals = [t for t, pid in planned if not self._served(st, t, pid, now)]
+        else:  # fast: jumping back replays the stretch, so a meal in it, or one just dispensed, would repeat
+            meals = [t for t, _ in planned]
+            if not meals and any(d >= now - (offset + 60) for d, _ in st.fed):
+                return True, []
+        return bool(meals), meals
+
     def _check_clock(self, ref: protocol.TopicRef, st: DeviceState, msg: dict[str, Any],
                      changed: bool) -> tuple[bool, list[Reply]]:
         """Measure the device's clock from a heartbeat's `ts` and, for a feeder only, set it right when that is safe.
 
         The offset is shown for every model (a diagnostic, read only). A correction is the time answer sent without
         being asked (`inferred`: that a device accepts it unasked is not confirmed), and goes only to a feeder, only
-        past 30 s, only when no scheduled feed lies in between, and at most once in ten minutes. A fountain is never
-        sent one: nothing is sent to it unasked.
+        past 30 s, only when no meal it has not yet fed lies in between, and at most once in ten minutes. A slow
+        clock held for a meal is set anyway after an hour (the meal then fires late, never skipped meanwhile); a fast
+        one is never forced. Three corrections that do not take leave the device alone for an hour. A fountain is
+        never sent one: nothing is sent to it unasked.
         """
         now = self._clock()
         offset = clock.offset_seconds(msg.get("ts"), now)
@@ -291,10 +387,20 @@ class Service:
             st.readings["clock_offset_s"] = rounded
             changed = True
         family = families.family_of(st.model)
-        feeder = bool(family and family.sets_clock)
+        is_feeder = bool(family and family.sets_clock)
         start, end = clock.crossed_window(offset, now)
-        verdict = clock.decide(offset, self.feeds_between(st.serial, start, end) if feeder else None,
-                               correctable=feeder)
+        crossed, meals = self._crossing(st, offset, now, start, end, is_feeder)
+        verdict = clock.decide(offset, crossed, correctable=is_feeder)
+        if verdict.action == "ok":
+            st.clock_tries, st.clock_held_since = 0, 0.0
+        if verdict.code == "feed-between" and offset < 0:
+            st.clock_held_since = st.clock_held_since or now
+            if now - st.clock_held_since > CLOCK_SLOW_HOLD_MAX:
+                when = ", ".join(datetime.fromtimestamp(t, self._tz).strftime("%H:%M") for t in meals if t <= now)
+                verdict = clock.Decision("correct", f"clock {abs(offset):.0f} s behind; held for an hour, so set now"
+                                         + (f" and the {when} feed is skipped" if when else ""), "correct-held")
+        elif verdict.code != "feed-between":
+            st.clock_held_since = 0.0
         st.clock_note = verdict.reason
         if verdict.code != st.clock_code:  # the line is written when the reason changes, not each time the seconds do
             st.clock_code = verdict.code
@@ -303,8 +409,14 @@ class Service:
         # A wall clock that stepped back (NTP on this host) gives a negative gap; that counts as time passed, so the
         # cooldown can never wedge.
         recent = 0 <= now - st.clock_corrected_at < clock.MIN_BETWEEN_CORRECTIONS
-        if verdict.action != "correct" or recent:
+        if verdict.action != "correct" or recent or now < st.clock_backoff_until:
             return changed, []
+        if st.clock_tries >= CLOCK_MAX_TRIES:
+            st.clock_tries, st.clock_backoff_until = 0, now + CLOCK_BACKOFF
+            log.info("Petlibro %s: %d corrections did not set its clock; leaving it alone for an hour",
+                     st.serial, CLOCK_MAX_TRIES)
+            return changed, []
+        st.clock_tries += 1
         st.clock_corrected_at = now
         log.info("Petlibro %s: setting its clock (%s)", st.serial, verdict.reason)
         return changed, [(protocol.topic(ref.model, ref.serial, "ntp", SUB), protocol.ntp_answer(self._tz, now_ms=int(now * 1000)))]
@@ -335,6 +447,15 @@ class Service:
             # The reply to our state request arrives on the event channel, attributes at the top level (seen on
             # a Dockstream 2 Cordless, 2026-12-07).
             return self._attributes(st, msg), []
+        if cmd == "GET_FEEDING_PLAN_EVENT":
+            # The feeder asks for its plan (on boot or reconnect). It is answered only from a plan the owner stored
+            # here; with none, nothing is said and the feeder keeps the plan it already holds.
+            items = self.plan_wire(st.serial) if self.plan_wire is not None else None
+            if not items:
+                return False, []
+            log.info("Petlibro %s asked for its feeding plan: answering with %d entries", st.serial, len(items))
+            return False, [(sub, protocol.message("GET_FEEDING_PLAN_EVENT", msg_id=msg.get("msgId"), code=0,
+                                                  plans=items))]
         family = families.family_of(st.model)
         if family is not None and isinstance(cmd, str) and cmd in family.events:
             if cmd == "WATER_CAP_EVENT":
@@ -343,6 +464,11 @@ class Service:
             completed = fresh.pop("feed_completed", False)
             if completed:
                 st.readings["last_fed_at"] = self._clock()  # our clock: the device's may be wrong (LPW-110)
+                if fresh.get("last_feed_source") == "scheduled":
+                    plan_id = msg.get("planId")
+                    st.fed.append((self._clock(), plan_id if isinstance(plan_id, int) and not isinstance(plan_id, bool)
+                                   else -10))
+                    del st.fed[:-FED_KEPT]
             if fresh.get("last_feed_source") == "feed now":
                 self._settle_feed(st.serial, completed)
             st.readings.update(fresh)

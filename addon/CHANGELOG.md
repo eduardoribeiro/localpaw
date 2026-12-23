@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.56.0
+
+- **Petlibro feeders: the plan the feeder holds is now known, so its clock can be set safely (LPW-110).** LocalPaw
+  measured a feeder's clock but could never correct it: the plan stored here was only shown, never sent, so it could
+  not tell which meals a jump would skip or repeat. Now **`POST /api/petlibro/plan/send {serial}`** sends the stored
+  plan to the feeder (replacing the one it holds; an explicit act, never a side effect of storing), the feeder's own
+  request for its plan is answered from a stored plan (with none stored, nothing changes), and the plan counts as
+  *held* only once the feeder acknowledged it with code 0 (kept across restarts, cleared by any edit). The clock
+  rules follow Petlibro Local's: a slow clock waits for a meal it has not yet fed, and is set anyway after an hour
+  with the skipped feed logged; a fast clock is never forced back over a meal; a meal the feeder already dispensed
+  (matched by plan id) no longer holds a correction; three corrections that do not take leave the feeder alone for
+  an hour. **Hardware-gated:** no feeder has confirmed it accepts a plan from LocalPaw or an unasked time answer. The
+  panel has no button for sending yet; use the API.
+
 ## 3.54.1
 
 - **The HA feeding-schedule entity no longer shows an empty schedule for a dual-hopper feeder (LPW-202).** A D4S with six

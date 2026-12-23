@@ -103,6 +103,25 @@ async def api_petlibro_plan_put(request: web.Request) -> web.Response:
         return web.json_response({"error": str(exc)}, status=400 if isinstance(exc, ValueError) else 500)
 
 
+async def api_petlibro_plan_send(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/plan/send {serial}` sends the stored plan to the feeder, REPLACING the plan it holds.
+
+    An explicit act, never done as a side effect of storing. Returns the command's receipt: `acknowledged` once the
+    feeder answers with code 0, after which the stored plan counts as what the feeder runs (and a clock correction
+    may rely on it). Refused for a feeder that is silent or a plan with no enabled meal.
+    """
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None:
+        return web.json_response({"error": "expected {serial}"}, status=400)
+    try:
+        return web.json_response(await runtime.send_plan(str(body.get("serial") or "").strip()))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
 async def api_petlibro_cancel(request: web.Request) -> web.Response:
     runtime = request.app.get("petlibro")
     if runtime is not None:

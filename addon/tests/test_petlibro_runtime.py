@@ -559,3 +559,38 @@ async def test_forgetting_through_the_api_clears_the_devices_entities_from_home_
         assert pub.sent == [], "a device that was never there clears nothing"
     finally:
         await c.close()
+
+
+# ---- LPW-110: the plan the feeder holds is known only after it acknowledged one ---------------------------------
+
+async def test_the_plan_counts_as_held_only_after_an_acknowledgement_and_an_edit_unsets_it(tmp_path):
+    rt = runtime(tmp_path)
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    meals = [{"at": "12:00", "days": [0, 1, 2, 3, 4, 5, 6], "portions": 1}]
+    rt.set_plan(FEEDER_SERIAL, meals)
+    noon = 1_800_000_000 - (1_800_000_000 % 86400) + 43200
+    assert rt._planned_feeds(FEEDER_SERIAL, noon - 60, noon + 60) is None, "stored but never acknowledged: unknown"
+    items = rt._plan_wire(FEEDER_SERIAL)
+    assert [i["executionTime"] for i in items] == ["12:00"] and items[0]["planId"] == plans_module.PLAN_ID_BASE
+    rt.service.on_plan_acked(FEEDER_SERIAL)  # the feeder's code 0
+    got = rt._planned_feeds(FEEDER_SERIAL, noon - 60, noon + 60)
+    assert [(round(t), pid) for t, pid in got] == [(noon, plans_module.PLAN_ID_BASE)]
+    assert rt.plan(FEEDER_SERIAL)["on_device"] is True
+    again = runtime(tmp_path)  # the acknowledgement survives a restart
+    again.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    assert again.plan(FEEDER_SERIAL)["on_device"] is True
+    rt.set_plan(FEEDER_SERIAL, [dict(meals[0], portions=2)])
+    assert rt._planned_feeds(FEEDER_SERIAL, noon - 60, noon + 60) is None, "an edit is not on the feeder yet"
+    assert rt.plan(FEEDER_SERIAL)["on_device"] is False
+
+
+async def test_sending_a_plan_needs_a_stored_plan_and_a_connected_feeder(tmp_path):
+    c, rt = await client(tmp_path)
+    rt.policy._devices[FEEDER_SERIAL] = {"username": "u", "password": "p"}
+    r = await c.post("/api/petlibro/plan/send", json={"serial": FEEDER_SERIAL})
+    assert r.status == 400 and "no plan" in (await r.json())["error"]
+    rt.set_plan(FEEDER_SERIAL, [{"at": "12:00", "days": [0, 1, 2, 3, 4, 5, 6], "portions": 1}])
+    r = await c.post("/api/petlibro/plan/send", json={"serial": FEEDER_SERIAL})
+    got = await r.json()
+    assert r.status == 200 and got["state"] == "rejected", "the feeder has not connected"
+    assert rt.plan(FEEDER_SERIAL)["on_device"] is False
