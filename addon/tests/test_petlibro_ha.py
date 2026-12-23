@@ -88,7 +88,7 @@ async def test_reset_replays_everything_and_a_down_broker_publishes_nothing_and_
     first = len(pub.sent)
     ha.reset()
     await ha.sync([dev()])
-    assert len(pub.sent) == 2 * first - 2, "the 3.10.0 clean-up is not repeated"
+    assert len(pub.sent) == 2 * first - len(plha.OLD_BINARY_SENSORS), "the 3.10.0 clean-up is not repeated"
     down = FakePublisher(connected=False)
     await plha.PetlibroHA(down).sync([dev()])
     assert down.sent == []
@@ -110,10 +110,12 @@ async def test_the_read_only_binary_sensors_of_3_10_0_are_cleared_once():
     ha = plha.PetlibroHA(pub)
     await ha.sync([dev()])
     cleared = [t for t, p in pub.sent if p == "" and "/binary_sensor/" in t]
+    # The pump and light switches replaced read-only binary sensors in 3.11.0, the light schedule's in LPW-116.
     assert sorted(cleared) == [f"homeassistant/binary_sensor/petlibro_{SERIAL}_light_on/config",
+                               f"homeassistant/binary_sensor/petlibro_{SERIAL}_light_scheduled/config",
                                f"homeassistant/binary_sensor/petlibro_{SERIAL}_pump_on/config"]
     await ha.sync([dev(readings={**dev()["readings"], "battery_percent": 50})])
-    assert len([t for t, p in pub.sent if p == "" and "/binary_sensor/" in t]) == 2
+    assert len([t for t, p in pub.sent if p == "" and "/binary_sensor/" in t]) == 3
 
 
 async def test_only_on_and_off_are_obeyed_and_a_refusal_never_raises():

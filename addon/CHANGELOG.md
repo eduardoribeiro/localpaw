@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.48.0
+
+- **Petlibro fountains: the light schedule can be set (LPW-116, parity with Petlibro Local, LPW-100).** What had
+  blocked it was the time format, and Petlibro Local recorded it from a proxy capture of the vendor app: the window is
+  sent as local `HH:MM` strings **and their UTC twins**, with the window's length in minutes (wrapping past midnight)
+  and a flag, 1 for the light as set and 2 for the light on a schedule. The flag alone does nothing, so switching the
+  schedule off resends the times with 1. Home Assistant gets a **Light schedule** switch, which replaces the read-only
+  "Light on a schedule" binary sensor (its retained entry is cleared once, like the pump and light in 3.11.0), and **Light
+  on time** and **Light off time** as text entities (`HH:MM`, 24-hour, since Home Assistant's MQTT integration has no
+  time entity). Changing a time resends the whole window and keeps the schedule's own on/off flag, so setting times never
+  switches the schedule on. Until the fountain says whether its light is on a schedule nothing is sent, because
+  guessing could turn it on. The UTC twin uses the zone's offset at that moment; the device does no daylight-saving of
+  its own, so a schedule set before a clock change needs setting again (nothing re-sends it yet). The times show the
+  window the fountain reported, or the app's 08:00 to 20:00 until it does. Graded `reported`: one capture, a Dockstream
+  2; not yet tried on a Cordless.
+
 ## 3.47.0
 
 - **Petlibro fountains: filter and cleaning upkeep in Home Assistant (LPW-102, parity with Petlibro Local, LPW-100).**

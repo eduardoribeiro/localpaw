@@ -48,6 +48,11 @@ def _parse_mode(text: str) -> Any:
     return word if word in dockstream.FLOW_MODES else None
 
 
+def _parse_time(text: str) -> Any:
+    word = text.strip()
+    return word if dockstream._hhmm(word) is not None else None
+
+
 def _parse_minutes(text: str) -> Any:
     try:
         number = float(text.strip())
@@ -91,6 +96,10 @@ FOUNTAIN = Family(
                                _parse_minutes),
         "flow_off_min": Control("x-petlibro.flow-off-minutes", "flow_off_min", dockstream.set_flow_off_minutes,
                                 _parse_minutes),
+        "light_schedule": Control("x-petlibro.light-schedule", "light_scheduled", dockstream.set_light_scheduled,
+                                  _parse_switch, "switch"),
+        "light_start": Control("x-petlibro.light-start", "light_start", dockstream.set_light_start, _parse_time),
+        "light_end": Control("x-petlibro.light-end", "light_end", dockstream.set_light_end, _parse_time),
         # Not a Home Assistant control (nothing can type a millisecond date): `Runtime.command("reset_filter")` computes it.
         "filter_due": Control("x-petlibro.filter-due", "filter_due_ms", dockstream.set_filter_due, lambda text: None),
     },
