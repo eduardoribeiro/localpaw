@@ -27,7 +27,7 @@ from localpaw.devices.state_parsers import record_consumable_reset
 from localpaw.ha.discovery import EntityDef
 from localpaw.http.handlers.feed import _build_latest as _feed_latest
 from localpaw.http.handlers.feed import _compute_next_tick as _feed_next_tick
-from localpaw.http.handlers.feed import hopper_redirect, is_portion_feeder, parse_compact_feed
+from localpaw.http.handlers.feed import hopper_redirect, is_dual_feeder, is_portion_feeder, parse_compact_feed
 from localpaw.http.handlers.feed import wire_feed as _wire_feed
 from localpaw.manufacturers.petkit.commands import (
     ALL_ACTIONS, CAPABILITY_VALUE_PREFIX, CONSUMABLE_BUTTONS, LOCAL_VALUE_PREFIX,
@@ -200,12 +200,13 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         key = entity.value_path
         if not key:
             return None
-        if (key == "feed_schedule" and is_portion_feeder(device.device_type)
+        dual = is_dual_feeder(device.device_type)
+        if (key == "feed_schedule" and (is_portion_feeder(device.device_type) or dual)
                 and not str(payload).lstrip().startswith("{")):
-            parsed = parse_compact_feed(payload)
+            parsed = parse_compact_feed(payload, dual=dual)
             if parsed is None:
-                raise Refused(f"not a feeding schedule: {payload!r} "
-                              "(expected e.g. 07:00=1, 18:30=2, or none)")
+                raise Refused(f"not a feeding schedule: {payload!r} (expected e.g. "
+                              + ("07:00=1/0, 18:30=0/2" if dual else "07:00=1, 18:30=2") + ", or none)")
         else:
             try:
                 parsed = json.loads(payload)
