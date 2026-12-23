@@ -318,3 +318,81 @@ def test_seconds_schedule_without_stamp_is_left_alone():
     assert migrate_minute_schedule(feed) is False
     assert feed["schedule"][0]["it"][0]["t"] == 46560
     assert feed["v"] == 2
+
+
+# --- D4: one `a`, in tenths of a portion; `latest` capped at five ---------------
+# Real cloud dev_feed_get for a D4 (firmware 1.267), captured through proxy mode
+# on 2026-12-13 at 15:52 local (upstream PR #68). Four meals a day; `latest`
+# holds FIVE entries in time order -- 19:01 appears today AND tomorrow while
+# tomorrow's 23:30 is cut off -- and nextTick is the last one.
+D4_CLOUD_REPLY = {"result": {
+    "schedule": [{"re": "1,2,3,4,5,6,7", "it": [
+        {"id": "n_18000", "t": 18000, "a": 10}, {"id": "n_43200", "t": 43200, "a": 10},
+        {"id": "n_68460", "t": 68460, "a": 10}, {"id": "n_84600", "t": 84600, "a": 10}],
+        "itemJsonString": '[{"a":10,"id":"n_18000","t":18000},{"a":10,"id":"n_43200","t":43200},'
+                          '{"a":10,"id":"n_68460","t":68460},{"a":10,"id":"n_84600","t":84600}]'}],
+    "nextTick": 97752,
+    "latest": [{"id": "s_20261213_68460", "t": 11352, "a": 10},
+               {"id": "s_20261213_84600", "t": 27492, "a": 10},
+               {"id": "s_20261214_18000", "t": 47292, "a": 10},
+               {"id": "s_20261214_43200", "t": 72492, "a": 10},
+               {"id": "s_20261214_68460", "t": 97752, "a": 10}]}}
+
+
+def _stored_app(device_type, meals, amount_key="a1", amount=1):
+    app, reg = _app(device_type)
+    item = (lambda t: {"id": f"n_{t}", "t": t, amount_key: amount}
+            | ({"a2": 0} if amount_key == "a1" else {}))
+    reg.get(1).config["feed_schedule"] = {"v": 2, "schedule": [
+        {"re": "1,2,3,4,5,6,7", "it": [item(t) for t in meals]}]}
+    return app
+
+
+async def _get_feed_as(client, device_type):
+    r = await client.get(f"/6/{device_type}/dev_feed_get",
+                         headers={"X-Device": f"id=1&nonce=x&timestamp=1&type={device_type}&sign=x"})
+    return (await r.json())["result"]
+
+
+async def test_d4_meals_carry_one_a_in_tenths():
+    app = _stored_app("d4", [18000, 43200])
+    async with TestClient(TestServer(app)) as client:
+        res = await _get_feed_as(client, "d4")
+    items = res["schedule"][0]["it"]
+    assert items == [{"id": "n_18000", "t": 18000, "a": 10}, {"id": "n_43200", "t": 43200, "a": 10}]
+    assert json.loads(res["schedule"][0]["itemJsonString"]) == items
+    assert all(set(e) == {"id", "t", "a"} and e["a"] == 10 for e in res["latest"])
+    # What is STORED is still portions: the wire form is not written back.
+    stored = app["registry"].get(1).config["feed_schedule"]["schedule"][0]["it"][0]
+    assert stored["a1"] == 1 and "a" not in stored
+
+
+async def test_d4_latest_is_capped_at_five_in_time_order():
+    app = _stored_app("d4", [18000, 43200, 68460, 84600])
+    async with TestClient(TestServer(app)) as client:
+        res = await _get_feed_as(client, "d4")
+    latest = res["latest"]
+    assert len(latest) == 5
+    assert [e["t"] for e in latest] == sorted(e["t"] for e in latest)
+    assert res["nextTick"] == latest[-1]["t"]
+    # Same shape as the cloud's reply, key for key.
+    assert set(res) == set(D4_CLOUD_REPLY["result"])
+    assert [set(e) for e in latest] == [set(e) for e in D4_CLOUD_REPLY["result"]["latest"]]
+
+
+async def test_d4sh_wire_format_is_unchanged():
+    app = _stored_app("d4sh", [18000, 43200, 68460, 84600])
+    async with TestClient(TestServer(app)) as client:
+        res = await _get_feed_as(client, "d4sh")
+    assert all({"a1", "a2"} <= set(i) and "a" not in i for i in res["schedule"][0]["it"])
+    assert len(res["latest"]) > 5  # no cap: today's remaining + all of tomorrow's
+
+
+async def test_d4h_stored_a_is_served_as_stored_not_scaled_again():
+    """The D4H already STORES the raw `a` (10 ~ one portion); it must not be x10."""
+    app = _stored_app("d4h", [18000, 43200, 68460, 84600], amount_key="a", amount=10)
+    async with TestClient(TestServer(app)) as client:
+        res = await _get_feed_as(client, "d4h")
+    assert [i["a"] for i in res["schedule"][0]["it"]] == [10, 10, 10, 10]
+    assert all(e["a"] == 10 for e in res["latest"])
+    assert len(res["latest"]) > 5
