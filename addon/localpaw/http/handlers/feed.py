@@ -24,12 +24,19 @@ Everything below matches 21 real cloud responses captured from a D4SH on
 from __future__ import annotations
 
 import json
+import re
 import time
+from typing import Any
 
 from aiohttp import web
 
 from localpaw.http.handlers._common import request_device
 from localpaw.utils.coerce import to_int
+from localpaw.utils.const import (
+    DEVICE_TYPES_FEEDER,
+    DEVICE_TYPES_FEEDER_DUAL,
+    DEVICE_TYPES_FEEDER_SCHEDULE_A,
+)
 
 #: What the cloud returns for ``nextTick`` when ``latest`` is empty — the
 #: constant 86340 (23h59m) in every such capture, never a computed value.
@@ -110,6 +117,95 @@ def wire_feed(groups: list, latest: list, device_type: str, *,
                 g2.pop("itemJsonString", None)
         out_groups.append(g2)
     return out_groups, [wire_meal(i, dtype) for i in latest]
+
+
+
+# --- the schedule as Home Assistant's text entity shows it ---------------------------------
+#
+# HA caps an MQTT text entity at 255 characters and, past that, drops the state to "unknown"
+# and logs a warning on every publish. The stored schedule carries each group twice (`it` and
+# its `itemJsonString`, rebuilt from `it` on every serve) plus bookkeeping (`v`, `deferred`)
+# nobody edits from HA, so it is never shown as stored. Adapted from upstream petkit-local
+# PRs #69 and #77 (the compact `HH:MM=portions` form and the `re`/`it`-only JSON view).
+
+_DAILY = "1,2,3,4,5,6,7"
+#: The HA text entity's hard limit (``ha/discovery.py`` pins ``max`` to it).
+HA_TEXT_LIMIT = 255
+
+
+def is_portion_feeder(device_type: str) -> bool:
+    """A single-hopper feeder that STORES `a1` in portions: the ones a daily
+    ``HH:MM=portions`` line can say. Dual hoppers carry two amounts per meal and the D4H
+    stores its own raw `a`, so neither fits that form."""
+    t = (device_type or "").lower()
+    return (t in DEVICE_TYPES_FEEDER and t not in DEVICE_TYPES_FEEDER_DUAL
+            and t not in DEVICE_TYPES_FEEDER_SCHEDULE_A)
+
+
+def compact_feed(feed: Any) -> str | None:
+    """A daily schedule as ``"05:00=1, 12:00=2"``; ``"none"`` when empty. None when it is not
+    one every-day group of plain meals, which this form cannot say."""
+    groups = [g for g in ((feed.get("schedule") or []) if isinstance(feed, dict) else [])
+              if isinstance(g, dict) and g.get("it")]
+    if not groups:
+        return "none"
+    if len(groups) != 1 or sorted(str(groups[0].get("re", "")).split(",")) != _DAILY.split(","):
+        return None
+    meals = []
+    for item in groups[0]["it"]:
+        t, a = to_int(item.get("t"), None), to_int(item.get("a1"), 0)
+        if t is None or not 0 <= t < 86400 or "a" in item or item.get("a2"):
+            return None
+        meals.append((t, a or 0))
+    return ", ".join(f"{t // 3600:02d}:{t % 3600 // 60:02d}={a}" for t, a in sorted(meals))
+
+
+def parse_compact_feed(text: Any) -> dict | None:
+    """Inverse of `compact_feed`. A bare ``HH:MM`` is one portion, ``none`` clears every meal.
+    None for anything malformed, a blank string included, so an empty save cannot wipe the
+    schedule by accident."""
+    text = str(text or "").strip()
+    if not text:
+        return None
+    meals: dict[int, int] = {}
+    if text.lower() != "none":
+        for tok in re.split(r"[,;\s]+", text):
+            if not tok:
+                continue
+            m = re.fullmatch(r"(\d{1,2}):(\d{2})(?:=(\d{1,3}))?", tok)
+            if not m:
+                return None
+            h, mi = int(m.group(1)), int(m.group(2))
+            portions = int(m.group(3)) if m.group(3) else 1
+            if h > 23 or mi > 59 or not 1 <= portions <= 255:
+                return None
+            meals[h * 3600 + mi * 60] = portions
+    items = [{"id": f"n_{t}", "t": t, "a1": a, "a2": 0} for t, a in sorted(meals.items())]
+    return {"v": 2, "schedule": [{"re": _DAILY, "it": items,
+                                  "itemJsonString": json.dumps(items, **_ITEM_JSON)}]}
+
+
+def feed_schedule_text(feed: Any, device_type: str) -> str:
+    """The value of the feeding-schedule text entity, always within `HA_TEXT_LIMIT`.
+
+    Compact line where the model allows it; otherwise the `re`/`it`-only JSON. If even that is
+    too long, the empty string is NOT published (HA would show "unknown"); the JSON is cut to
+    the groups that fit and the remainder is left to the panel editor.
+    """
+    if is_portion_feeder(device_type):
+        line = compact_feed(feed)
+        if line is not None and len(line) <= HA_TEXT_LIMIT:
+            return line
+    if not isinstance(feed, dict):
+        return json.dumps(feed, separators=(",", ":"))
+    groups = [{"re": g.get("re", ""), "it": g.get("it", [])}
+              for g in feed.get("schedule") or [] if isinstance(g, dict)]
+    while groups:
+        text = json.dumps({"schedule": groups}, separators=(",", ":"))
+        if len(text) <= HA_TEXT_LIMIT:
+            return text
+        groups.pop()
+    return '{"schedule":[]}'
 
 
 def _local_midnight(now: float, day_offset: int) -> float:

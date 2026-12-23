@@ -38,6 +38,7 @@ from localpaw.ha.command_router import CommandRouter
 from localpaw.ha.entities.ble import get_ble_entities
 from localpaw.ha.entities.pet import PET_SENSORS
 from localpaw.ha.discovery import build_discovery_payload, discovery_topic
+from localpaw.http.handlers.feed import feed_schedule_text
 from localpaw.devices.state_parsers import apply_consumable_state
 from localpaw.events.normalize import MQTT_ENVELOPE_KEYS
 from localpaw.manufacturers.petkit.commands import LOCAL_DEFAULTS
@@ -650,7 +651,8 @@ class HAPublisher:
             "state": state,
             "settings": settings,
             "schedule": json.dumps(device.config.get("schedule", [])),
-            "feed_schedule": json.dumps(device.config.get("feed_schedule", {})),
+            "feed_schedule": feed_schedule_text(device.config.get("feed_schedule", {}),
+                                                device.device_type),
             "capabilities": {ct: (ct in enabled) for ct in Device.CAPABILITY_TYPES},
             "local": {**LOCAL_DEFAULTS, **(device.config.get("local") or {})},
         }

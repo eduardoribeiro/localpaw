@@ -27,6 +27,7 @@ from localpaw.devices.state_parsers import record_consumable_reset
 from localpaw.ha.discovery import EntityDef
 from localpaw.http.handlers.feed import _build_latest as _feed_latest
 from localpaw.http.handlers.feed import _compute_next_tick as _feed_next_tick
+from localpaw.http.handlers.feed import is_portion_feeder, parse_compact_feed
 from localpaw.http.handlers.feed import wire_feed as _wire_feed
 from localpaw.manufacturers.petkit.commands import (
     ALL_ACTIONS, CAPABILITY_VALUE_PREFIX, CONSUMABLE_BUTTONS, LOCAL_VALUE_PREFIX,
@@ -199,11 +200,28 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         key = entity.value_path
         if not key:
             return None
-        try:
-            parsed = json.loads(payload)
-        except (json.JSONDecodeError, TypeError):
-            log.warning("text '%s' payload is not valid JSON - storing raw", entity.key)
-            parsed = payload
+        if (key == "feed_schedule" and is_portion_feeder(device.device_type)
+                and not str(payload).lstrip().startswith("{")):
+            parsed = parse_compact_feed(payload)
+            if parsed is None:
+                raise Refused(f"not a feeding schedule: {payload!r} "
+                              "(expected e.g. 07:00=1, 18:30=2, or none)")
+        else:
+            try:
+                parsed = json.loads(payload)
+            except (json.JSONDecodeError, TypeError):
+                if key == "feed_schedule":
+                    # Stored raw it would replace the schedule with a string every reader of
+                    # `config["feed_schedule"]` then trips over.
+                    raise Refused("the feeding schedule must be JSON") from None
+                log.warning("text '%s' payload is not valid JSON - storing raw", entity.key)
+                parsed = payload
+        existing = device.config.get(key)
+        if key == "feed_schedule" and isinstance(parsed, dict) and isinstance(existing, dict):
+            # HA shows a reduced view (`feed.feed_schedule_text`): merge the edit over what is
+            # stored so `deferred` (skipped meals) and anything else not shown survives a save
+            # from HA (the served `itemJsonString` is rebuilt from `it`).
+            parsed = {**existing, **parsed}
         device.config[key] = parsed
         log.info("Set config[%s] for device %d", key, device.petkit_id)
         if key == "feed_schedule" and isinstance(parsed, dict):
