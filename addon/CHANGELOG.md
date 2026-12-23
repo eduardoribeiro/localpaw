@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.50.0
+
+- **Petlibro feeders: food, door, battery and power source, and how the last feed went (LPW-196, parity with Petlibro
+  Local, LPW-100).** A feeder now reports **Low food** (from `surplusGrain`; the hopper sensor is not always reliable),
+  **Door open**, **Battery** (`electricQuantity`, 0 to 100) and, on the two models where Petlibro Local confirmed the
+  field (PLAF301 and PLAF103), **On battery** and **On AC power** from `powerType`. That field is only trusted when the
+  device pushes it by itself, never from the reply to our own `ATTR_GET_SERVICE`, where it is not the same thing. Each
+  entity appears only for a feeder that reported the reading. **Last feed result** now reads `OK`, `Short`, `Failed` or
+  `Busy` (error 2002) instead of `completed` / `not completed`, and the expected and the error code are kept alongside
+  it; an automation matching the old strings needs updating. Graded `reported` (from Petlibro Local's notes), no feeder
+  on this install, so it stays hardware-gated. Not in this slice: volume, light and buttons-lock writes, upkeep,
+  plans in HA, the Polar and the Luma.
+
 ## 3.49.0
 
 - **Petlibro: the 2.5 L Dockstream (PLWF105, serial `WF01...`) is told apart from the Dockstream 2 (LPW-195, parity with

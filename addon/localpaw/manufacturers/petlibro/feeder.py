@@ -19,10 +19,49 @@ FEED_SOURCES = {1: "scheduled", 2: "feed now", 3: "button"}
 ACKED_EVENTS = {"GRAIN_OUTPUT_EVENT": ("execStep",), "WET_GRAIN_OUTPUT_EVENT": ("execStep",)}
 
 
+#: Models whose `powerType` is understood: 2 is the backup batteries and 3 the mains, confirmed on a One RFID by cutting
+#: its power and on a Granary by unplugging it (Petlibro Local, issues #23). The camera Granary, the Air and the Polar sent
+#: values that do not fit (2, then 1, then 3 within one boot), so they get no power reading at all.
+POWER_CONFIRMED_MODELS = frozenset({"PLAF301", "PLAF103"})
+
+#: The error a Feed Now gets when the feeder is already dispensing (`reported`: seen once, Petlibro Local). Nothing is
+#: lost: the running feed carries on.
+FEED_BUSY_ERROR = 2002
+
+
+def _bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
-    """A feeder's attribute report. No attribute name is confirmed for a feeder yet, so nothing is read; absence is
-    not a value, and a guessed name would be a reading nobody can trust."""
-    return {}
+    """A feeder's attribute report (`reported`: Petlibro Local's notes on a One RFID, Granary, Polar and Air).
+
+    `food_present` is `surplusGrain` (true when there is food; the hopper sensor is not always reliable), `door_open` the
+    lid (`barnDoorState`, only a feeder with a lid sends it), `battery_percent` the backup battery, and `power_type`
+    the raw `powerType`, which `derive` reads only for the models that confirmed it. Absence is not a value: only what
+    the report carries is returned, and a malformed value is left out.
+    """
+    out: dict[str, Any] = {}
+    if (food := _bool(attrs.get("surplusGrain"))) is not None:
+        out["food_present"] = food
+    if (door := _bool(attrs.get("barnDoorState"))) is not None:
+        out["door_open"] = door
+    if (battery := to_int(attrs.get("electricQuantity"), None)) is not None and 0 <= battery <= 100:
+        out["battery_percent"] = battery
+    if (power := to_int(attrs.get("powerType"), None)) is not None and not isinstance(attrs.get("powerType"), bool):
+        out["power_type"] = power
+    return out
+
+
+def derive(readings: dict[str, Any]) -> dict[str, Any]:
+    """Readings worth deriving: low food, and the power source for a model whose `powerType` is confirmed."""
+    out: dict[str, Any] = {}
+    if isinstance(readings.get("food_present"), bool):
+        out["low_food"] = not readings["food_present"]
+    if readings.get("_model") in POWER_CONFIRMED_MODELS and isinstance(readings.get("power_type"), int):
+        out["on_battery"] = readings["power_type"] == 2
+        out["on_ac_power"] = readings["power_type"] != 2
+    return out
 
 
 def decode_grain_output(event: dict[str, Any]) -> dict[str, Any]:
@@ -32,9 +71,23 @@ def decode_grain_output(event: dict[str, Any]) -> dict[str, Any]:
     anything else (a stopped or empty dispense) is reported as not completed and is never counted as a meal.
     """
     portions = to_int(event.get("actualGrainNum"), None)
+    wanted = to_int(event.get("expectGrainNum"), None)
+    error = to_int(event.get("errorCode"), None)
     completed = bool(event.get("finished")) and portions is not None and portions > 0
-    out: dict[str, Any] = {"feed_completed": completed,
-                           "last_feed_result": "completed" if completed else "not completed"}
+    # OK: everything asked for came out. Short: some did. Failed: none. Busy: refused because it was already dispensing.
+    if error == FEED_BUSY_ERROR:
+        result = "Busy"
+    elif completed and (wanted is None or portions >= wanted):
+        result = "OK"
+    elif completed:
+        result = "Short"
+    else:
+        result = "Failed"
+    out: dict[str, Any] = {"feed_completed": completed, "last_feed_result": result}
+    if wanted is not None and wanted >= 0:
+        out["last_feed_requested"] = wanted
+    if error is not None and error != 0:
+        out["last_feed_error"] = error
     if portions is not None and portions >= 0:
         out["last_feed_portions"] = portions
     source = FEED_SOURCES.get(to_int(event.get("type"), None))
