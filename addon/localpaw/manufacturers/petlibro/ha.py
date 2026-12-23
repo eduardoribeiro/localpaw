@@ -26,6 +26,10 @@ _SIGNAL: dict[str, Entity] = {
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
+_UPKEEP = (("desiccant", "Desiccant", "mdi:air-filter"), ("bowl", "Bowl cleaning", "mdi:bowl-outline"),
+           ("housing", "Housing cleaning", "mdi:spray-bottle"))
+_UPKEEP_DONE = (("desiccant", "Desiccant replaced", "mdi:air-filter"), ("bowl", "Bowl cleaned", "mdi:bowl-outline"),
+                ("housing", "Housing cleaned", "mdi:spray-bottle"))
 _FEEDER: dict[str, Entity] = {
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
@@ -38,6 +42,24 @@ _FEEDER: dict[str, Entity] = {
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
     "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
     "last_feed_source": ("sensor", "Last feed source", {"icon": "mdi:account-clock"}),
+    "volume": ("number", "Volume", {"min": 0, "max": 100, "step": 1, "mode": "slider", "icon": "mdi:volume-high",
+                                    "entity_category": "config"}),
+    "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
+    "display_on": ("switch", "Display", {"icon": "mdi:monitor"}),
+    "buttons_locked": ("switch", "Buttons lock", {"icon": "mdi:lock", "entity_category": "config"}),
+    # Upkeep (the One RFID and the Granary): kept here, see `maintenance.FEEDER_ITEMS`.
+    **{f"{item}_days": ("sensor", f"{label} days remaining",
+                        {"unit_of_measurement": "d", "state_class": "measurement", "entity_category": "diagnostic",
+                         "icon": icon})
+       for item, label, icon in _UPKEEP},
+    **{f"{item}_due": ("binary_sensor", f"{label} due", {"device_class": "problem", "icon": icon})
+       for item, label, icon in _UPKEEP},
+    **{f"mark_{item}": ("button", f"{done}", {"entity_category": "config", "icon": icon})
+       for item, done, icon in _UPKEEP_DONE},
+    **{f"{item}_interval_days": ("number", f"{label} interval",
+                                 {"min": 1, "max": 365, "step": 1, "mode": "box", "unit_of_measurement": "d",
+                                  "entity_category": "config", "icon": icon})
+       for item, label, icon in _UPKEEP},
 }
 FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "water_grams": ("sensor", "Water", {"device_class": "weight", "unit_of_measurement": "g",
@@ -103,16 +125,20 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
-               "low_food", "door_open", "on_ac_power", "on_battery"),
+               "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
+               *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
-CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule"}
+CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
+              "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
-WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
-            "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval"}
+WRITABLE = {"volume": "volume", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+            "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
+            **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
-BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter"}
+BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter",
+           **{f"mark_{i}": f"mark_{i}" for i in maintenance.FEEDER_ITEMS}}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 
@@ -139,7 +165,9 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("light_start", readings.get("light_start") or "08:00")
         out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
-        out.update({key: "ready" for key in BUTTONS})  # no state of their own, but announced from the first report
+        out.update({key: "ready" for key in ("mark_cleaned", "reset_filter")})  # no state of their own, but announced from the first report
+    if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
+        out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
         out["flow_on_min"], out["flow_off_min"] = readings.get("flow_on_min"), readings.get("flow_off_min")
     if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:

@@ -92,8 +92,44 @@ def wire_meal(item: dict, device_type: str) -> dict:
     return out
 
 
+def hopper_redirect(device) -> str:
+    """Which hopper's meals go to the other one right now: ``"1>2"``, ``"2>1"`` or ``""``.
+
+    Only a dual-hopper feeder whose owner switched **Use the other hopper when one is empty** on
+    (`local.hopperFallback`, off by default: the two hoppers often hold different food), and only
+    when the hoppers' own readings say exactly one is empty (`food1`/`food2`, 0 = empty on both the
+    D4S and the D4SH) and the other is not. An unknown reading never redirects.
+    """
+    if (device.device_type or "").lower() not in DEVICE_TYPES_FEEDER_DUAL:
+        return ""
+    if not (device.config.get("local") or {}).get("hopperFallback"):
+        return ""
+    one, two = to_int(device.state.get("food1"), None), to_int(device.state.get("food2"), None)
+    if one is None or two is None:
+        return ""
+    if one == 0 and two > 0:
+        return "1>2"
+    if two == 0 and one > 0:
+        return "2>1"
+    return ""
+
+
+def redirect_meal(item: dict, redirect: str) -> dict:
+    """One meal with the empty hopper's portions moved onto the other (the stored one is untouched)."""
+    if not redirect or "a1" not in item:
+        return item
+    src, dst = ("a1", "a2") if redirect == "1>2" else ("a2", "a1")
+    moved = to_int(item.get(src), 0) or 0
+    if not moved:
+        return item
+    out = dict(item)
+    out[src] = 0
+    out[dst] = (to_int(item.get(dst), 0) or 0) + moved
+    return out
+
+
 def wire_feed(groups: list, latest: list, device_type: str, *,
-              item_json: bool) -> tuple[list, list]:
+              item_json: bool, redirect: str = "") -> tuple[list, list]:
     """Schedule groups and ``latest`` as this model expects them on the wire.
 
     The stored schedule keeps ``a1``/``a2`` for every ``a1`` model; only what is
@@ -101,6 +137,12 @@ def wire_feed(groups: list, latest: list, device_type: str, *,
     items (``dev_feed_get`` carries it, the ``property.set`` push does not).
     """
     dtype = (device_type or "").lower()
+    if redirect:
+        groups = [({**g, "it": [redirect_meal(i, redirect) for i in g.get("it") or []],
+                    **({"itemJsonString": json.dumps(
+                        [redirect_meal(i, redirect) for i in g.get("it") or []], **_ITEM_JSON)}
+                       if item_json else {})} if "it" in g else g) for g in groups]
+        latest = [redirect_meal(i, redirect) for i in latest]
     limit = LATEST_LIMIT.get(dtype)
     if limit is not None:
         latest = sorted(latest, key=lambda x: x.get("t", 0))[:limit]
@@ -369,7 +411,8 @@ async def handle_feed_get(request: web.Request) -> web.Response:
 
     # Stored form -> this model's wire form. The stored schedule is untouched.
     groups, latest = wire_feed(feed.get("schedule", [_EMPTY_GROUP]), latest,
-                               device.device_type, item_json=True)
+                               device.device_type, item_json=True,
+                               redirect=hopper_redirect(device))
     return web.json_response({
         "result": {
             "schedule": groups,

@@ -61,11 +61,11 @@ EXPECTED_ENTITY_COUNTS = {
     # t6 +6 on 2026-08-12: the bagging mechanism it reports in every
     # property post and nothing here read. No other litter box has it.
     "t3": 46, "t4": 47, "t5": 82, "t6": 89, "t7": 82,
-    "feeder": 25, "feedermini": 25, "d3": 25, "d4": 25, "d4s": 31,
+    "feeder": 25, "feedermini": 25, "d3": 25, "d4": 25, "d4s": 32,
     # 2026-08-12: replaced `enable_feed_video` button with individual switches
     # (feed_picture, eat_video, voice_prompt, voice_disturb_mode, disturb_mode)
     # and added selected_sound number + play_sound button. Net +6.
-    "d4h": 57, "d4sh": 61,
+    "d4h": 57, "d4sh": 62,
     # w7h -1 on 2026-12-04: Water Change retired; it sent start_action 5, which
     # crashes the device (upstream PR #39). +5 the same day: the deep clean and
     # pump-reset buttons and the deep-clean stage, last-run and result sensors

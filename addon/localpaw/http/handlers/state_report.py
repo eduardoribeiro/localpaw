@@ -30,6 +30,7 @@ from localpaw.devices.state_parsers import (
 from localpaw.events.normalize import clear_completed_t4_calibration
 from localpaw.manufacturers.petkit.readings import record_report_readings
 from localpaw.http.handlers._common import device_id, mark_online, request_device
+from localpaw.http.handlers.feed import hopper_redirect
 from localpaw.utils.capture import capture_record
 from localpaw.utils.const import DEVICE_TYPES_STATE_REPORT_LOCAL_TIME
 from localpaw.utils.timeutil import cloud_timestamp
@@ -77,6 +78,24 @@ def _extract_state(text: str) -> dict:
         except (json.JSONDecodeError, ValueError, TypeError):
             continue
     return {}
+
+
+def _refetch_if_hopper_redirect_changed(device) -> None:
+    """Have a dual-hopper feeder fetch its schedule again when a hopper empties or is refilled.
+
+    The meals it will run are the ones it last fetched (`latest`, today and tomorrow), so a
+    redirect that appears or goes away only reaches it if it is told to ask again. The remembered
+    value is what the schedule it holds was built under.
+    """
+    now = hopper_redirect(device)
+    if now == device.config.get("hopper_redirect", ""):
+        return
+    device.config["hopper_redirect"] = now
+    if device.config.get("feed_schedule"):
+        device.command_queue.append({"msgType": 1, "payload": {"feed_get": "1"},
+                                     "timestamp": int(time.time())})
+        log.info("Device %d: hopper redirect is now %r, asking it to fetch its schedule",
+                 device.petkit_id, now or "off")
 
 
 async def handle_state_report(request: web.Request) -> web.Response:
@@ -154,6 +173,7 @@ async def handle_state_report(request: web.Request) -> web.Response:
         apply_consumable_state(device)
         await record_report_readings(request.app.get("event_store"), device, parsed, "http")
         device.last_state_report = time.time()
+        _refetch_if_hopper_redirect_changed(device)
         device.note_state_update(device.last_state_report)
         await mark_online(request, device)
         log.info("State report from %s (id=%d): %d state keys", device.device_type, device.petkit_id, len(device.state))

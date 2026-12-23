@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.50.3
+## 3.54.1
 
 - **The HA feeding-schedule entity no longer shows an empty schedule for a dual-hopper feeder (LPW-202).** A D4S with six
   meals showed `{"schedule":[]}` in Home Assistant while its meals ran: 3.50.1 gave a dual hopper compact JSON (about 42
@@ -10,6 +10,43 @@
   (weekday groups, a very long list) shows a note, `too long to show here - edit the schedule in the panel`, and never a
   schedule cut short or an empty one. Saving the note, or any text that is not a schedule, is refused and leaves the
   schedule alone.
+
+## 3.54.0
+
+- **Petlibro feeders: volume, indicator light, Buttons Lock and display (LPW-201, parity with Petlibro Local, LPW-100).**
+  A **One RFID** gets **Volume** (0 to 100) and **Display** on or off, each sent as the one field. A **Granary** and the
+  Granary camera feeder get **Volume**, **Indicator light** and **Buttons lock**. Their settings travel together: the
+  vendor app always sent volume, `audioUrl`, `enableAudio`, `lightSwitch`, `lightAgingType` and `disableHardwareButton` as
+  one message, even to change a single one, and a lone field was never seen, so LocalPaw repeats the others from what the
+  feeder last reported. Until it has reported its volume, light and lock, the command is refused rather than sending a
+  default in their place (a light switched on, a lock released, by a command about something else). The Polar and the
+  Air feeder get none. They are settings, not actuators, so they are not special-cased like Feed Now. Graded `reported`
+  (Petlibro Local's notes), hardware-gated: no feeder on this install. Entities appear only once the feeder has
+  reported the setting.
+
+## 3.53.0
+
+- **Petlibro feeders: desiccant, bowl and housing upkeep (LPW-200, parity with Petlibro Local, LPW-100).** The One RFID,
+  the Granary and the Granary camera feeder get, for each of the desiccant pack (14 days), the food bowl (7) and the
+  housing (30): **days remaining**, a **due** problem sensor, a button to record it done (**Desiccant replaced**,
+  **Bowl cleaned**, **Housing cleaned**) and an **interval** (1 to 365 days). Like the fountain's cleaning, it is kept in
+  LocalPaw and nothing is sent to the feeder, and it stays unknown until you have pressed the button once. "Due" starts a
+  few days early so there is time to get a new pack: 3 days for the desiccant and the housing, 1 for the bowl, never
+  more than half the interval. The same behaviour as Petlibro Local's, on the store the fountain's upkeep already uses
+  (`petlibro_maintenance.json`). The Polar and the Air feeder have none. Not here: notifications for the due alerts
+  (LPW-112). Graded `reported`; hardware-gated, since this install has no feeder.
+
+## 3.52.0
+
+- **Dual-hopper feeders: an empty hopper's meals can come from the other one (LPW-199).** A D4S or D4SH has a new
+  switch, **Use Other Hopper When Empty**, **off by default** because the two hoppers often hold different food. When it
+  is on and exactly one hopper reads empty (`food1`/`food2` is 0) while the other does not, every meal's portions for
+  the empty hopper are added to the other in what the device is *given* (its schedule fetch, the schedule push and a
+  panel save). The schedule saved here is not touched, so refilling the hopper puts the plan back. When a hopper
+  empties or is refilled, or the switch is flipped, the device is told to fetch its schedule again, since it runs the
+  one it last fetched (today and tomorrow). An unknown reading never redirects, and neither does both hoppers being empty.
+  **Not redirected:** the manual Feed buttons, which name a hopper on purpose. Hardware-gated: it relies on the hopper
+  readings being right and on the feeder running the schedule it fetched (the D4S meal still needs confirming).
 
 ## 3.51.0
 

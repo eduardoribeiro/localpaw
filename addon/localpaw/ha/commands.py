@@ -27,7 +27,7 @@ from localpaw.devices.state_parsers import record_consumable_reset
 from localpaw.ha.discovery import EntityDef
 from localpaw.http.handlers.feed import _build_latest as _feed_latest
 from localpaw.http.handlers.feed import _compute_next_tick as _feed_next_tick
-from localpaw.http.handlers.feed import is_dual_feeder, is_portion_feeder, parse_compact_feed
+from localpaw.http.handlers.feed import hopper_redirect, is_dual_feeder, is_portion_feeder, parse_compact_feed
 from localpaw.http.handlers.feed import wire_feed as _wire_feed
 from localpaw.manufacturers.petkit.commands import (
     ALL_ACTIONS, CAPABILITY_VALUE_PREFIX, CONSUMABLE_BUTTONS, LOCAL_VALUE_PREFIX,
@@ -236,7 +236,8 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
             wire_groups = [{"re": g.get("re", ""), "it": g.get("it", [])}
                            for g in parsed.get("schedule", [])]
             wire_groups, latest = _wire_feed(wire_groups, latest,
-                                             device.device_type, item_json=False)
+                                             device.device_type, item_json=False,
+                                             redirect=hopper_redirect(device))
             wire = {
                 "schedule": wire_groups,
                 "nextTick": _feed_next_tick(latest),
@@ -267,6 +268,10 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         device.config.setdefault("local", {})[field] = value
         log.info("Local %s=%s for device %d (no device command)",
                  field, value, device.petkit_id)
+        if field == "hopperFallback":
+            # The schedule the device holds was built under the old setting: have it fetch again.
+            device.command_queue.append({"msgType": 1, "payload": {"feed_get": "1"},
+                                         "timestamp": int(time.time())})
         return None
 
     # `surplus_level` writes a PAIR, not a single field: `surplusControl`
