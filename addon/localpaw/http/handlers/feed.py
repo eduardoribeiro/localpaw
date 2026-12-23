@@ -142,9 +142,15 @@ def is_portion_feeder(device_type: str) -> bool:
             and t not in DEVICE_TYPES_FEEDER_SCHEDULE_A)
 
 
-def compact_feed(feed: Any) -> str | None:
-    """A daily schedule as ``"05:00=1, 12:00=2"``; ``"none"`` when empty. None when it is not
-    one every-day group of plain meals, which this form cannot say."""
+def is_dual_feeder(device_type: str) -> bool:
+    """A dual-hopper feeder: a meal carries a portion for each hopper (`a1` and `a2`)."""
+    return (device_type or "").lower() in DEVICE_TYPES_FEEDER_DUAL
+
+
+def compact_feed(feed: Any, dual: bool = False) -> str | None:
+    """A daily schedule as ``"05:00=1, 12:00=2"``, or for a dual hopper ``"05:00=1/0, 12:00=0/2"``
+    (hopper 1 / hopper 2); ``"none"`` when empty. None when it is not one every-day group of plain
+    meals, which this form cannot say."""
     groups = [g for g in ((feed.get("schedule") or []) if isinstance(feed, dict) else [])
               if isinstance(g, dict) and g.get("it")]
     if not groups:
@@ -153,59 +159,68 @@ def compact_feed(feed: Any) -> str | None:
         return None
     meals = []
     for item in groups[0]["it"]:
-        t, a = to_int(item.get("t"), None), to_int(item.get("a1"), 0)
-        if t is None or not 0 <= t < 86400 or "a" in item or item.get("a2"):
+        t = to_int(item.get("t"), None)
+        a1, a2 = to_int(item.get("a1"), 0) or 0, to_int(item.get("a2"), 0) or 0
+        if t is None or not 0 <= t < 86400 or "a" in item or (a2 and not dual):
             return None
-        meals.append((t, a or 0))
-    return ", ".join(f"{t // 3600:02d}:{t % 3600 // 60:02d}={a}" for t, a in sorted(meals))
+        meals.append((t, a1, a2))
+    clock = lambda t: f"{t // 3600:02d}:{t % 3600 // 60:02d}"  # noqa: E731
+    if dual:
+        return ", ".join(f"{clock(t)}={a1}/{a2}" for t, a1, a2 in sorted(meals))
+    return ", ".join(f"{clock(t)}={a1}" for t, a1, _ in sorted(meals))
 
 
-def parse_compact_feed(text: Any) -> dict | None:
-    """Inverse of `compact_feed`. A bare ``HH:MM`` is one portion, ``none`` clears every meal.
-    None for anything malformed, a blank string included, so an empty save cannot wipe the
-    schedule by accident."""
+def parse_compact_feed(text: Any, dual: bool = False) -> dict | None:
+    """Inverse of `compact_feed`. ``none`` clears every meal. A single hopper's bare ``HH:MM`` is
+    one portion; a dual hopper must say both (``HH:MM=1/0``), since which hopper a lone number
+    meant would be a guess. None for anything malformed, a blank string included, so an empty save
+    cannot wipe the schedule by accident."""
     text = str(text or "").strip()
     if not text:
         return None
-    meals: dict[int, int] = {}
+    meals: dict[int, tuple[int, int]] = {}
     if text.lower() != "none":
+        pattern = r"(\d{1,2}):(\d{2})=(\d{1,3})/(\d{1,3})" if dual else r"(\d{1,2}):(\d{2})(?:=(\d{1,3}))?"
         for tok in re.split(r"[,;\s]+", text):
             if not tok:
                 continue
-            m = re.fullmatch(r"(\d{1,2}):(\d{2})(?:=(\d{1,3}))?", tok)
+            m = re.fullmatch(pattern, tok)
             if not m:
                 return None
             h, mi = int(m.group(1)), int(m.group(2))
-            portions = int(m.group(3)) if m.group(3) else 1
-            if h > 23 or mi > 59 or not 1 <= portions <= 255:
+            if dual:
+                a1, a2 = int(m.group(3)), int(m.group(4))
+            else:
+                a1, a2 = int(m.group(3)) if m.group(3) else 1, 0
+            if h > 23 or mi > 59 or not (0 <= a1 <= 255 and 0 <= a2 <= 255) or a1 + a2 < 1:
                 return None
-            meals[h * 3600 + mi * 60] = portions
-    items = [{"id": f"n_{t}", "t": t, "a1": a, "a2": 0} for t, a in sorted(meals.items())]
+            meals[h * 3600 + mi * 60] = (a1, a2)
+    items = [{"id": f"n_{t}", "t": t, "a1": a1, "a2": a2} for t, (a1, a2) in sorted(meals.items())]
     return {"v": 2, "schedule": [{"re": _DAILY, "it": items,
                                   "itemJsonString": json.dumps(items, **_ITEM_JSON)}]}
+
+
+#: Shown when the schedule cannot be said in 255 characters: never an empty one it does not have.
+TOO_LONG_NOTE = "too long to show here - edit the schedule in the panel"
 
 
 def feed_schedule_text(feed: Any, device_type: str) -> str:
     """The value of the feeding-schedule text entity, always within `HA_TEXT_LIMIT`.
 
-    Compact line where the model allows it; otherwise the `re`/`it`-only JSON. If even that is
-    too long, the empty string is NOT published (HA would show "unknown"); the JSON is cut to
-    the groups that fit and the remainder is left to the panel editor.
+    A compact line where the model allows it (a single hopper, or a dual hopper's ``a1/a2``);
+    otherwise the `re`/`it`-only JSON. If even that is too long, a note says so: cutting groups
+    off would publish a schedule that is not the one the feeder runs, an empty one included.
     """
-    if is_portion_feeder(device_type):
-        line = compact_feed(feed)
+    if is_portion_feeder(device_type) or is_dual_feeder(device_type):
+        line = compact_feed(feed, dual=is_dual_feeder(device_type))
         if line is not None and len(line) <= HA_TEXT_LIMIT:
             return line
     if not isinstance(feed, dict):
         return json.dumps(feed, separators=(",", ":"))
     groups = [{"re": g.get("re", ""), "it": g.get("it", [])}
               for g in feed.get("schedule") or [] if isinstance(g, dict)]
-    while groups:
-        text = json.dumps({"schedule": groups}, separators=(",", ":"))
-        if len(text) <= HA_TEXT_LIMIT:
-            return text
-        groups.pop()
-    return '{"schedule":[]}'
+    text = json.dumps({"schedule": groups}, separators=(",", ":"))
+    return text if len(text) <= HA_TEXT_LIMIT else TOO_LONG_NOTE
 
 
 def _local_midnight(now: float, day_offset: int) -> float:

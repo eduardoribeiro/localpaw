@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.50.3
+
+- **The HA feeding-schedule entity no longer shows an empty schedule for a dual-hopper feeder (LPW-202).** A D4S with six
+  meals showed `{"schedule":[]}` in Home Assistant while its meals ran: 3.50.1 gave a dual hopper compact JSON (about 42
+  characters a meal), six meals passed HA's 255-character cap, and the fallback cut the only group off. A **dual hopper
+  now shows a line too, with both hoppers**: `09:00=1/1, 12:30=0/1` (hopper 1 / hopper 2), and takes the same on save
+  (both amounts are required, since which hopper a lone number meant would be a guess). Anything that still cannot fit
+  (weekday groups, a very long list) shows a note, `too long to show here - edit the schedule in the panel`, and never a
+  schedule cut short or an empty one. Saving the note, or any text that is not a schedule, is refused and leaves the
+  schedule alone.
+
 ## 3.51.0
 
 - **Proxy mode: "Keep my feeding schedule", and the cloud can no longer push a schedule over MQTT (LPW-198).** The
