@@ -33,6 +33,23 @@ def _bool(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
+def _switch(value: Any) -> bool | None:
+    """A device switch, which arrives as a bool or as 0/1."""
+    if isinstance(value, bool):
+        return value
+    return bool(value) if value in (0, 1) else None
+
+
+#: The Granary and the Granary camera feeder (which behaves like it): their settings travel as ONE bundle.
+GRANARY_MODELS = frozenset({"PLAF103", "PLAF203"})
+#: The controls a model has, from Petlibro Local's per-model notes (`reported`). The Polar has none of them, and the Air
+#: has only a light that needs its schedule hours as well, which is not built.
+CONTROLS_OF = {"PLAF301": frozenset({"volume", "display"}),
+               "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
+               "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
+ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock"})
+
+
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     """A feeder's attribute report (`reported`: Petlibro Local's notes on a One RFID, Granary, Polar and Air).
 
@@ -50,6 +67,19 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
         out["battery_percent"] = battery
     if (power := to_int(attrs.get("powerType"), None)) is not None and not isinstance(attrs.get("powerType"), bool):
         out["power_type"] = power
+    # Settings (`reported`). A Granary also carries the three that are only ever sent back with the others
+    # (`audio_url`, `enable_audio`, `light_aging`), so they are kept, never shown.
+    if isinstance(attrs.get("volume"), (int, float)) and not isinstance(attrs.get("volume"), bool) \
+            and 0 <= attrs["volume"] <= 100 and attrs["volume"] == int(attrs["volume"]):
+        out["volume"] = int(attrs["volume"])
+    for field, name in (("lightSwitch", "indicator_on"), ("screenDisplaySwitch", "display_on"),
+                        ("disableHardwareButton", "buttons_locked"), ("enableAudio", "enable_audio")):
+        if (flag := _switch(attrs.get(field))) is not None:
+            out[name] = flag
+    if (aging := to_int(attrs.get("lightAgingType"), None)) is not None and not isinstance(attrs.get("lightAgingType"), bool):
+        out["light_aging"] = aging
+    if isinstance(attrs.get("audioUrl"), str):
+        out["audio_url"] = attrs["audioUrl"]
     return out
 
 
@@ -123,3 +153,49 @@ def plan_message(items: list[dict[str, Any]], msg_id: str, *, allow_empty: bool 
     if len(items) > plans.MAX_MEALS * 2:
         raise protocol.Refused("too many plan entries")
     return protocol.message("FEEDING_PLAN_SERVICE", msg_id=msg_id, plans=items)
+
+
+def _volume(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
+        raise protocol.Refused("the volume is a whole number from 0 to 100")
+    return value
+
+
+def _granary(readings: dict[str, Any], msg_id: str, **override: Any) -> bytes:
+    """A Granary's settings message. The vendor app always sent volume, `audioUrl`, `enableAudio`, `lightSwitch`,
+    `lightAgingType` and `disableHardwareButton` TOGETHER, even to change one, and a lone field was never seen
+    (`reported`, Petlibro Local issue #8), so the rest are repeated from what the feeder last said.
+
+    Refused until the feeder has reported the three settings we manage: a default would otherwise be sent in their
+    place (a light turned on, a lock released) by a command that was about something else.
+    """
+    if any(name not in readings for name in ("volume", "indicator_on", "buttons_locked")):
+        raise protocol.Refused("the feeder has not reported its settings yet; try again after its next report")
+    bundle = {"volume": readings["volume"], "audioUrl": readings.get("audio_url", ""),
+              "enableAudio": readings.get("enable_audio", False), "lightSwitch": readings["indicator_on"],
+              "lightAgingType": readings.get("light_aging", 1), "disableHardwareButton": readings["buttons_locked"]}
+    bundle.update(override)
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, **bundle)
+
+
+def set_volume(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """The beep volume, 0 to 100. A One RFID takes the one field; a Granary takes its settings bundle."""
+    volume = _volume(value)
+    if readings.get("_model") in GRANARY_MODELS:
+        return _granary(readings, msg_id, volume=volume)
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, volume=volume)
+
+
+def set_indicator_light(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """A Granary's indicator light, in its settings bundle."""
+    return _granary(readings, msg_id, lightSwitch=bool(on))
+
+
+def set_buttons_lock(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """A Granary's Buttons Lock (`disableHardwareButton`), in its settings bundle."""
+    return _granary(readings, msg_id, disableHardwareButton=bool(on))
+
+
+def set_display(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """A One RFID's display on or off (`screenDisplaySwitch`), the one field."""
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=bool(on))

@@ -1,11 +1,36 @@
 # Changelog
 
-## 3.52.1
+## 3.54.1
 
 - **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-204).** Settings that never go to the
   device (**Use Other Hopper When Empty**, the Feed button portions) are saved here with no device reply, and nothing
   republished the device's state, so HA kept showing the old value (the hopper switch read off after being turned on in
   the panel) until something else triggered a publish. The panel now republishes right after saving.
+
+## 3.54.0
+
+- **Petlibro feeders: volume, indicator light, Buttons Lock and display (LPW-201, parity with Petlibro Local, LPW-100).**
+  A **One RFID** gets **Volume** (0 to 100) and **Display** on or off, each sent as the one field. A **Granary** and the
+  Granary camera feeder get **Volume**, **Indicator light** and **Buttons lock**. Their settings travel together: the
+  vendor app always sent volume, `audioUrl`, `enableAudio`, `lightSwitch`, `lightAgingType` and `disableHardwareButton` as
+  one message, even to change a single one, and a lone field was never seen, so LocalPaw repeats the others from what the
+  feeder last reported. Until it has reported its volume, light and lock, the command is refused rather than sending a
+  default in their place (a light switched on, a lock released, by a command about something else). The Polar and the
+  Air feeder get none. They are settings, not actuators, so they are not special-cased like Feed Now. Graded `reported`
+  (Petlibro Local's notes), hardware-gated: no feeder on this install. Entities appear only once the feeder has
+  reported the setting.
+
+## 3.53.0
+
+- **Petlibro feeders: desiccant, bowl and housing upkeep (LPW-200, parity with Petlibro Local, LPW-100).** The One RFID,
+  the Granary and the Granary camera feeder get, for each of the desiccant pack (14 days), the food bowl (7) and the
+  housing (30): **days remaining**, a **due** problem sensor, a button to record it done (**Desiccant replaced**,
+  **Bowl cleaned**, **Housing cleaned**) and an **interval** (1 to 365 days). Like the fountain's cleaning, it is kept in
+  LocalPaw and nothing is sent to the feeder, and it stays unknown until you have pressed the button once. "Due" starts a
+  few days early so there is time to get a new pack: 3 days for the desiccant and the housing, 1 for the bowl, never
+  more than half the interval. The same behaviour as Petlibro Local's, on the store the fountain's upkeep already uses
+  (`petlibro_maintenance.json`). The Polar and the Air feeder have none. Not here: notifications for the due alerts
+  (LPW-112). Graded `reported`; hardware-gated, since this install has no feeder.
 
 ## 3.52.0
 
