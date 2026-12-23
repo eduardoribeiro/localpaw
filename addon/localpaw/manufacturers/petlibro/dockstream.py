@@ -18,6 +18,9 @@ FLOW_MODES = {name: code for code, name in FLOW_MODE_NAMES.items()}
 FLOW_MINUTES = range(1, 1441)
 
 
+#: `batteryState` -> (charging, on mains power).
+BATTERY_STATES = {"CHARGING": (True, True), "CHARGED": (False, True), "DISCHARGING": (False, False)}
+
 Refused = protocol.Refused  # kept under this name for callers that import it from here
 
 
@@ -52,6 +55,12 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     # been seen on a device, so it is not written).
     if (aging := to_int(attrs.get("lightAgingType"), None)) in (1, 2):
         out["light_scheduled"] = aging == 2
+    # The cordless model's `batteryState` (`reported`: seen in a capture, firmware 0.3.61, and read the same way by
+    # Petlibro Local). It is the only mains signal this model sends, so "on AC" is read from it: CHARGING and CHARGED
+    # both mean the charger is connected, DISCHARGING means it is not. A word nobody has seen is not guessed at.
+    if isinstance(state := attrs.get("batteryState"), str) and state.strip().upper() in BATTERY_STATES:
+        charging, on_ac = BATTERY_STATES[state.strip().upper()]
+        out["charging"], out["on_ac_power"] = charging, on_ac
     low = attrs.get("lowWater")
     if isinstance(low, int) and not isinstance(low, bool) and low > 0:
         out["low_water_below_g"] = low
@@ -86,6 +95,13 @@ def decode_water_cap(event: dict[str, Any]) -> dict[str, Any]:
         out["water_percent"] = pct
     if isinstance(last.get("radarDetected"), bool):
         out["radar"] = last["radarDetected"]
+    # A burst is about 45 seconds of samples one second apart, and the radar flickers while a pet drinks, so the newest
+    # sample alone would call a pet in front of the fountain absent most of the time. "Pet detected" is whether any
+    # sample in the burst saw something (the same reading Petlibro Local documents); a burst with no radar field
+    # (a model without the radar) says nothing.
+    radar = [s["radarDetected"] for s in samples if isinstance(s, dict) and isinstance(s.get("radarDetected"), bool)]
+    if radar:
+        out["pet_detected"] = any(radar)
     if isinstance(last.get("rfid"), str) and last["rfid"]:
         out["rfid"] = last["rfid"]
     return out

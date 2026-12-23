@@ -40,6 +40,9 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
                                                   "icon": "mdi:water-percent"}),
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
+    "charging": ("binary_sensor", "Charging", {"device_class": "battery_charging"}),
+    "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
+    "pet_detected": ("binary_sensor", "Pet detected", {"device_class": "occupancy", "icon": "mdi:cat"}),
     "pump_on": ("switch", "Pump", {"icon": "mdi:pump"}),
     "light_on": ("switch", "Light", {"icon": "mdi:led-on"}),
     "flow_mode": ("select", "Flow mode", {"options": ["continuous", "intermittent"], "icon": "mdi:water-sync"}),
@@ -61,7 +64,8 @@ FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
 }
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
-    "fountain": ("water_grams", "water_percent", "battery_percent", "pump_on", "light_on", "low_water",
+    "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected",
+                 "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source"),
 }
