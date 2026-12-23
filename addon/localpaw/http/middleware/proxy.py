@@ -95,16 +95,17 @@ def _reports_a_local_log_upload(request: web.Request, config: dict) -> bool:
     return bool(bucket) and key.startswith(bucket)
 
 
-def _owns_feed_schedule(endpoint: str, device) -> bool:
+def _owns_feed_schedule(endpoint: str, device, config: dict) -> bool:
     """Whether the device's `dev_feed_get` is answered by US even in proxy mode.
 
     Once a feeding schedule has been saved here it is the one the owner edits, and the cloud's
     answer to a device it knows is an EMPTY one (`{"schedule": [], "latest": []}`, captured on a
     registered D4S): serving that replaced the saved meals on every poll and nothing ever
     dispensed. A device with no schedule saved here keeps whatever the cloud says, so proxy mode
-    still shows a cloud-managed feeder as it is.
+    still shows a cloud-managed feeder as it is. The panel's "Keep my feeding schedule" switches this off.
     """
-    return endpoint == "dev_feed_get" and bool(device.config.get("feed_schedule"))
+    return (endpoint == "dev_feed_get" and config.get("proxy_keep_feed_schedule", True)
+            and bool(device.config.get("feed_schedule")))
 
 
 def _is_heartbeat(path: str) -> bool:
@@ -148,6 +149,7 @@ def _build_policy(request: web.Request, device):
         block_rce=config.get("proxy_block_run_cmd", True),
         block_ota=config.get("proxy_block_ota", True),
         block_log_upload=config.get("proxy_block_log_upload", True),
+        keep_feed_schedule=config.get("proxy_keep_feed_schedule", True),
         media_to_real_oss=config.get("proxy_media_real_oss", False),
         local_cvr_window=config.get("proxy_local_cvr_window", False),
     )
@@ -273,7 +275,7 @@ async def proxy_middleware(request: web.Request, handler: Handler) -> web.Stream
         _note_outcome(request, exchange)
 
         endpoint = request.path.rstrip("/").rsplit("/", 1)[-1]
-        if endpoint in LOCAL_ONLY_ENDPOINTS or _owns_feed_schedule(endpoint, device):
+        if endpoint in LOCAL_ONLY_ENDPOINTS or _owns_feed_schedule(endpoint, device, config):
             return local
 
         if not exchange.usable:

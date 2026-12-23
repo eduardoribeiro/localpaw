@@ -83,3 +83,89 @@ async def test_a_heartbeat_that_brings_a_device_back_tells_home_assistant():
         assert seen == [device.petkit_id], "only the edge fires it"
     finally:
         await client.close()
+
+
+# --- keeping the schedule: the switch, and the MQTT half --------------------------------------
+
+async def test_turning_the_switch_off_lets_the_clouds_schedule_through():
+    hits = []
+
+    async def cloud(request):
+        hits.append(request.path)
+        return web.json_response({"result": {"schedule": [{"re": "1", "it": [], "x": "cloud"}],
+                                             "nextTick": 1, "latest": []}})
+
+    up, base = await _cloud(cloud)
+    client, registry = await _device_app(_config(proxy_upstream=base, proxy_keep_feed_schedule=False))
+    try:
+        await _register(client)
+        client.app["config"]["proxy_mode"] = True
+        registry.all()[0].config["feed_schedule"] = {"v": 2, "schedule": [dict(MEAL)]}
+        body = await (await client.post("/6/t5/dev_feed_get", headers=HDR)).json()
+        assert body["result"]["schedule"][0].get("x") == "cloud"
+    finally:
+        await close_proxy_session(client.app)
+        await client.close()
+        await up.close()
+
+
+def _mqtt_policy(device, **kw):
+    from localpaw.http.redact import RedactionPolicy
+    return RedactionPolicy(device=device, **kw)
+
+
+def _frame(params):
+    import json
+    return json.dumps({"method": "thing.service.property.set", "id": "1", "params": params}).encode()
+
+
+TOPIC = "/sys/pk/dn/thing/service/property/set"
+
+
+def test_a_cloud_feed_property_set_is_refused_when_a_schedule_is_saved_here():
+    import json
+
+    from localpaw.devices.base import Device
+    from localpaw.http.redact import RULE_FEED_SCHEDULE, redact_mqtt
+    d = Device(device_type="d4h", petkit_id=5)
+    d.config["feed_schedule"] = {"v": 2, "schedule": [dict(MEAL)]}
+    res = redact_mqtt(_frame({"feed": '{"schedule":[]}', "volume": 3}), topic=TOPIC,
+                      policy=_mqtt_policy(d))
+    assert json.loads(res.body)["params"] == {"volume": 3}
+    assert not res.drop
+    rec = next(r for r in res.records if r.rule == RULE_FEED_SCHEDULE)
+    assert rec.original == '{"schedule":[]}' and rec.blocking
+    assert res.blocked, "persisted among the refused attempts"
+
+
+def test_a_frame_with_only_a_feed_is_dropped_not_sent_empty():
+    from localpaw.devices.base import Device
+    from localpaw.http.redact import redact_mqtt
+    d = Device(device_type="d4h", petkit_id=5)
+    d.config["feed_schedule"] = {"v": 2, "schedule": [dict(MEAL)]}
+    assert redact_mqtt(_frame({"feed": "{}"}), topic=TOPIC, policy=_mqtt_policy(d)).drop
+
+
+def test_the_mqtt_schedule_passes_when_off_or_when_nothing_is_saved_here():
+    import json
+
+    from localpaw.devices.base import Device
+    from localpaw.http.redact import redact_mqtt
+    saved = Device(device_type="d4h", petkit_id=5)
+    saved.config["feed_schedule"] = {"v": 2, "schedule": [dict(MEAL)]}
+    bare = Device(device_type="d4h", petkit_id=6)
+    for dev, kw in ((saved, {"keep_feed_schedule": False}), (bare, {})):
+        res = redact_mqtt(_frame({"feed": "{}"}), topic=TOPIC, policy=_mqtt_policy(dev, **kw))
+        assert not res.drop and "feed" in json.loads(res.body)["params"]
+
+
+def test_other_topics_and_other_keys_are_untouched():
+    import json
+
+    from localpaw.devices.base import Device
+    from localpaw.http.redact import redact_mqtt
+    d = Device(device_type="d4h", petkit_id=5)
+    d.config["feed_schedule"] = {"v": 2, "schedule": [dict(MEAL)]}
+    res = redact_mqtt(_frame({"feed": "{}"}), topic="/sys/pk/dn/thing/service/start",
+                      policy=_mqtt_policy(d))
+    assert "feed" in json.loads(res.body)["params"]

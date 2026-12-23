@@ -94,6 +94,9 @@ class RedactionResult:
     records: list[Redaction] = field(default_factory=list)
     captured: dict[str, Any] = field(default_factory=dict)
     _mqtt_candidates: list[tuple[str, dict[str, Any]]] = field(default_factory=list, repr=False)
+    #: Nothing is left worth delivering (a frame whose only content was refused), so the caller
+    #: sends no frame at all rather than an empty one.
+    drop: bool = False
 
     @property
     def blocked(self) -> list[Redaction]:
@@ -125,6 +128,9 @@ class RedactionPolicy:
     #: transport detail. On, a device whose subscription lapsed keeps
     #: recording locally instead of silently stopping.
     local_cvr_window: bool = False
+    #: Refuse the cloud's feeding schedule for a device that has one saved here. The HTTP half is
+    #: `middleware/proxy.py::_owns_feed_schedule`; this is the MQTT half (a `feed` property set).
+    keep_feed_schedule: bool = True
 
 
 # Below the models on purpose: both submodules import them back from here, so
@@ -142,6 +148,7 @@ from localpaw.http.redact.rules import (
     LOG_UPLOAD_ENDPOINTS,
     OTA_CHECK_EMPTY,
     OTA_ENDPOINTS,
+    RULE_FEED_SCHEDULE,
     RULE_LOCALE,
     RULE_LOG_UPLOAD,
     RULE_MQTT,
@@ -182,6 +189,7 @@ __all__ = [
     "LOG_UPLOAD_ENDPOINTS",
     "OTA_CHECK_EMPTY",
     "OTA_ENDPOINTS",
+    "RULE_FEED_SCHEDULE",
     "RULE_LOCALE",
     "RULE_LOG_UPLOAD",
     "RULE_MQTT",
@@ -311,6 +319,9 @@ def redact_mqtt(payload: bytes, *, topic: str, policy: RedactionPolicy) -> Redac
         return RedactionResult(payload)
 
     result = RedactionResult(payload)
+    data = _hold_feed_schedule(data, topic, policy, result)
+    if result.drop:
+        return result
     cleaned = _walk(data, "", policy, result, in_list=False)
     _select_mqtt_capture(result)
     if cleaned is _DROP:
@@ -322,6 +333,33 @@ def redact_mqtt(payload: bytes, *, topic: str, policy: RedactionPolicy) -> Redac
     # cloud command was re-spaced on the way through and never actuated.
     result.body = json.dumps(cleaned, separators=(",", ":")).encode()
     return result
+
+
+def _hold_feed_schedule(data: Any, topic: str, policy: RedactionPolicy,
+                        result: RedactionResult) -> Any:
+    """Take a `feed` out of a `property.set` the cloud sends to a device we hold a schedule for.
+
+    The owner edits the schedule here; a feeder on MQTT would otherwise take the cloud's copy the
+    moment the PetKit app saved one. Other keys in the same frame are left alone, and a frame that
+    carried nothing else is dropped (`result.drop`). The refused value is recorded in full: it is
+    what the cloud tried to put on the feeder.
+    """
+    device = policy.device
+    if (not policy.keep_feed_schedule or device is None
+            or not device.config.get("feed_schedule")
+            or not topic.endswith("/thing/service/property/set")
+            or not isinstance(data, dict)):
+        return data
+    params = data.get("params")
+    if not isinstance(params, dict) or "feed" not in params:
+        return data
+    result.records.append(Redaction(
+        rule=RULE_FEED_SCHEDULE, path="params.feed", original=params["feed"],
+        note="the cloud's feeding schedule was not sent: the one saved here is kept"))
+    rest = {k: v for k, v in params.items() if k != "feed"}
+    if not rest:
+        result.drop = True
+    return {**data, "params": rest}
 
 
 # --- helpers ----------------------------------------------------------------

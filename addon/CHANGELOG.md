@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.51.0
+
+- **Proxy mode: "Keep my feeding schedule", and the cloud can no longer push a schedule over MQTT (LPW-198).** The
+  3.50.2 fix (a feeder with a schedule saved here is answered by us for `dev_feed_get`) is now a switch in the proxy
+  guards, **on by default**, and its MQTT half exists: a `property.set` the cloud sends carrying a `feed` is stripped for
+  a device with a schedule saved here (the frame is dropped if nothing else was in it) and recorded among the refused
+  attempts with the cloud's value, so you can see what the PetKit app tried to put on the feeder. Other keys in the
+  same frame go through. Turning it off lets the schedule from the PetKit app through, for anyone who manages feeding
+  there. A device with no schedule saved here is never affected. **Not done on purpose:** sending our schedule to the
+  cloud. LocalPaw asks PetKit only when a button is pressed, no device write of a schedule has been captured, and it
+  would hand PetKit your feeding times. The MQTT path is hardware-gated (D4H and D4SH are the MQTT feeders).
+
 ## 3.50.2
 
 - **A feeder in proxy mode now runs the schedule saved here, the panel says when the device has fetched it, and a

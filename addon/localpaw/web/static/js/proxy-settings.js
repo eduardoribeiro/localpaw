@@ -101,6 +101,13 @@ function petkit(i, s, w) {
       'Privacy',
     ),
     guard(
+      'proxy_keep_feed_schedule',
+      true,
+      'Keep my feeding schedule',
+      'A feeder that has a schedule saved here is given that one, not the cloud’s. Turn off to let the PetKit app’s schedule through.',
+      'Schedule',
+    ),
+    guard(
       'proxy_mqtt_bridge',
       true,
       'Upstream MQTT bridge',

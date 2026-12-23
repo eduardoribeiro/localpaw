@@ -16,6 +16,7 @@ from localpaw.http.redact import Redaction, RedactionPolicy, RedactionResult
 
 RULE_RCE = "rce"
 RULE_OTA = "ota"
+RULE_FEED_SCHEDULE = "feed_schedule"
 RULE_SECRET = "secret"
 RULE_SERVER = "server"
 RULE_MQTT = "mqtt"
@@ -32,7 +33,7 @@ RULE_LOCALE = "locale"
 #: `dev_signup` and `dev_device_info` reply carries one (`payloads.to_signup` /
 #: `to_device_info`), so the rule fires on routine polling — and persisting it
 #: would put the device's real PetKit credential in a table the panel serves.
-BLOCKING_RULES = frozenset({RULE_RCE, RULE_OTA})
+BLOCKING_RULES = frozenset({RULE_RCE, RULE_OTA, RULE_FEED_SCHEDULE})
 
 #: `dev_ota_check` / `dev_ota_heartbeat` are answered with this literal, exactly
 #: as `http/handlers/stubs.py::handle_ota_check` does. An OBJECT — confirmed by
