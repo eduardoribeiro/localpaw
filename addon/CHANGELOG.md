@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.49.0
+
+- **Petlibro: the 2.5 L Dockstream (PLWF105, serial `WF01...`) is told apart from the Dockstream 2 (LPW-195, parity with
+  Petlibro Local, LPW-100).** A `WF01` unit has been seen on the wire under both model codes, `PLWF106` and `PLWF105`, and
+  until now only the first was let through: a unit that spoke as PLWF105 was refused by the broker's topic check, its
+  messages were dropped and the commands meant for it were never subscribed to. A serial prefix can now list the other
+  codes it also speaks (just `WF01`, and only that one), and a device is subscribed to each. A topic is still limited to the
+  device's own serial, and no other prefix can borrow a code. Three things differ for a 2.5 L Dockstream, all from Petlibro
+  Local's owner reports: it has **no pump control**, so it gets no Pump switch and a pump command is refused; its scale
+  reads the container with the water (about 599 g empty), so **Low water** takes 600 g off the scale before comparing
+  with the level the device sends (500, which can only be water), since compared as it is the alert could never go off;
+  and the card names it "Dockstream (2.5 L)". The Dockstream 2's own check is unchanged. Graded `reported`, and nothing
+  here has been tried on a real one: nobody on this install owns a `WF01`.
+
 ## 3.48.0
 
 - **Petlibro fountains: the light schedule can be set (LPW-116, parity with Petlibro Local, LPW-100).** What had

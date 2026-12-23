@@ -42,18 +42,21 @@ class PetlibroPlugin(BaseAuthPlugin, BaseTopicPlugin):
         """
         if self._broker is None or client_session is None or self._policy is None:
             return
-        model = protocol.model_for_serial(client_id or "")
-        if model is None or self._policy.is_internal(client_id):
+        models = protocol.models_for_serial(client_id or "")
+        if not models or self._policy.is_internal(client_id):
             return
-        topic_filter = f"dl/{model}/{client_id}/device/+/{protocol.SUB}"
-        try:
-            code = await self._broker.add_subscription((topic_filter, 0), client_session)
-        except Exception:  # noqa: BLE001 - a device that cannot be subscribed is bad, a broker that fails is worse
-            log.exception("Could not subscribe %s to its command topics", client_id)
-            return
-        if code == 0x80:
-            log.warning("Petlibro broker refused the command subscription for %s", client_id)
-            return
+        # Every model code the serial may speak under: which one a unit uses is only known once it publishes, and a
+        # filter nobody publishes to costs nothing (a `WF01` has been seen as both PLWF106 and PLWF105).
+        for model in models:
+            topic_filter = f"dl/{model}/{client_id}/device/+/{protocol.SUB}"
+            try:
+                code = await self._broker.add_subscription((topic_filter, 0), client_session)
+            except Exception:  # noqa: BLE001 - a device that cannot be subscribed is bad, a broker that fails is worse
+                log.exception("Could not subscribe %s to its command topics", client_id)
+                return
+            if code == 0x80:
+                log.warning("Petlibro broker refused the command subscription for %s", client_id)
+                return
         log.info("Petlibro broker: %s is subscribed to its command topics", client_id)
 
     def set_policy(self, policy: Policy) -> None:

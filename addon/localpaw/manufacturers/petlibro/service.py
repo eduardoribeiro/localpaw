@@ -155,6 +155,8 @@ class Service:
         if spec is None:
             known = families.control_named(control) is not None
             return refuse(f"this {family.name} has no {control!r} control" if known else f"unknown control {control!r}")
+        if control in family.unsupported.get(st.model, ()):
+            return refuse(f"a {st.model} has no {control!r} control")
         if not st.online or now - st.last_seen > 300:
             return refuse("the device has not been heard from in the last five minutes")
         if self._publish is None:
@@ -237,7 +239,7 @@ class Service:
         """One device message in, the replies to publish out. Never raises on device input."""
         ref = protocol.parse_topic(topic)
         msg = protocol.decode(payload)
-        if ref is None or msg is None or ref.direction != POST or ref.model != protocol.model_for_serial(ref.serial):
+        if ref is None or msg is None or ref.direction != POST or ref.model not in protocol.models_for_serial(ref.serial):
             return []
         if protocol.is_cloud_echo(msg):
             return []  # echoing one made a Polar repeat a command for ever
@@ -412,7 +414,7 @@ class Service:
     def _derive(st: DeviceState) -> None:
         family = families.family_of(st.model)
         if family is not None:
-            st.readings.update(family.derive(st.readings))
+            st.readings.update(family.derive({**st.readings, "_model": st.model}))
 
 
 async def run(service: Service, host: str, port: int, policy: Policy) -> None:

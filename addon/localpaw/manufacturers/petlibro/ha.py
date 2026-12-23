@@ -114,10 +114,12 @@ def entities_for(model: str) -> dict[str, Entity]:
     """The entity table of a model's family (the fountain's for a model nobody has described, the shape every
     device had before there were families)."""
     family = families.family_of(model)
-    return FAMILY_ENTITIES.get(family.name if family else "fountain", FOUNTAIN_ENTITIES)
+    table = FAMILY_ENTITIES.get(family.name if family else "fountain", FOUNTAIN_ENTITIES)
+    gone = {key for key, name in CONTROL_OF.items() if name in (family.unsupported.get(model, ()) if family else ())}
+    return {k: v for k, v in table.items() if k not in gone}
 
 
-NAMES = {"PLWF106": "Dockstream 2", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID"}
+NAMES = {"PLWF105": "Dockstream (2.5 L)", "PLWF106": "Dockstream 2", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID"}
 
 
 def state_document(dev: dict[str, Any]) -> dict[str, Any]:

@@ -145,12 +145,12 @@ class Policy:
         if action == "subscribe" and len(parts) == 5 and parts[4] == "#":
             # `dl/<model>/<serial>/device/#`: everything of its own. Delivery is still limited to `sub`.
             return (parts[0] == "dl" and parts[2] == client_id and parts[3] == "device"
-                    and parts[1] == protocol.model_for_serial(client_id))
+                    and parts[1] in protocol.models_for_serial(client_id))
         if len(parts) != 6 or "#" in parts:
             return False
         if parts[0] != "dl" or parts[2] != client_id or parts[3] != "device":
             return False
-        if parts[1] != protocol.model_for_serial(client_id):
+        if parts[1] not in protocol.models_for_serial(client_id):
             return False
         channel, direction = parts[4], parts[5]
         if "+" in parts[:4] or "+" in (direction,):
