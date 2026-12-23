@@ -29,6 +29,7 @@ import time
 from aiohttp import web
 
 from localpaw.http.handlers._common import request_device
+from localpaw.utils.coerce import to_int
 
 #: What the cloud returns for ``nextTick`` when ``latest`` is empty — the
 #: constant 86340 (23h59m) in every such capture, never a computed value.
@@ -54,6 +55,61 @@ def _amount_fields(src: dict) -> dict:
     if "a" in src:
         return {"a": src["a"]}
     return {"a1": src.get("a1", 0), "a2": src.get("a2", 0)}
+
+
+#: Feeders whose meals go on the WIRE as one ``a`` in tenths of a portion while
+#: the stored schedule keeps ``a1`` in portions (what the panel editor shows).
+#: Only the D4: real cloud capture through proxy mode, firmware 1.267
+#: (upstream PR #68). The firmware divides ``a`` by the ``factor`` the signup
+#: reply hands it (``payloads.D4_SIGNUP_SETTINGS``, 10), so ``a`` = portions x 10.
+#: The D4H is NOT here: it STORES the raw ``a`` already
+#: (``DEVICE_TYPES_FEEDER_SCHEDULE_A``), and scaling it again would multiply a
+#: meal by ten.
+WIRE_SCALED_AMOUNT_FEEDERS = frozenset({"d4"})
+WIRE_AMOUNT_SCALE = 10
+
+#: Most ``latest`` entries the real cloud sends a model. The D4 capture had four
+#: meals a day and FIVE entries: today's and tomorrow's occurrences in time
+#: order, cut off at five (one meal twice, a later one not at all). Serving a D4
+#: seven or eight entries reboot-looped it every ~2 minutes. No other model's
+#: count is known, so no other model is capped.
+LATEST_LIMIT = {"d4": 5}
+
+
+def wire_meal(item: dict, device_type: str) -> dict:
+    """One meal (schedule item or ``latest`` entry) in the shape the model reads."""
+    if (device_type or "").lower() not in WIRE_SCALED_AMOUNT_FEEDERS or "a1" not in item:
+        return item
+    out = {k: v for k, v in item.items() if k not in ("a1", "a2")}
+    out["a"] = (to_int(item.get("a1"), 0) or 0) * WIRE_AMOUNT_SCALE
+    return out
+
+
+def wire_feed(groups: list, latest: list, device_type: str, *,
+              item_json: bool) -> tuple[list, list]:
+    """Schedule groups and ``latest`` as this model expects them on the wire.
+
+    The stored schedule keeps ``a1``/``a2`` for every ``a1`` model; only what is
+    sent differs. ``item_json`` rebuilds ``itemJsonString`` from the converted
+    items (``dev_feed_get`` carries it, the ``property.set`` push does not).
+    """
+    dtype = (device_type or "").lower()
+    limit = LATEST_LIMIT.get(dtype)
+    if limit is not None:
+        latest = sorted(latest, key=lambda x: x.get("t", 0))[:limit]
+    if dtype not in WIRE_SCALED_AMOUNT_FEEDERS:
+        return groups, latest
+    out_groups = []
+    for g in groups:
+        g2 = dict(g)
+        if "it" in g:
+            g2["it"] = [wire_meal(i, dtype) for i in g.get("it") or []]
+            if item_json:
+                g2["itemJsonString"] = json.dumps(g2["it"], **_ITEM_JSON)
+            else:
+                g2.pop("itemJsonString", None)
+        out_groups.append(g2)
+    return out_groups, [wire_meal(i, dtype) for i in latest]
 
 
 def _local_midnight(now: float, day_offset: int) -> float:
@@ -192,16 +248,18 @@ async def handle_feed_get(request: web.Request) -> web.Response:
 
     now = time.time()
     latest = _build_latest(feed, now)
-    next_tick = _compute_next_tick(latest)
 
     for group in feed.get("schedule", []):
         if "it" in group:
             group["itemJsonString"] = json.dumps(group["it"], **_ITEM_JSON)
 
+    # Stored form -> this model's wire form. The stored schedule is untouched.
+    groups, latest = wire_feed(feed.get("schedule", [_EMPTY_GROUP]), latest,
+                               device.device_type, item_json=True)
     return web.json_response({
         "result": {
-            "schedule": feed.get("schedule", [_EMPTY_GROUP]),
-            "nextTick": next_tick,
+            "schedule": groups,
+            "nextTick": _compute_next_tick(latest),
             "latest": latest,
         }
     })

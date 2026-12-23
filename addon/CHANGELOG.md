@@ -12,6 +12,20 @@
   Graded `reported`: Petlibro Local saw `batteryState` and the radar on one cordless fountain (firmware 0.3.61),
   and nothing here has been checked on another. A word `batteryState` has not been seen with is ignored.
 
+## 3.44.1
+
+- **D4: the signup reply carries the settings block the cloud sends, and scheduled meals go out in the D4's own
+  format (LPW-191).** A real D4 (firmware 1.267) was captured through the real cloud by an upstream contributor
+  (alex-so-3/petkit-local#68): its signup reply holds a seven-key `settings` block (`foodWarn`, `foodWarnRange`,
+  `manualLock`, `lightMode`, `lightRange`, `factor` 10, `feedSound`), and a reply without it, or with only part
+  of it, left meals undispensed or made the D4 restart about every two minutes (ours re-signed up about every 147
+  seconds). The D4 now gets the full block, keeping any value you stored and adding or dropping no other key, and
+  `dev_device_info` carries `factor` too. The feeding schedule it fetches has one `a` per meal in tenths of a
+  portion (a stored 1 portion is sent as `a: 10`) and `latest` holds at most the next five feeds in time order;
+  serving more reboot-looped it. What is stored, and what the editor shows, is still portions. Nothing changes
+  for any other model, the D4H included. Fixture-tested from that capture; not yet checked on the 1.255 D4 here,
+  so LPW-191 stays open until a scheduled meal dispenses.
+
 ## 3.44.0
 
 - **Preferences: how LocalPaw shows units and times (LPW-155, ADR-0017; design review LPW-176).** The Settings
