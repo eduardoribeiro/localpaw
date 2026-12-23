@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.46.0
+
+- **Petlibro fountains: drinks are detected, and Home Assistant gets Water today, Water yesterday, Drinks today,
+  Last drink and Last drink amount (LPW-194, parity with Petlibro Local, LPW-100).** A fountain sends its scale
+  (and, on the cordless one, its radar) in a burst of water readings, and a drink is what the weight does around
+  them. This uses **Petlibro Local's own drink detection, adapted from its `water_cap.py` (MIT, release v2026.12.5)**,
+  with its constants unchanged because they were tuned on real captures of the Dockstream 2, the Cordless and the RFID
+  fountain: the plain Dockstream 2 counts a drop between two settled weights, the Cordless waits for the radar to
+  stay quiet for 45 seconds and the weight to stop falling so the flickers of one drink join up, and the RFID
+  fountain ends a drink when its tag has gone and the weight is steady. A paw on the plate, a reservoir lifted off
+  and a refill are not drinks, and a drink under 5 g, or one that repeats the last inside 15 seconds, is dropped
+  as noise. Drinks are kept for 60 days in `petlibro_drinks.json` in the data directory, and the figures roll over
+  at **local midnight**, not UTC. A gram on the scale is read as a millilitre. They are graded `reported`: it is
+  their reading of captures, not something the firmware states, and nothing here has been checked on another
+  fountain. Not in this release: which pet drank (RFID attribution, LPW-111) and drinks in the shared history
+  (LPW-159, until their meaning is confirmed on a device).
+
 ## 3.45.0
 
 - **Petlibro Dockstream 2 Cordless: Charging, On AC power and Pet detected (LPW-193, parity with Petlibro Local,

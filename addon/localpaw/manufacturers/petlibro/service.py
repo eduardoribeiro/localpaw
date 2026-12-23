@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, families, protocol
+from localpaw.manufacturers.petlibro import clock, families, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -91,6 +91,11 @@ class Service:
         self.mirror: Callable[[str, bytes], None] | None = None
         #: Called with (state, the keys the report just parsed carried) so history samples only what was reported.
         self.on_readings: Callable[[DeviceState, set[str]], Awaitable[None]] | None = None
+        #: Called with (serial, drink) when a fountain's water reports add up to a finished drink (`water_cap.Tracker`).
+        #: It must not block or raise; a failure is logged and never reaches the device.
+        self.on_drink: Callable[[str, dict[str, Any]], None] | None = None
+        #: One tracker per fountain that sends `WATER_CAP_EVENT`, so a device that never does has none.
+        self.trackers: dict[str, water_cap.Tracker] = {}
         self._pending: dict[str, _Pending] = {}
         #: The reading keys the message being handled carried (a report's evidence, see `_settle`).
         self._fresh: set[str] = set()
@@ -330,6 +335,8 @@ class Service:
             return self._attributes(st, msg), []
         family = families.family_of(st.model)
         if family is not None and isinstance(cmd, str) and cmd in family.events:
+            if cmd == "WATER_CAP_EVENT":
+                self._drinks(st.serial, msg)
             fresh = family.events[cmd](msg)
             completed = fresh.pop("feed_completed", False)
             if completed:
@@ -346,6 +353,23 @@ class Service:
                 replies.append((sub, protocol.ack(cmd, msg, **{k: msg[k] for k in family.acks[cmd] if k in msg})))
             return bool(fresh), replies
         return False, []
+
+    def _drinks(self, serial: str, msg: dict[str, Any]) -> None:
+        """Feed a water report to the fountain's tracker and hand on the drinks it finished."""
+        tracker = self.trackers.setdefault(serial, water_cap.Tracker())
+        try:
+            finished = tracker.feed(msg.get("content"))
+        except Exception:
+            log.exception("Petlibro %s: the drink tracker failed on a water report", serial)
+            return
+        for drink in finished:
+            log.info("Petlibro %s: drink of %s g over %s s", serial, drink.get("fluctuatingWeight"),
+                     drink.get("fluctuatingSeconds"))
+            if self.on_drink is not None:
+                try:
+                    self.on_drink(serial, drink)
+                except Exception:
+                    log.exception("Petlibro %s: recording a drink failed", serial)
 
     def _settle_feed(self, serial: str, completed: bool) -> None:
         """A dispense event of type "feed now" is the only evidence a Feed Now did anything: it settles the receipt
