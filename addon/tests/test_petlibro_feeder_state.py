@@ -13,7 +13,7 @@ CAMERA = "AF03ABC1234BD0002"
 def test_the_report_gives_food_door_battery_and_the_raw_power_type_and_junk_gives_nothing():
     got = feeder.decode_attributes({"surplusGrain": False, "barnDoorState": True, "electricQuantity": 80,
                                     "powerType": 3, "volume": 40, "wifiSsid": "x"})
-    assert got == {"food_present": False, "door_open": True, "battery_percent": 80, "power_type": 3}
+    assert got == {"food_present": False, "door_open": True, "battery_percent": 80, "power_type": 3, "volume": 40}
     assert feeder.decode_attributes({}) == {}, "absence is not a value"
     assert feeder.decode_attributes({"surplusGrain": 1, "barnDoorState": "yes", "electricQuantity": 300,
                                      "powerType": True}) == {}

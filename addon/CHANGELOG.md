@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.54.0
+
+- **Petlibro feeders: volume, indicator light, Buttons Lock and display (LPW-201, parity with Petlibro Local, LPW-100).**
+  A **One RFID** gets **Volume** (0 to 100) and **Display** on or off, each sent as the one field. A **Granary** and the
+  Granary camera feeder get **Volume**, **Indicator light** and **Buttons lock**. Their settings travel together: the
+  vendor app always sent volume, `audioUrl`, `enableAudio`, `lightSwitch`, `lightAgingType` and `disableHardwareButton` as
+  one message, even to change a single one, and a lone field was never seen, so LocalPaw repeats the others from what the
+  feeder last reported. Until it has reported its volume, light and lock, the command is refused rather than sending a
+  default in their place (a light switched on, a lock released, by a command about something else). The Polar and the
+  Air feeder get none. They are settings, not actuators, so they are not special-cased like Feed Now. Graded `reported`
+  (Petlibro Local's notes), hardware-gated: no feeder on this install. Entities appear only once the feeder has
+  reported the setting.
+
 ## 3.53.0
 
 - **Petlibro feeders: desiccant, bowl and housing upkeep (LPW-200, parity with Petlibro Local, LPW-100).** The One RFID,
