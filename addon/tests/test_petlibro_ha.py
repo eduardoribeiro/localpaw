@@ -259,3 +259,15 @@ async def test_a_switched_off_install_marks_its_devices_offline_once():
     await ha.mark_offline([SERIAL])
     await ha.mark_offline([SERIAL])
     assert pub.sent == [(f"localpaw/petlibro/{SERIAL}/availability", "offline")]
+
+
+def test_cordless_readings_become_binary_sensors_only_when_reported():
+    readings = {"water_grams": 1, "charging": True, "on_ac_power": True, "pet_detected": False}
+    doc = plha.state_document(dev(readings=readings))
+    assert doc["charging"] is True and doc["on_ac_power"] is True and doc["pet_detected"] is False
+    keys = ("charging", "on_ac_power", "pet_detected")
+    configs = {p["unique_id"]: p for _, p in plha.discovery(dev(), list(keys), "homeassistant")}
+    assert configs[f"petlibro_{SERIAL}_charging"]["device_class"] == "battery_charging"
+    assert configs[f"petlibro_{SERIAL}_pet_detected"]["value_template"].startswith("{{ 'ON' if value_json.pet_detected")
+    # A wired fountain never reports them, so the state document carries none.
+    assert not {"charging", "on_ac_power", "pet_detected"} & set(plha.state_document(dev(readings={"water_grams": 1})))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.45.0
+
+- **Petlibro Dockstream 2 Cordless: Charging, On AC power and Pet detected (LPW-193, parity with Petlibro Local,
+  LPW-100).** The cordless fountain reports a `batteryState` (CHARGING, CHARGED or DISCHARGING) and a radar flag in
+  every water report. They are now three binary sensors in Home Assistant, and only for a device that sent them,
+  so the wired Dockstream 2 gets none. **Charging** is on while it charges. **On AC power** is on while the
+  charger is connected (charging or charged), read from `batteryState` because that is the only mains signal this
+  model sends. **Pet detected** is on when any sample in the latest report, about 45 seconds of them, saw something
+  in front of the fountain: the radar flickers while a pet drinks, so the newest sample alone would mostly say no.
+  Graded `reported`: Petlibro Local saw `batteryState` and the radar on one cordless fountain (firmware 0.3.61),
+  and nothing here has been checked on another. A word `batteryState` has not been seen with is ignored.
+
 ## 3.44.0
 
 - **Preferences: how LocalPaw shows units and times (LPW-155, ADR-0017; design review LPW-176).** The Settings

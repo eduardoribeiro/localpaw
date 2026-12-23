@@ -97,7 +97,7 @@ def test_water_cap_reads_the_newest_sample_and_the_tag_only_when_present():
                       {"ts": 3, "weight": 2284, "weightPercent": 89, "rfid": "ABC", "radarDetected": True},
                       {"ts": 2, "weight": 2290, "weightPercent": 90}]}
     assert dockstream.decode_water_cap(ev) == {"water_grams": 2284.0, "water_percent": 89, "radar": True,
-                                               "rfid": "ABC"}
+                                               "pet_detected": True, "rfid": "ABC"}
     assert dockstream.decode_water_cap({"content": [{"ts": 1, "weight": 5, "rfid": ""}]}) == {"water_grams": 5.0}
     assert dockstream.decode_water_cap({"content": []}) == {} and dockstream.decode_water_cap({}) == {}
 
@@ -168,3 +168,21 @@ def test_low_water_is_a_level_in_grams_and_a_flag_is_not_a_level():
     assert dockstream.low_water({"water_grams": 2746, "low_water_below_g": 750}) is False, "a full reservoir"
     assert dockstream.low_water({"water_grams": 700, "low_water_below_g": 750}) is True
     assert dockstream.low_water({"water_grams": 700}) is None and dockstream.low_water({}) is None
+
+
+def test_battery_state_gives_charging_and_mains_and_an_unknown_word_gives_nothing():
+    assert dockstream.decode_attributes({"batteryState": "CHARGING"}) == {"charging": True, "on_ac_power": True}
+    assert dockstream.decode_attributes({"batteryState": "charged"}) == {"charging": False, "on_ac_power": True}
+    assert dockstream.decode_attributes({"batteryState": "DISCHARGING"}) == {"charging": False, "on_ac_power": False}
+    assert dockstream.decode_attributes({"batteryState": "WAT"}) == {}
+    assert dockstream.decode_attributes({}) == {}, "absence is not off"
+
+
+def test_pet_detected_is_any_radar_sample_in_the_burst_and_silent_without_a_radar():
+    quiet = {"content": [{"ts": i, "weight": 2285, "radarDetected": False} for i in range(1, 4)]}
+    assert dockstream.decode_water_cap(quiet)["pet_detected"] is False
+    flicker = {"content": [{"ts": 1, "weight": 2285, "radarDetected": True},
+                           {"ts": 2, "weight": 2285, "radarDetected": False}]}
+    got = dockstream.decode_water_cap(flicker)
+    assert got["radar"] is False and got["pet_detected"] is True  # the newest sample alone would say no
+    assert "pet_detected" not in dockstream.decode_water_cap({"content": [{"ts": 1, "weight": 5}]})
