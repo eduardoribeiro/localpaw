@@ -152,3 +152,14 @@ def set_flow_on_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> by
 def set_flow_off_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     """How long the pump rests in the intermittent mode, in minutes."""
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterInterval=_minutes(value))
+
+
+def set_filter_due(due_ms: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Write the filter's next replacement date (`filterNextReplacementTimestamp`, milliseconds since the epoch).
+
+    This is how "reset the filter" is done: the date becomes now plus the filter's life. `reported` on a Dockstream 2
+    (Petlibro Local writes the same attribute); a firmware that never reports it back leaves the receipt at `acknowledged`.
+    """
+    if isinstance(due_ms, bool) or not isinstance(due_ms, int) or due_ms <= 0:
+        raise Refused("the filter's due date is a time in milliseconds")
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, filterNextReplacementTimestamp=due_ms)

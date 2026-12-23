@@ -217,7 +217,9 @@ async def test_the_runtime_serves_a_simulated_device_and_stops_cleanly(tmp_path)
                 break
             await asyncio.sleep(0.05)
     [d] = rt.devices()
-    assert d["online"] and d["readings"] == {"water_grams": 1750.0, "pump_on": True}
+    assert d["online"] and {k: v for k, v in d["readings"].items() if k in ("water_grams", "pump_on")} == {
+        "water_grams": 1750.0, "pump_on": True}
+    assert d["readings"]["filter_life_days"] == 30 and "filter_days" not in d["readings"], "no date, no days"
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert not rt.view()["listening"]

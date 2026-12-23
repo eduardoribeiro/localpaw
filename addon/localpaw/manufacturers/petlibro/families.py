@@ -91,6 +91,8 @@ FOUNTAIN = Family(
                                _parse_minutes),
         "flow_off_min": Control("x-petlibro.flow-off-minutes", "flow_off_min", dockstream.set_flow_off_minutes,
                                 _parse_minutes),
+        # Not a Home Assistant control (nothing can type a millisecond date): `Runtime.command("reset_filter")` computes it.
+        "filter_due": Control("x-petlibro.filter-due", "filter_due_ms", dockstream.set_filter_due, lambda text: None),
     },
 )
 
