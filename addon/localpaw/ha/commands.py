@@ -27,6 +27,7 @@ from localpaw.devices.state_parsers import record_consumable_reset
 from localpaw.ha.discovery import EntityDef
 from localpaw.http.handlers.feed import _build_latest as _feed_latest
 from localpaw.http.handlers.feed import _compute_next_tick as _feed_next_tick
+from localpaw.http.handlers.feed import wire_feed as _wire_feed
 from localpaw.manufacturers.petkit.commands import (
     ALL_ACTIONS, CAPABILITY_VALUE_PREFIX, CONSUMABLE_BUTTONS, LOCAL_VALUE_PREFIX,
     PROPERTY_SET_SUFFIX, SURPLUS_CONTROL_TO_STANDARD, Command, make_mqtt_property_set,
@@ -215,6 +216,8 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
             latest = _feed_latest(parsed, time.time())
             wire_groups = [{"re": g.get("re", ""), "it": g.get("it", [])}
                            for g in parsed.get("schedule", [])]
+            wire_groups, latest = _wire_feed(wire_groups, latest,
+                                             device.device_type, item_json=False)
             wire = {
                 "schedule": wire_groups,
                 "nextTick": _feed_next_tick(latest),
