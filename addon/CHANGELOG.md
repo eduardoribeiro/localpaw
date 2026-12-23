@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.50.2
+
+- **A feeder in proxy mode now runs the schedule saved here, the panel says when the device has fetched it, and a
+  device is no longer left "unavailable" in HA after a restart (LPW-197).** Found on a D4S, from the owner's captures.
+  (1) For a device PetKit's cloud knows, the cloud's `dev_feed_get` answer is an **empty** schedule, and proxy mode served
+  that instead of ours on every poll, so a meal scheduled at 19:20 never ran (the D4 only worked because the cloud
+  refuses it with 704, which falls back to our answer). A device with a feeding schedule saved here is now always
+  answered by us for `dev_feed_get`, the cloud's reply still recorded; a device with none keeps whatever the cloud says.
+  (2) The schedule editor's badge stayed at "Saved, waiting for the device" for good, because a schedule cannot be read
+  back. A feeding schedule is polled, though, so the badge now changes to "The device fetched it at HH:MM" once the
+  device has asked for it after the last save. (3) The heartbeat and state-report handlers marked a device online
+  themselves, so the check that tells Home Assistant it is back, which runs after the handler, never saw the change: a
+  feeder whose first contact after an add-on restart was a heartbeat stayed unavailable until it happened to hit some
+  other endpoint, often minutes. They now tell HA on that edge. Graded hardware-gated: confirm a meal dispenses on the D4S.
+
 ## 3.50.1
 
 - **The feeding-schedule entity in Home Assistant fits its 255 characters, and saving from HA no longer erases queued

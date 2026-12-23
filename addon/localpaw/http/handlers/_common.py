@@ -166,3 +166,21 @@ def no_device_response() -> web.Response:
     ``signup`` answers with an error status, so there is nothing to share.
     """
     return web.json_response({"result": {}})
+
+
+async def mark_online(request: web.Request, device: Device) -> None:
+    """Set `device.online` and, on the offline -> online edge, tell Home Assistant.
+
+    The logging middleware also fires `on_device_seen` on that edge, but it checks AFTER the handler
+    has run, and the heartbeat and state-report handlers set `online` themselves: by then it is
+    already True and the callback never fires. A device whose first contact after a restart (or
+    after the watchdog marked it offline) is a heartbeat, which for a feeder polling every ~10 s
+    is nearly always, stayed "unavailable" in HA until some other endpoint happened to be hit.
+    """
+    was_online = device.online
+    device.online = True
+    if not was_online:
+        cb = request.app.get("on_device_seen")
+        if cb is not None:
+            await cb(device)
+

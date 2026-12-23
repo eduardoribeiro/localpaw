@@ -320,3 +320,5 @@ def _push_feed_get(d, hub, bridge, feed):
     """Queue feed_get:1 heartbeat + MQTT property.set{feed}."""
     d.command_queue.append({"msgType": 1, "payload": {"feed_get": "1"},
                             "timestamp": int(time.time())})
+    # What the panel compares `feed_served_at` against to say the device has fetched this.
+    d.config["feed_saved_at"] = time.time()

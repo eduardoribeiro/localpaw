@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from localpaw.manufacturers.petkit.delivery import note_heartbeat_pop
-from localpaw.http.handlers._common import request_device
+from localpaw.http.handlers._common import mark_online, request_device
 from localpaw.utils.coerce import to_bool
 
 if TYPE_CHECKING:
@@ -237,7 +237,7 @@ async def handle_heartbeat(request: web.Request) -> web.Response:
 
     if device:
         device.last_heartbeat = time.time()
-        device.online = True
+        await mark_online(request, device)
         note_iot_status(device, request)
 
         # Synchronous from the pop to the reply: no await may sit between them

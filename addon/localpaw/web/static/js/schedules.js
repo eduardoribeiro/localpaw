@@ -121,7 +121,18 @@ const STATUS = {
   queued:
     '<span class="badge" data-k="pending"><span class="dot" aria-hidden="true"></span>Saved, waiting for the device</span>',
   sent: '<span class="badge" data-k="pending"><span class="dot" aria-hidden="true"></span>Sent to the device</span>',
+  fetched: at =>
+    `<span class="badge" data-k="ok"><span class="dot" aria-hidden="true"></span>The device fetched it at ${at}</span>`,
 };
+// A feeding schedule is polled (`dev_feed_get`), so for it "waiting" can end: the device asked for it after the last
+// save. Anything else cannot be read back, and stays at what Save said.
+function fetchedAt(t) {
+  if (!t.saved_at || !t.served_at || t.served_at < t.saved_at) return '';
+  return new Date(t.served_at * 1000).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 // The last Save of each schedule this session, until the next edit.
 const SCHED_SENT = new Map();
 
@@ -357,7 +368,8 @@ function schedFoot(id, t, dirty, value) {
   else if (t.kind === 'weekly')
     add = `<button type="button" class="act"${dat} data-action="sched-add-weekly">${icon('plus')}Add entry</button>`;
   const sent = SCHED_SENT.get(schedKey(id, t.target));
-  const status = dirty ? STATUS.dirty : sent ? STATUS[sent] : '';
+  const at = sent === 'queued' || !sent ? fetchedAt(t) : '';
+  const status = dirty ? STATUS.dirty : at ? STATUS.fetched(at) : sent ? STATUS[sent] : '';
   return `<div class="sched-foot">${add}<span class="od-fill"></span><span class="sched-status" role="status">${status}</span>
     <button type="button" class="act"${dat} data-action="sched-revert"${dirty ? '' : ' disabled'}>Discard</button>
     <button type="button" class="act primary"${dat} data-action="sched-save"${dirty ? '' : ' disabled'}>Save to device</button></div>`;

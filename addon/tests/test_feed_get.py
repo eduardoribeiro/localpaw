@@ -381,18 +381,18 @@ async def test_d4_latest_is_capped_at_five_in_time_order():
 
 
 async def test_d4sh_wire_format_is_unchanged():
-    app = _stored_app("d4sh", [18000, 43200, 68460, 84600])
+    app = _stored_app("d4sh", [18000, 28800, 43200, 68460, 75600, 84600])
     async with TestClient(TestServer(app)) as client:
         res = await _get_feed_as(client, "d4sh")
     assert all({"a1", "a2"} <= set(i) and "a" not in i for i in res["schedule"][0]["it"])
-    assert len(res["latest"]) > 5  # no cap: today's remaining + all of tomorrow's
+    assert len(res["latest"]) > 5  # no cap: today's remaining + all of tomorrow's (six meals, so it holds at any hour)
 
 
 async def test_d4h_stored_a_is_served_as_stored_not_scaled_again():
     """The D4H already STORES the raw `a` (10 ~ one portion); it must not be x10."""
-    app = _stored_app("d4h", [18000, 43200, 68460, 84600], amount_key="a", amount=10)
+    app = _stored_app("d4h", [18000, 28800, 43200, 68460, 75600, 84600], amount_key="a", amount=10)
     async with TestClient(TestServer(app)) as client:
         res = await _get_feed_as(client, "d4h")
-    assert [i["a"] for i in res["schedule"][0]["it"]] == [10, 10, 10, 10]
+    assert [i["a"] for i in res["schedule"][0]["it"]] == [10] * 6
     assert all(e["a"] == 10 for e in res["latest"])
     assert len(res["latest"]) > 5
