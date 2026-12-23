@@ -11,6 +11,12 @@ in `devices.py`), written here against LocalPaw's own store. Facts it rests on, 
   Until one is recorded there is no days-remaining and no overdue, which is unknown, not fine.
 * Filter life (default 30 days, 1 to 365) and the cleaning interval (default 30 days, 1 to 365) are settings kept here.
 
+A feeder with a desiccant tray (the One RFID and the Granary) has three more items of the same kind (LPW-200, from
+`device_types/feeders/maintenance.py` in the same project): the desiccant pack (14 days), the food bowl (7) and the
+housing (30). Each is recorded locally when the owner presses its button, counts down from then, and is "due" from a
+few days before it runs out (3 for the desiccant and the housing, 1 for the bowl; never more than half the interval, so
+a short custom interval still gets a sensible warning). Before one is recorded there is nothing to count: unknown.
+
 One JSON file, written atomically; a damaged file starts empty and never raises.
 """
 from __future__ import annotations
@@ -29,6 +35,12 @@ DEFAULT_CLEANING_INTERVAL_DAYS = 30
 MAX_DAYS = 365
 #: "Filter due soon": the same three days Petlibro Local starts warning at.
 FILTER_SOON_DAYS = 3
+
+
+#: A feeder's upkeep items: name -> (default interval in days, days of warning before it runs out).
+FEEDER_ITEMS: dict[str, tuple[int, int]] = {"desiccant": (14, 3), "bowl": (7, 1), "housing": (30, 3)}
+#: The models that have them: the One RFID, the Granary and the Granary camera feeder (which behaves like it).
+FEEDER_UPKEEP_MODELS = frozenset({"PLAF301", "PLAF103", "PLAF203"})
 
 
 def _number(value: Any) -> bool:
@@ -109,6 +121,39 @@ class MaintenanceStore:
         self._save()
         return now
 
+    def item_interval(self, serial: str, item: str) -> int:
+        return _whole_days(self._data.get(serial, {}).get(f"{item}_interval_days")) or FEEDER_ITEMS[item][0]
+
+    def item_last(self, serial: str, item: str) -> float | None:
+        value = self._data.get(serial, {}).get(f"{item}_last_s")
+        return float(value) if _number(value) else None
+
+    def set_item_interval(self, serial: str, item: str, days: Any) -> int:
+        whole = _whole_days(days)
+        if whole is None:
+            raise ValueError(f"the {item} interval is a whole number of days from 1 to {MAX_DAYS}")
+        self._data.setdefault(serial, {})[f"{item}_interval_days"] = whole
+        self._save()
+        return whole
+
+    def mark_item(self, serial: str, item: str, now: float) -> float:
+        self._data.setdefault(serial, {})[f"{item}_last_s"] = float(now)
+        self._save()
+        return now
+
+    def feeder_figures(self, serial: str, now: float) -> dict[str, Any]:
+        """The three items' settings always, and for each one done, its days left (rounded up, never negative) and
+        whether it is due (inside its warning window, or past it)."""
+        out: dict[str, Any] = {}
+        for item, (_, lead) in FEEDER_ITEMS.items():
+            interval = self.item_interval(serial, item)
+            out[f"{item}_interval_days"] = interval
+            if (last := self.item_last(serial, item)) is not None:
+                left = interval - (now - last) / 86400
+                out[f"{item}_days"] = max(0, math.ceil(left))
+                out[f"{item}_due"] = left <= min(lead, interval // 2)
+        return out
+
     def forget(self, serial: str) -> None:
         if self._data.pop(serial, None) is not None:
             self._save()
@@ -141,4 +186,6 @@ def _parse_days(text: str) -> Any:
 
 
 LOCAL_CONTROLS = {"mark_cleaned": _parse_press, "reset_filter": _parse_press,
-                  "filter_life": _parse_days, "cleaning_interval": _parse_days}
+                  "filter_life": _parse_days, "cleaning_interval": _parse_days,
+                  **{f"mark_{item}": _parse_press for item in FEEDER_ITEMS},
+                  **{f"{item}_interval": _parse_days for item in FEEDER_ITEMS}}
