@@ -117,7 +117,7 @@ def _parse_portions(text: str) -> Any:
 
 
 FEEDER = Family(
-    "feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=feeder.decode_attributes,
+    "feeder", "feeder", protocol.FEEDER_MODELS, decode_attributes=feeder.decode_attributes, derive=feeder.derive,
     controls={"feed_now": Control("x-petlibro.feed-now", "feed_now", feeder.feed_now, _parse_portions,
                                   actuator=True)},
     events={cmd: feeder.decode_grain_output for cmd in feeder.ACKED_EVENTS},

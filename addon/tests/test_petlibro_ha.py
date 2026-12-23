@@ -187,7 +187,7 @@ async def test_a_feeder_gets_its_own_entities_and_a_last_fed_timestamp_and_no_fo
     pub = FakePublisher()
     ha = plha.PetlibroHA(pub)
     feeder = dev(serial="AF06ABC1234BD0001", model="PLAF301", readings={
-        "last_feed_result": "completed", "last_feed_portions": 4, "last_feed_source": "scheduled",
+        "last_feed_result": "OK", "last_feed_portions": 4, "last_feed_source": "scheduled",
         "last_fed_at": 1_800_000_000.0, "clock_offset_s": 2})
     await ha.sync([feeder])
     configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}

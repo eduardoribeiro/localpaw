@@ -404,6 +404,10 @@ class Service:
                      ", ".join(f"{k}={str(v)[:40]!r}" for k, v in sorted(schedule.items())))
         family = families.family_of(st.model)
         fresh = family.decode_attributes(attrs) if family else {}
+        if msg.get("cmd") == "ATTR_GET_SERVICE":
+            # Every such reply Petlibro Local captured said "mains" while genuinely on mains, but it was never seen
+            # mid-outage, so the power source is trusted only from a push the device made on its own.
+            fresh.pop("power_type", None)
         st.readings.update(fresh)
         self._fresh |= set(fresh)
         self._sampled |= set(fresh)

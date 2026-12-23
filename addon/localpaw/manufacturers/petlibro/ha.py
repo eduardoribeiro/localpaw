@@ -27,6 +27,12 @@ _SIGNAL: dict[str, Entity] = {
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
 _FEEDER: dict[str, Entity] = {
+    "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
+                                               "state_class": "measurement"}),
+    "low_food": ("binary_sensor", "Low food", {"device_class": "problem", "icon": "mdi:food-off-outline"}),
+    "door_open": ("binary_sensor", "Food door", {"device_class": "door"}),
+    "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
+    "on_battery": ("binary_sensor", "On battery power", {"device_class": "problem", "icon": "mdi:battery-alert"}),
     "next_meal": ("sensor", "Next meal", {"device_class": "timestamp", "icon": "mdi:clock-start"}),
     "last_fed": ("sensor", "Last fed", {"device_class": "timestamp", "icon": "mdi:food-drumstick"}),
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
@@ -96,7 +102,8 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
-    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source"),
+    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
+               "low_food", "door_open", "on_ac_power", "on_battery"),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
