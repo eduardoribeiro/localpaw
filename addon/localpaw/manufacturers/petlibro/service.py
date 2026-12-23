@@ -165,7 +165,7 @@ class Service:
         msg_id = self._msg_id()
         try:
             out_topic = protocol.topic(st.model, serial, "service", SUB)
-            out_body = spec.build(on, msg_id, {**st.readings, "_model": st.model})
+            out_body = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz})
             self._debug_out(out_topic, out_body)
             await self._publish(out_topic, out_body)
         except protocol.Refused as exc:

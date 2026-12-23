@@ -5,6 +5,7 @@ says nothing about it, so only the attributes present are returned, and the call
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from localpaw.manufacturers.petlibro import protocol
@@ -22,6 +23,14 @@ FLOW_MINUTES = range(1, 1441)
 BATTERY_STATES = {"CHARGING": (True, True), "CHARGED": (False, True), "DISCHARGING": (False, False)}
 
 Refused = protocol.Refused  # kept under this name for callers that import it from here
+
+
+def _hhmm(value: Any) -> tuple[int, int] | None:
+    """`(hour, minute)` of a strict `HH:MM` string, or None."""
+    if not isinstance(value, str) or len(value) != 5 or value[2] != ":" or not (value[:2] + value[3:]).isdigit():
+        return None
+    hour, minute = int(value[:2]), int(value[3:])
+    return (hour, minute) if hour < 24 and minute < 60 else None
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -61,6 +70,10 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     if isinstance(state := attrs.get("batteryState"), str) and state.strip().upper() in BATTERY_STATES:
         charging, on_ac = BATTERY_STATES[state.strip().upper()]
         out["charging"], out["on_ac_power"] = charging, on_ac
+    # The schedule's own window, local `HH:MM` strings (`reported`: the vendor app's capture, via Petlibro Local).
+    for attr, key in (("lightingStartTime", "light_start"), ("lightingEndTime", "light_end")):
+        if (parsed := _hhmm(attrs.get(attr))) is not None:
+            out[key] = f"{parsed[0]:02d}:{parsed[1]:02d}"
     low = attrs.get("lowWater")
     if isinstance(low, int) and not isinstance(low, bool) and low > 0:
         out["low_water_below_g"] = low
@@ -163,3 +176,66 @@ def set_filter_due(due_ms: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     if isinstance(due_ms, bool) or not isinstance(due_ms, int) or due_ms <= 0:
         raise Refused("the filter's due date is a time in milliseconds")
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, filterNextReplacementTimestamp=due_ms)
+
+
+# ---- the light schedule (LPW-116) -----------------------------------------------------------------------
+#
+# `reported`, from a proxy capture of the vendor app doing it (Petlibro Local, 2026-09-03): the window is sent as local
+# `HH:MM` strings AND their UTC twins, with `lightingTimes` (the window's length in minutes, wrapping past midnight)
+# and `lightAgingType` (1 = always as set, 2 = on a schedule). `lightingTimes` is what makes a schedule take effect, and
+# switching it off needs the times resent with type 1: the flag alone does nothing (seen on a live fountain).
+
+DEFAULT_LIGHT_START = "08:00"
+DEFAULT_LIGHT_END = "20:00"
+
+
+def _to_utc(hhmm: str, tz: Any) -> str:
+    """Local `HH:MM` as UTC `HH:MM`, at the zone's offset right now (the device does no DST of its own)."""
+    hour, minute = _hhmm(hhmm) or (0, 0)
+    offset = datetime.now(tz or timezone.utc).utcoffset()
+    total = (hour * 60 + minute - int((offset.total_seconds() if offset else 0) // 60)) % 1440
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _window(start: str, end: str) -> int:
+    (sh, sm), (eh, em) = _hhmm(start) or (0, 0), _hhmm(end) or (0, 0)
+    return ((eh * 60 + em) - (sh * 60 + sm)) % 1440
+
+
+def _light_message(msg_id: str, start: str, end: str, scheduled: bool, tz: Any) -> bytes:
+    return protocol.message(
+        "ATTR_SET_SERVICE", msg_id=msg_id,
+        lightingStartTime=start, lightingStartTimeUtc=_to_utc(start, tz),
+        lightingEndTime=end, lightingEndTimeUtc=_to_utc(end, tz),
+        lightAgingType=2 if scheduled else 1, lightingTimes=_window(start, end))
+
+
+def _known_schedule(readings: dict[str, Any]) -> bool:
+    if not isinstance(readings.get("light_scheduled"), bool):
+        raise Refused("the fountain has not said whether its light is on a schedule; wait for its next report")
+    return readings["light_scheduled"]
+
+
+def set_light_scheduled(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Put the light on its schedule, or off it. The times are resent with the flag, as the vendor app does."""
+    _known_schedule(readings)
+    start = readings.get("light_start") or DEFAULT_LIGHT_START
+    end = readings.get("light_end") or DEFAULT_LIGHT_END
+    return _light_message(msg_id, start, end, bool(on), readings.get("_tz"))
+
+
+def _set_light_time(which: str, value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    if _hhmm(value) is None:
+        raise Refused("a time of day is HH:MM, from 00:00 to 23:59")
+    scheduled = _known_schedule(readings)  # an unknown flag is never guessed: it could switch the schedule on
+    start, end = readings.get("light_start") or DEFAULT_LIGHT_START, readings.get("light_end") or DEFAULT_LIGHT_END
+    start, end = (value, end) if which == "start" else (start, value)
+    return _light_message(msg_id, start, end, scheduled, readings.get("_tz"))
+
+
+def set_light_start(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    return _set_light_time("start", value, msg_id, readings)
+
+
+def set_light_end(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    return _set_light_time("end", value, msg_id, readings)

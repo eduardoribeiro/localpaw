@@ -73,8 +73,12 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
                                                   "unit_of_measurement": "min", "icon": "mdi:timer-play-outline"}),
     "flow_off_min": ("number", "Flow off minutes", {"min": 1, "max": 1440, "step": 1, "mode": "box",
                                                     "unit_of_measurement": "min", "icon": "mdi:timer-pause-outline"}),
-    "light_scheduled": ("binary_sensor", "Light on a schedule", {"entity_category": "diagnostic",
-                                                                  "icon": "mdi:lightbulb-clock"}),
+    # 3.10.0 announced this as a read-only binary sensor; it is a switch now (like the pump and the light).
+    "light_scheduled": ("switch", "Light schedule", {"icon": "mdi:lightbulb-clock"}),
+    "light_start": ("text", "Light on time", {"entity_category": "config", "min": 5, "max": 5, "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                              "icon": "mdi:weather-sunset-up"}),
+    "light_end": ("text", "Light off time", {"entity_category": "config", "min": 5, "max": 5, "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                             "icon": "mdi:weather-sunset-down"}),
     "low_water": ("binary_sensor", "Low water", {"device_class": "problem", "icon": "mdi:water-alert"}),
     "filter_due": ("sensor", "Filter due", {"device_class": "timestamp", "entity_category": "diagnostic",
                                              "icon": "mdi:air-filter"}),
@@ -87,7 +91,7 @@ FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
 }
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
-    "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected",
+    "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected", "light_start", "light_end",
                  "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "filter_days",
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
@@ -96,14 +100,14 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
-CONTROL_OF = {"pump_on": "pump", "light_on": "light"}
+CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
 WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
-            "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval"}
+            "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval"}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
 BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter"}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
-OLD_BINARY_SENSORS = ("pump_on", "light_on")
+OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 
 
 def entities_for(model: str) -> dict[str, Entity]:
@@ -122,6 +126,9 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     family = families.family_of(dev.get("model", ""))
     out: dict[str, Any] = {k: readings[k] for k in FAMILY_STATE_KEYS.get(family.name if family else "fountain", ())
                            if k in readings}
+    if isinstance(readings.get("light_scheduled"), bool):  # the window is shown as the fountain last set it, or the app's default
+        out.setdefault("light_start", readings.get("light_start") or "08:00")
+        out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
         out.update({key: "ready" for key in BUTTONS})  # no state of their own, but announced from the first report
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
