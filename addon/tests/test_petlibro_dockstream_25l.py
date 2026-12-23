@@ -2,7 +2,6 @@
 import json
 from datetime import timezone
 
-import pytest
 
 from localpaw.manufacturers.petlibro import dockstream, families, protocol
 from localpaw.manufacturers.petlibro import ha as plha
