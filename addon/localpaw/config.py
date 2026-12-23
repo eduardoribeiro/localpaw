@@ -41,6 +41,7 @@ PANEL_LIVE_KEYS = (
     "proxy_block_run_cmd",
     "proxy_block_ota",
     "proxy_block_log_upload",
+    "proxy_keep_feed_schedule",
     "proxy_media_real_oss",
     "proxy_local_cvr_window",
     "proxy_mqtt_bridge",
@@ -323,6 +324,10 @@ class Config:
     #: PetKit. That log is a full request transcript including this add-on's LAN
     #: address, so it tells the cloud exactly how the device was taken over.
     proxy_block_log_upload: bool = True
+    #: Answer a feeder's feeding schedule from the one saved here, in proxy mode, and refuse the
+    #: cloud's (`http/middleware/proxy.py::_owns_feed_schedule`, `http/redact/`). Without it the
+    #: cloud's reply, empty for a device it knows, replaced ours on every poll.
+    proxy_keep_feed_schedule: bool = True
     #: Let the device upload media to PetKit's OSS instead of our bucket. Off by
     #: default because turning proxy mode on would otherwise silently stop every
     #: recording from landing locally.
@@ -465,6 +470,7 @@ class Config:
             "proxy_block_run_cmd": self.proxy_block_run_cmd,
             "proxy_block_ota": self.proxy_block_ota,
             "proxy_block_log_upload": self.proxy_block_log_upload,
+            "proxy_keep_feed_schedule": self.proxy_keep_feed_schedule,
             "proxy_media_real_oss": self.proxy_media_real_oss,
             "proxy_local_cvr_window": self.proxy_local_cvr_window,
             "proxy_mqtt_bridge": self.proxy_mqtt_bridge,

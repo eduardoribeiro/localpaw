@@ -500,6 +500,10 @@ class UpstreamMQTT:
         await self._persist(device, topic, result.blocked)
         self._capture(device, "down", local_topic, topic, result.body,
                       [r.rule for r in result.records], blocked=False)
+        if result.drop:
+            log.info("Not relaying %s for device %d: %s", topic, device.petkit_id,
+                     "; ".join(r.note for r in result.records))
+            return
 
         # Republished at QoS 0 and never retained, whatever the cloud used.
         # This deliberately does NOT carry the cloud's values over, which it
