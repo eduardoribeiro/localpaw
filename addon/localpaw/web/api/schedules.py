@@ -22,7 +22,12 @@ from localpaw.devices.defaults import (
     clean_weekly_list as _clean_weekly_list,
 )
 from localpaw.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set, store_multi_range
-from localpaw.http.handlers.feed import _build_latest, _compute_next_tick, wire_feed
+from localpaw.http.handlers.feed import (
+    _build_latest,
+    _compute_next_tick,
+    hopper_redirect,
+    wire_feed,
+)
 from localpaw.utils.coerce import to_int
 from localpaw.utils.const import DEVICE_TYPES_FEEDER_SCHEDULE_A
 from localpaw.web.api._common import _deliver, _device_or_404, _json_body
@@ -222,7 +227,7 @@ async def api_save_schedule(request: web.Request) -> web.Response:
         for g in feed.get("schedule", []):
             wire_groups.append({"re": g.get("re", ""), "it": g.get("it", [])})
         wire_groups, latest = wire_feed(wire_groups, latest, d.device_type,
-                                        item_json=False)
+                                        item_json=False, redirect=hopper_redirect(d))
         wire = {
             "schedule": wire_groups,
             "nextTick": _compute_next_tick(latest),

@@ -314,3 +314,16 @@ PURIFIER_SWITCHES = [
     EntityDef(component="switch", key="sound", name="Sound",
               value_path="settings.sound", icon="mdi:volume-high"),
 ]
+
+
+#: A dual-hopper feeder only. Kept here (`local.`, no device command): it changes what the schedule
+#: SERVED to the device says, not a device setting. Off by default because the two hoppers often
+#: hold different food. When one reads empty and the other does not, that hopper's portions in
+#: every meal go to the other (`http/handlers/feed.py::hopper_redirect`); the stored schedule is
+#: untouched, so refilling restores it.
+FEEDER_DUAL_SWITCHES = [
+    EntityDef(component="switch", key="hopper_fallback", name="Use Other Hopper When Empty",
+              value_path="local.hopperFallback", icon="mdi:swap-horizontal",
+              entity_category="config"),
+]
+

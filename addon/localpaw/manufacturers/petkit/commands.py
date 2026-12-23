@@ -58,7 +58,7 @@ SURPLUS_CONTROL_TO_STANDARD = {30: 1, 60: 2, 80: 3}
 #: what PetKit's app sends for its own default manual feed on a Dual-Hopper,
 #: captured through proxy mode in issue #2 as
 #: `{"amount1": 1, "amount2": 1, "id": "r_20260801_72849_72849-1"}`.
-LOCAL_DEFAULTS: dict[str, Any] = {"feedAmount1": 1, "feedAmount2": 1}
+LOCAL_DEFAULTS: dict[str, Any] = {"feedAmount1": 1, "feedAmount2": 1, "hopperFallback": 0}
 
 
 def _envelope(method: str, params: dict, ms_id: bool = False) -> dict[str, Any]:

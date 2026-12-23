@@ -53,7 +53,7 @@ from localpaw.ha.entities.sensors import (
 )
 from localpaw.ha.entities.switches import (
     CAPABILITY_SWITCHES,
-    FEEDER_CAMERA_SWITCHES, FEEDER_SWITCHES,
+    FEEDER_CAMERA_SWITCHES, FEEDER_DUAL_SWITCHES, FEEDER_SWITCHES,
     FOUNTAIN_SWITCHES, FOUNTAIN_W7H_CAMERA_SWITCHES, FOUNTAIN_W7H_SWITCHES,
     LITTER_CAMERA_SWITCHES, LITTER_SWITCHES,
     PURIFIER_SWITCHES,
@@ -242,7 +242,8 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
         model_entities=(
             # D4S accepts amount1/amount2 for a manual feed. Portion controls
             # stay local rather than seeding unverified ESP32 settings.
-            ("d4s", (*FEEDER_DUAL_BUTTONS, *FEEDER_DUAL_NUMBERS, *FEEDER_D4S_HOPPER_SENSORS)),
+            ("d4s", (*FEEDER_DUAL_BUTTONS, *FEEDER_DUAL_NUMBERS, *FEEDER_D4S_HOPPER_SENSORS,
+                      *FEEDER_DUAL_SWITCHES)),
             # The embedded-Linux feeders report a dozen fields the ESP32 ones
             # do not; `state_parsers.FEEDER_NEXT_GEN_FIELDS` is what fills them.
             # The hopper-level sensors differ by hopper count: a D4H gets the
@@ -255,7 +256,7 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
                      *FEEDER_NEXT_GEN_HALL_SENSORS)),
             ("d4sh", (*FEEDER_NEXT_GEN_SENSORS, *FEEDER_DUAL_HOPPER_SENSORS,
                       *FEEDER_NEXT_GEN_HALL_SENSORS,
-                      *FEEDER_DUAL_BUTTONS, *FEEDER_DUAL_NUMBERS)),
+                      *FEEDER_DUAL_BUTTONS, *FEEDER_DUAL_NUMBERS, *FEEDER_DUAL_SWITCHES)),
         ),
         # Four controls a D4SH cannot fill, and the reason is the same for each:
         # the field behind it is not in either of the two real reports in issue
