@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import families
+from localpaw.manufacturers.petlibro import families, maintenance
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +48,21 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "last_drink": ("sensor", "Last drink", {"device_class": "timestamp", "icon": "mdi:clock-outline"}),
     "last_drink_ml": ("sensor", "Last drink amount", {"unit_of_measurement": "mL", "state_class": "measurement",
                                                        "icon": "mdi:cup-water"}),
+    "filter_days": ("sensor", "Filter days remaining", {"unit_of_measurement": "d", "state_class": "measurement",
+                                                          "entity_category": "diagnostic", "icon": "mdi:air-filter"}),
+    "filter_due_soon": ("binary_sensor", "Filter due soon", {"device_class": "problem", "icon": "mdi:air-filter"}),
+    "cleaning_days": ("sensor", "Cleaning days remaining", {"unit_of_measurement": "d", "state_class": "measurement",
+                                                              "entity_category": "diagnostic", "icon": "mdi:spray-bottle"}),
+    "cleaning_overdue": ("binary_sensor", "Cleaning overdue", {"device_class": "problem", "icon": "mdi:spray-bottle"}),
+    "mark_cleaned": ("button", "Mark cleaned", {"entity_category": "config", "icon": "mdi:spray-bottle"}),
+    "reset_filter": ("button", "Reset filter", {"entity_category": "config", "icon": "mdi:air-filter"}),
+    "filter_life_days": ("number", "Filter life", {"min": 1, "max": 365, "step": 1, "mode": "box",
+                                                   "unit_of_measurement": "d", "entity_category": "config",
+                                                   "icon": "mdi:air-filter"}),
+    "cleaning_interval_days": ("number", "Cleaning interval", {"min": 1, "max": 365, "step": 1, "mode": "box",
+                                                                "unit_of_measurement": "d",
+                                                                "entity_category": "config",
+                                                                "icon": "mdi:spray-bottle"}),
     "charging": ("binary_sensor", "Charging", {"device_class": "battery_charging"}),
     "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
     "pet_detected": ("binary_sensor", "Pet detected", {"device_class": "occupancy", "icon": "mdi:cat"}),
@@ -73,7 +88,9 @@ FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected",
-                 "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "pump_on", "light_on", "low_water",
+                 "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "filter_days",
+                 "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
+                 "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source"),
 }
@@ -81,7 +98,10 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
 #: The states key a switch is bound to, and the control name its command carries.
 CONTROL_OF = {"pump_on": "pump", "light_on": "light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
-WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min"}
+WRITABLE = {"flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+            "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval"}
+#: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
+BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter"}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on")
 
@@ -102,6 +122,8 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     family = families.family_of(dev.get("model", ""))
     out: dict[str, Any] = {k: readings[k] for k in FAMILY_STATE_KEYS.get(family.name if family else "fountain", ())
                            if k in readings}
+    if readings and (family.name if family else "fountain") == "fountain":
+        out.update({key: "ready" for key in BUTTONS})  # no state of their own, but announced from the first report
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
         out["flow_on_min"], out["flow_off_min"] = readings.get("flow_on_min"), readings.get("flow_off_min")
     if isinstance(readings.get("filter_due_ms"), int) and readings["filter_due_ms"] > 0:
@@ -160,6 +182,12 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["command_topic"] = f"{root}/cmd/{CONTROL_OF[key]}"
             out.append((f"{prefix}/switch/{uid}/config", payload))
             continue
+        if component == "button":
+            payload.pop("state_topic", None)
+            payload["command_topic"] = f"{root}/cmd/{BUTTONS[key]}"
+            payload["payload_press"] = "PRESS"
+            out.append((f"{prefix}/button/{uid}/config", payload))
+            continue
         if key in WRITABLE:
             payload["command_topic"] = f"{root}/cmd/{WRITABLE[key]}"
             payload["value_template"] = f"{{{{ value_json.{key} }}}}"
@@ -210,6 +238,19 @@ class PetlibroHA:
             return
         serial, control = parts[2], parts[4]
         word = payload.decode("utf-8", "replace").strip() if isinstance(payload, (bytes, bytearray)) else ""
+        local = maintenance.LOCAL_CONTROLS.get(control)
+        if local is not None:  # filter and cleaning upkeep: kept in LocalPaw, nothing is sent to the fountain
+            value = local(word)
+            if value is None:
+                log.warning("Petlibro: ignored command %r on %s", word[:20], topic)
+                return
+            try:
+                receipt = await command(serial, control, value)
+            except ValueError as exc:
+                log.warning("Petlibro: %s %s refused: %s", serial, control, exc)
+                return
+            log.info("Petlibro %s %s: %s (%s)", serial, control, receipt["state"], receipt.get("detail", ""))
+            return
         spec = families.control_named(control)
         if spec is not None and spec.actuator:
             # Never from a topic: a message left retained there would feed again at every reconnect.

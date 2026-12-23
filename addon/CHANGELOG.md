@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.47.0
+
+- **Petlibro fountains: filter and cleaning upkeep in Home Assistant (LPW-102, parity with Petlibro Local, LPW-100).**
+  Written against Petlibro Local's behaviour (MIT, release v2026.12.x), with the same rules. **Filter days
+  remaining** and **Filter due soon** (three days or fewer) count to the date the fountain itself reports, rounded up
+  and never below zero. **Reset filter** writes now plus the filter's life to that date on the fountain, and keeps
+  the date here too, because some firmware never reports it back. **Filter life** (default 30 days, 1 to 365) is
+  a setting. Cleaning is LocalPaw's own knowledge, since the device has no cleaning date: **Mark cleaned** records
+  now and sends nothing, **Cleaning interval** (default 30 days, 1 to 365) sets how long it lasts, and **Cleaning days
+  remaining** and **Cleaning overdue** appear once a cleaning is recorded, because before that it is unknown, not fine.
+  The buttons and the two settings appear for a fountain as soon as it has reported anything. They are kept in
+  `petlibro_maintenance.json` in the data directory. Graded `reported`: the filter date write is Petlibro Local's,
+  seen on a Dockstream 2, and not yet tried on a Cordless. Not here: alerts and notifications (LPW-112) and the
+  panel's own controls for these, which follow.
+
 ## 3.46.0
 
 - **Petlibro fountains: drinks are detected, and Home Assistant gets Water today, Water yesterday, Drinks today,

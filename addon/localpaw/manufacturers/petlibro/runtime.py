@@ -15,7 +15,7 @@ from datetime import timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import drinks, families, history, plans, protocol
+from localpaw.manufacturers.petlibro import drinks, families, history, maintenance, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -88,6 +88,8 @@ class PetlibroRuntime:
         #: Finished drinks (`water_cap.Tracker`), kept so today's and yesterday's water can be summed.
         self.drinks = drinks.DrinkLog(f"{data_dir}/petlibro_drinks.json")
         self.service.on_drink = self._drink
+        #: Filter life, the cleaning interval and the last cleaning: kept here, the device has none of them.
+        self.maintenance = maintenance.MaintenanceStore(f"{data_dir}/petlibro_maintenance.json")
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -191,6 +193,9 @@ class PetlibroRuntime:
             readings = dict(st.readings) if st else {}
             if serial in self.service.trackers or self.drinks.known(serial):
                 readings.update(self.drinks.figures(serial, self.tz, now))  # figures roll over at local midnight
+            if st is not None and (family := families.family_of(protocol.model_for_serial(serial))) is not None \
+                    and family.name == "fountain":
+                readings.update(self.maintenance.figures(serial, readings.get("filter_due_ms"), now))
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
                 readings["next_meal_at"] = nxt[0]
             out.append({
@@ -224,7 +229,44 @@ class PetlibroRuntime:
             raise ValueError("Petlibro is not turned on (petlibro_enabled)")
         if not self.policy.is_enrolled(serial):
             raise ValueError("that device is not enrolled")
+        if control in maintenance.LOCAL_CONTROLS:
+            return await self._maintenance(serial, control, on)
         return (await self.service.command(serial, control, on)).to_dict()
+
+    async def _maintenance(self, serial: str, control: str, value: Any) -> dict[str, Any]:
+        """Mark cleaned, reset the filter, or change the filter's life or the cleaning interval.
+
+        Only a fountain has these. Resetting the filter is the one that reaches the device (it writes the new due date);
+        the rest are kept here, so they answer `applied` and nothing is sent. Never raises for a bad value: it answers
+        `rejected` with the reason, like every other control.
+        """
+        now = time.time()
+        family = families.family_of(protocol.model_for_serial(serial))
+
+        def answer(state: str, detail: str, **more: Any) -> dict[str, Any]:
+            return {"state": state, "detail": detail, "control": control, "serial": serial, **more}
+
+        if family is None or family.name != "fountain":
+            return answer("rejected", "only a fountain has filter and cleaning upkeep")
+        try:
+            if control == "mark_cleaned":
+                self.maintenance.mark_cleaned(serial, now)
+                detail = "recorded here; nothing is sent to the device"
+            elif control == "filter_life":
+                detail = f"filter life set to {self.maintenance.set_filter_life(serial, value)} days; kept here"
+            elif control == "cleaning_interval":
+                detail = f"cleaning interval set to {self.maintenance.set_cleaning_interval(serial, value)} days; kept here"
+            else:  # reset_filter: the device's own due date is the source, so it is written there
+                due_ms = int((now + self.maintenance.filter_life_days(serial) * 86400) * 1000)
+                receipt = (await self.service.command(serial, "filter_due", due_ms)).to_dict()
+                if receipt.get("state") not in ("rejected", "failed"):
+                    st = self.service.devices.get(serial)
+                    if st is not None:  # a firmware that never reports it back would leave the date blank
+                        st.readings["filter_due_ms"] = due_ms
+                return receipt
+        except ValueError as exc:
+            return answer("rejected", str(exc))
+        return answer("applied", detail)
 
     def proxy_view(self) -> dict[str, Any]:
         """Proxy mode's settings, sessions, blocked rules and what the cloud has said. No credential is in it."""

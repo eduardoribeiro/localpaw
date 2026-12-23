@@ -62,7 +62,10 @@ async def test_no_entity_for_a_reading_that_was_never_sent_and_none_for_an_unsee
     pub = FakePublisher()
     ha = plha.PetlibroHA(pub)
     await ha.sync([dev(readings={"water_grams": 10}, rssi=None)])
-    assert [t for t, p in pub.sent if t.endswith("/config") and p] == [f"homeassistant/sensor/petlibro_{SERIAL}_water_grams/config"]
+    configs = [t for t, p in pub.sent if t.endswith("/config") and p]
+    # The scale is the only READING announced; the upkeep controls (LPW-102) are LocalPaw's own and come with any report.
+    assert [t for t in configs if "/sensor/" in t] == [f"homeassistant/sensor/petlibro_{SERIAL}_water_grams/config"]
+    assert {t.split("/")[1] for t in configs} <= {"sensor", "button", "number"}
     pub2 = FakePublisher()
     await plha.PetlibroHA(pub2).sync([dev(readings={}, rssi=None)])
     assert pub2.sent == []
