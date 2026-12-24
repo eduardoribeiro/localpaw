@@ -15,8 +15,9 @@ from datetime import datetime, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    conditions, device_settings, drinks, families, history, maintenance, plans, protocol, water_cap)
+    conditions, device_settings, drinks, families, history, maintenance, migration, plans, protocol, water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -169,6 +170,54 @@ class PetlibroRuntime:
                 if isinstance(link, dict) and link.get("manufacturer") == "petlibro" and link.get("ref"):
                     tags[str(link["ref"])] = {"id": pet.get("id"), "name": str(pet.get("name") or "Unnamed pet")}
         self.pet_tags = tags
+
+    async def migration(self, raw: Any, apply_to: list[str] | None = None, *, overwrite_plans: bool = False,
+                        link_pets: bool = False) -> dict[str, Any]:
+        """Petlibro Local's data file (`raw`: bytes, text or the parsed object): what importing would do, or, with
+        `apply_to` (serials), the import itself. Raises `migration.MigrationError` for a file that is not theirs.
+        Plans and upkeep are written to LocalPaw's own stores. Its pets are matched to ours by name; with `link_pets`
+        (only when importing) a matched pet gets the collar tag as a `petlibro` link, keeping the links it has. A pet is
+        never created. Nothing is sent to a device and nothing returned is a credential."""
+        export = migration.parse(raw)
+        rows: list[dict[str, Any]] = []
+        if self.pet_registry is not None:
+            try:
+                rows = await self.pet_registry.all()
+            except Exception:  # noqa: BLE001 - the report does not need the pets
+                log.exception("Petlibro could not read the pets for the migration report")
+        today = datetime.now(self.tz).date()
+        out = migration.report(export, tz=self.tz, today=today, known_pets=rows,
+                               has_plan=lambda serial: self.plans.get(serial) is not None)
+        if apply_to is not None:
+            out["applied"] = migration.apply(export, apply_to, tz=self.tz, today=today, plan_store=self.plans,
+                                             upkeep=self.maintenance, overwrite_plans=overwrite_plans)
+            out["linked"] = await self._link_pet_tags(out["pets"], rows) if link_pets else []
+        return out
+
+    async def _link_pet_tags(self, pets: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[str]:
+        """Add each matched pet's Petlibro Local collar tag as a `petlibro` link, keeping every link it already has."""
+        by_id = {row.get("id"): row for row in rows}
+        linked: list[str] = []
+        for pet in pets:
+            row = by_id.get(pet.get("pet_id"))
+            if not pet.get("matched") or not pet.get("tag") or row is None or self.pet_registry is None:
+                continue
+            try:
+                links = json.loads(row.get("links_json") or "[]")
+            except (TypeError, ValueError):
+                links = []
+            links = links if isinstance(links, list) else []
+            if any(isinstance(link, dict) and link.get("manufacturer") == "petlibro" and link.get("ref") == pet["tag"]
+                   for link in links):
+                continue
+            links.append({"manufacturer": "petlibro", "ref": pet["tag"], "label": "From Petlibro Local"})
+            try:
+                await self.pet_registry.update(row["id"], links_json=json.dumps(clean_links(links)))
+                linked.append(pet["name"])
+            except Exception:  # noqa: BLE001 - one pet's link failing must not stop the others
+                log.exception("Petlibro could not link a tag to a pet")
+        await self.refresh_pets()
+        return linked
 
     async def _sample(self, st: DeviceState, fresh: set[str]) -> None:
         await history.record_readings(self.store, self.history_ids, st.serial, st.model, st.readings, fresh)

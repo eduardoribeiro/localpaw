@@ -56,7 +56,7 @@ from localpaw.web.api.ble import (
 )
 from localpaw.web.api.petlibro import (
     api_petlibro, api_petlibro_cancel, api_petlibro_pets, api_petlibro_device_get, api_petlibro_device_put, api_petlibro_command, api_petlibro_enrol, api_petlibro_forget, api_petlibro_proxy,
-    api_petlibro_plan_get, api_petlibro_plan_put, api_petlibro_plan_send,
+    api_petlibro_plan_get, api_petlibro_plan_put, api_petlibro_plan_send, api_petlibro_migration,
 )
 from localpaw.web.api.devices import (
     api_ai_settings, api_capabilities, api_device_delete, api_device_detail,
@@ -279,6 +279,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/petlibro/proxy", api_petlibro_proxy)
     app.router.add_put("/api/petlibro/proxy", api_petlibro_proxy)
     app.router.add_post("/api/petlibro/command", api_petlibro_command)
+    app.router.add_post("/api/petlibro/migration", api_petlibro_migration)
     app.router.add_get("/api/petlibro/pets", api_petlibro_pets)
     app.router.add_get("/api/petlibro/device", api_petlibro_device_get)
     app.router.add_put("/api/petlibro/device", api_petlibro_device_put)
