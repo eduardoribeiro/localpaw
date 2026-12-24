@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.56.2
+
+- **Petlibro feeders: the portion limits now follow Petlibro Local (LPW-108).** A One RFID takes up to **12** portions
+  a meal or a Feed now, as the Petlibro app allows (it was held to 5). The camera Granary (PLAF203) and the Air
+  (PLAF108) had no limit at all, so they could neither store a plan nor Feed now; they now take up to 5, the figure
+  Petlibro Local uses for a model it has no number for. The Polar still has none: it has plates, not portions.
+  **Hardware-gated:** none of these limits has been tried on a feeder here.
+
 ## 3.56.1
 
 - **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The

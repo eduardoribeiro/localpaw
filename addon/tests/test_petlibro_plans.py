@@ -21,7 +21,7 @@ def test_a_plan_is_validated_and_nothing_half_valid_is_stored():
                                        {"at": "06:30", "portions": 1, "enabled": False}])
     assert [m.at for m in ok] == ["06:30", "08:00"] and ok[0].days == tuple(range(7)) and ok[0].enabled is False
     bad = [("PLAF301", [{"at": "8:00", "portions": 1}]), ("PLAF301", [{"at": "24:00", "portions": 1}]),
-           ("PLAF301", [{"at": "08:00", "portions": 6}]), ("PLAF301", [{"at": "08:00", "portions": 0}]),
+           ("PLAF301", [{"at": "08:00", "portions": 13}]), ("PLAF203", [{"at": "08:00", "portions": 6}]), ("PLAF108", [{"at": "08:00", "portions": 6}]), ("PLAF301", [{"at": "08:00", "portions": 0}]),
            ("PLAF301", [{"at": "08:00", "portions": True}]), ("PLAF301", [{"at": "08:00", "portions": 1.5}]),
            ("PLAF301", [{"at": "08:00", "portions": 1, "days": [7]}]), ("PLAF301", [{"at": "08:00", "portions": 1, "days": []}]),
            ("PLAF301", [{"at": "08:00", "portions": 1, "enabled": "yes"}]), ("PLAF301", ["08:00"]),
@@ -31,6 +31,9 @@ def test_a_plan_is_validated_and_nothing_half_valid_is_stored():
         with pytest.raises(PlanError):
             plans.parse_meals(model, raw)
     assert plans.parse_meals("PLAF103", [{"at": "08:00", "portions": 12}])[0].portions == 12, "Granary goes to 12"
+    assert plans.parse_meals("PLAF301", [{"at": "08:00", "portions": 12}])[0].portions == 12, "One RFID goes to 12"
+    for model in ("PLAF203", "PLAF108"):    # no figure of their own: Petlibro Local's 5
+        assert plans.parse_meals(model, [{"at": "08:00", "portions": 5}])[0].portions == 5
     assert plans.parse_meals("PLAF301", []) == [], "an empty plan is a plan"
 
 

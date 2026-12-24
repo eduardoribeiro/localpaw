@@ -22,7 +22,11 @@ log = logging.getLogger(__name__)
 
 #: Portions a meal may carry, by model, from the reference notes. A model not listed has no known range (the Polar
 #: has plates, not portions), so no plan is stored for it: a number we cannot bound is not one we accept.
-PORTION_LIMITS: dict[str, int] = {"PLAF301": 5, "PLAF103": 12}
+#: The most portions one meal or Feed now may dispense, per model. The One RFID and the Granary take 12, as the Petlibro
+#: app lets them (Petlibro Local, Granary issue #14 and One RFID PR #36; `reported`). The camera Granary and the Air have
+#: no figure of their own anywhere, so they get the 5 Petlibro Local uses for a model it has no limit for: low enough
+#: that a wrong guess costs a small meal, not a large one. The Polar has plates, not portions, so it has none.
+PORTION_LIMITS: dict[str, int] = {"PLAF301": 12, "PLAF103": 12, "PLAF203": 5, "PLAF108": 5}
 MAX_MEALS = 24
 
 
