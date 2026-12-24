@@ -162,8 +162,9 @@ async def api_petlibro_forget(request: web.Request) -> web.Response:
 
 async def api_petlibro_migration(request: web.Request) -> web.Response:
     """`POST /api/petlibro/migration`: a Petlibro Local data file (`/data/petlibro_local.json`) as the body, or
-    `{"file": <that object>, "apply": ["<serial>", ...], "overwrite_plans": false}`. Without `apply` it only reports what
-    importing would do; with it, the named devices' plans and upkeep are written to LocalPaw's own stores. Nothing is sent
+    `{"file": <that object>, "apply": ["<serial>", ...], "overwrite_plans": false, "link_pets": false}`. Without `apply` it only reports what
+    importing would do; with it, the named devices' plans and upkeep are written to LocalPaw's own stores, and with `link_pets` each pet of the
+    same name gets its collar tag as a `petlibro` link (a pet is never created). Nothing is sent
     to a device, and the file's login and notification settings are never read into the answer."""
     runtime = request.app.get("petlibro")
     if runtime is None or not runtime.enabled:
@@ -177,7 +178,8 @@ async def api_petlibro_migration(request: web.Request) -> web.Response:
     if apply_to is not None and (not isinstance(apply_to, list) or not all(isinstance(s, str) for s in apply_to)):
         return web.json_response({"error": "`apply` is a list of serial numbers"}, status=400)
     try:
-        return web.json_response(runtime.migration(body["file"] if wrapped else body, apply_to,
-                                                   overwrite_plans=bool(body.get("overwrite_plans")) if wrapped else False))
+        return web.json_response(await runtime.migration(
+            body["file"] if wrapped else body, apply_to, overwrite_plans=bool(body.get("overwrite_plans")) if wrapped else False,
+            link_pets=bool(body.get("link_pets")) if wrapped else False))
     except migration.MigrationError as exc:
         return web.json_response({"error": str(exc)}, status=400)

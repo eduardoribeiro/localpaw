@@ -126,3 +126,61 @@ async def test_the_api_reports_then_applies_and_refuses_anything_that_is_not_the
         assert (await c2.post("/api/petlibro/migration", json=_file())).status == 409
     finally:
         await c2.close()
+
+
+class _Pets:
+    def __init__(self, rows):
+        self.rows = rows
+        self.updates = []
+
+    async def all(self):
+        return self.rows
+
+    async def update(self, pet_id, **fields):
+        self.updates.append((pet_id, fields))
+        for row in self.rows:
+            if row["id"] == pet_id:
+                row.update(fields)
+
+
+def _rt(tmp_path, rows):
+    from localpaw.manufacturers.petlibro.runtime import PetlibroRuntime
+    rt = PetlibroRuntime(str(tmp_path), 0, True, "UTC")
+    rt.attach_pets(_Pets(rows))
+    return rt
+
+
+async def test_a_pet_with_the_same_name_gets_the_tag_as_a_link_and_keeps_its_other_links(tmp_path):
+    rows = [{"id": 7, "name": "misty", "links_json": json.dumps([{"manufacturer": "tuya", "ref": "x", "label": ""}])},
+            {"id": 8, "name": "Other", "links_json": "[]"}]
+    rt = _rt(tmp_path, rows)
+    seen = await rt.migration(_file())
+    assert seen["pets"][0]["matched"] is True and seen["pets"][0]["pet_id"] == 7 and rt.pet_registry.updates == []
+    done = await rt.migration(_file(), [FEEDER], link_pets=True)
+    assert done["linked"] == ["Misty"]
+    links = json.loads(rows[0]["links_json"])
+    assert {"manufacturer": "tuya", "ref": "x", "label": ""} in links
+    assert {"manufacturer": "petlibro", "ref": "ABC123", "label": "From Petlibro Local"} in links
+    assert rows[1]["links_json"] == "[]" and rt.pet_tags["ABC123"]["id"] == 7
+    again = await rt.migration(_file(), [FEEDER], link_pets=True)
+    assert again["linked"] == [] and len(rt.pet_registry.updates) == 1, "a tag already linked is not added twice"
+
+
+async def test_no_pet_is_linked_unless_asked_and_none_is_created(tmp_path):
+    rows = [{"id": 7, "name": "Misty", "links_json": "[]"}]
+    rt = _rt(tmp_path, rows)
+    assert (await rt.migration(_file(), [FEEDER]))["linked"] == [] and rt.pet_registry.updates == []
+    unmatched = _rt(tmp_path, [{"id": 1, "name": "Someone else", "links_json": "[]"}])
+    done = await unmatched.migration(_file(), [FEEDER], link_pets=True)
+    assert done["linked"] == [] and done["pets"][0]["matched"] is False and unmatched.pet_registry.updates == []
+
+
+async def test_the_api_links_pets_when_asked(tmp_path):
+    from tests.test_petlibro_runtime import client
+    c, rt = await client(tmp_path)
+    rt.attach_pets(_Pets([{"id": 3, "name": "Misty", "links_json": "[]"}]))
+    try:
+        got = await (await c.post("/api/petlibro/migration", json={"file": _file(), "apply": [FEEDER], "link_pets": True})).json()
+        assert got["linked"] == ["Misty"]
+    finally:
+        await c.close()
