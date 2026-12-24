@@ -54,6 +54,12 @@ _FEEDER: dict[str, Entity] = {
     "display_on": ("switch", "Display", {"icon": "mdi:monitor"}),
     # The feeder never says what is on its display, so these show the last thing LocalPaw sent.
     "display_text": ("text", "Display text", {"min": 0, "max": display.MAX_TEXT, "icon": "mdi:text"}),
+    "display_mode": ("select", "Display hours", {"options": list(feeder.HOURS_MODES), "entity_category": "config",
+                                                 "icon": "mdi:clock-outline"}),
+    "display_start": ("text", "Display on time", {"entity_category": "config", "min": 5, "max": 5,
+                                                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "icon": "mdi:weather-sunset-up"}),
+    "display_end": ("text", "Display off time", {"entity_category": "config", "min": 5, "max": 5,
+                                                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "icon": "mdi:weather-sunset-down"}),
     "display_icon": ("select", "Display icon", {"options": [display.NO_ICON, *display.ICON_NAMES],
                                                 "icon": "mdi:emoticon-outline"}),
     "display_animation": ("select", "Display animation", {"options": [display.NO_ANIMATION, *display.ANIMATION_NAMES],
@@ -141,7 +147,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
                "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
-               "display_text", "display_icon", "display_animation",
+               "display_text", "display_icon", "display_animation", "display_mode", "display_start", "display_end",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
 
@@ -150,7 +156,8 @@ CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_
               "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
 WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text": "display_text", "display_icon": "display_icon",
-            "display_animation": "display_animation", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+            "display_animation": "display_animation", "display_mode": "display_mode", "display_start": "display_start",
+            "display_end": "display_end", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
@@ -205,6 +212,9 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("display_text", "")
         out.setdefault("display_icon", display.NO_ICON)
         out.setdefault("display_animation", display.NO_ANIMATION)
+        out["display_mode"] = feeder.CUSTOM_HOURS if readings.get("display_aging") == 2 else feeder.ALL_DAY
+        out["display_start"] = readings.get("display_start") or feeder.DEFAULT_DISPLAY_START
+        out["display_end"] = readings.get("display_end") or feeder.DEFAULT_DISPLAY_END
     if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
         out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
@@ -277,6 +287,10 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["payload_press"] = "PRESS"
             out.append((f"{prefix}/button/{uid}/config", payload))
             continue
+        if key == "display_icon":  # the owner's saved icons follow the built-in ones
+            payload["options"] = [*payload["options"], *dev.get("display_icons", [])]
+        if key == "display_animation":
+            payload["options"] = [*payload["options"], *dev.get("display_animations", [])]
         if key in WRITABLE:
             payload["command_topic"] = f"{root}/cmd/{WRITABLE[key]}"
             payload["value_template"] = f"{{{{ value_json.{key} }}}}"
@@ -426,9 +440,12 @@ class PetlibroHA:
         root = f"localpaw/petlibro/{serial}"
         doc = state_document(dev)
         keys = [k for k in entities_for(dev.get("model", "")) if k in doc]
-        # The device's name and room are in every entity's config, so changing either announces them all again.
+        # The device name and room, and the options of the two display selects, are in the entity configs;
+        # changing any of them announces the entities again.
         mine = dev.get("settings") or {}
-        signature = [*keys, f"settings:{mine.get('name', '')}|{mine.get('room', '')}"]
+        signature = [*keys, f"settings:{mine.get('name', '')}|{mine.get('room', '')}",
+                     "icons:" + "|".join(dev.get("display_icons", [])),
+                     "animations:" + "|".join(dev.get("display_animations", []))]
         if keys and signature != self._announced.get(serial):
             if serial not in self._cleared:
                 # 3.10.0 published the pump and light as binary sensors; an empty retained config removes them.

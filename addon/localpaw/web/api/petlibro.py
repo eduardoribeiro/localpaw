@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import cards, device_settings, families, migration, protocol
+from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, migration, protocol
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -198,6 +198,54 @@ async def api_petlibro_device_put(request: web.Request) -> web.Response:
     except (ValueError, device_settings.SettingsError) as exc:
         return web.json_response({"error": str(exc)}, status=400)
     return web.json_response({"serial": serial, "settings": saved})
+
+
+def _library(request: web.Request):
+    runtime = request.app.get("petlibro")
+    return runtime.display_library if runtime is not None and runtime.enabled else None
+
+
+async def api_petlibro_display(request: web.Request) -> web.Response:
+    """`GET /api/petlibro/display`: the owner's saved icons and animations, and the names of the built-in ones. An
+    icon is `{id, name, rows}` (5 rows of 12 columns), an animation `{id, name, interval, frames}`."""
+    lib = _library(request)
+    if lib is None:
+        return web.json_response({"icons": [], "animations": [], "builtin_icons": [], "builtin_animations": []})
+    return web.json_response({"icons": lib.icons, "animations": lib.animations, "builtin_icons": list(display.ICON_NAMES),
+                              "builtin_animations": list(display.ANIMATION_NAMES)})
+
+
+async def api_petlibro_display_save(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/display {kind: "icon"|"animation", name, rows | frames, interval?, id?}` saves one (with `id`
+    it changes that one). The name is made unique among the built-in and saved ones; Home Assistant's selects follow
+    within half a minute."""
+    lib = _library(request)
+    body = await _body(request)
+    if lib is None or body is None:
+        return web.json_response({"error": "Petlibro is not turned on, or the body is not an object"}, status=409 if lib is None else 400)
+    ident = body.get("id")
+    ident = ident if isinstance(ident, int) and not isinstance(ident, bool) else None
+    try:
+        if body.get("kind") == "icon":
+            return web.json_response(lib.save_icon(body.get("name"), body.get("rows"), ident))
+        if body.get("kind") == "animation":
+            return web.json_response(lib.save_animation(body.get("name"), body.get("frames"), body.get("interval"), ident))
+    except display_library.LibraryError as exc:
+        return web.json_response({"error": str(exc)}, status=409 if "at most" in str(exc) else 400)
+    return web.json_response({"error": "kind is icon or animation"}, status=400)
+
+
+async def api_petlibro_display_delete(request: web.Request) -> web.Response:
+    """`DELETE /api/petlibro/display {kind, id}`."""
+    lib = _library(request)
+    body = await _body(request)
+    if lib is None or body is None or not isinstance(body.get("id"), int) or isinstance(body.get("id"), bool):
+        return web.json_response({"error": "nothing to delete"}, status=400)
+    done = lib.delete_icon(body["id"]) if body.get("kind") == "icon" else \
+        lib.delete_animation(body["id"]) if body.get("kind") == "animation" else None
+    if done is None:
+        return web.json_response({"error": "kind is icon or animation"}, status=400)
+    return web.json_response({"ok": done}, status=200 if done else 404)
 
 
 async def api_petlibro_migration(request: web.Request) -> web.Response:

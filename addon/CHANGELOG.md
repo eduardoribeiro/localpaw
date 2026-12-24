@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.62.0
+
+- **Petlibro One RFID: display hours and your own icons and animations (LPW-107).** Three new Home Assistant entities
+  set when the display is on (Display hours: All day or Custom hours, with an on and an off time), sent the way the
+  vendor app does it (display off, then on a second later, times kept). Icons you draw (5 rows of 12 columns, up to 12)
+  and animations you build (1 to 140 frames, speed 1 to 10, up to 20) are saved by `POST /api/petlibro/display` and
+  appear in the Display icon and Display animation selects within half a minute. Ported from Petlibro Local, credited
+  in `THIRD_PARTY.md`. The panel's drawing editors are still to come (LPW-210). Fixture-tested only, so graded `reported`.
+- **Petlibro: import from Petlibro Local (LPW-113).** `POST /api/petlibro/migration` reads Petlibro Local's data file and
+  reports what moving would do: its feeding plans (converted from UTC to local meals), upkeep intervals and dates, its
+  pets' collar tags, and for each entity it made whether Home Assistant keeps it, needs a rename, or LocalPaw has no
+  equivalent. Naming `apply` serials writes the plans and upkeep into LocalPaw's own stores; nothing is sent to a device
+  and its login is never read. A step-by-step guide with a rollback is in `docs/PETLIBRO_MIGRATION.md`. With `link_pets`, a LocalPaw pet
+  of the same name gets its collar tag as a link (a pet is never created). A panel screen comes next. Fixture-tested only, so graded `reported`.
+
 ## 3.61.0
 
 - **Petlibro RFID fountain: which pet drank, with a week of history per pet (LPW-111).** A pet already in LocalPaw owns

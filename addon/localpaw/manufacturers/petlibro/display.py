@@ -489,6 +489,23 @@ def show_icon(name: str, msg_id: str) -> Burst:
     return _messages([ICON_FRAMES[icon_id]], msg_id, icon_id=icon_id, interval=TEXT_INTERVAL, loop=True, gap=0)
 
 
+def icon_frame(rows: list[int]) -> list[int]:
+    """A saved icon's five rows of a 12-column grid as the display's frame (theirs: `[0] + [r << 7 ...] + [0]`)."""
+    return [0] + [r << 7 for r in rows] + [0]
+
+
+def show_custom_icon(rows: list[int], msg_id: str) -> Burst:
+    """A saved icon: one frame, id 0, not looped (as the Salute is)."""
+    return _messages([icon_frame(rows)], msg_id, interval=TEXT_INTERVAL, loop=False, gap=0)
+
+
+def show_frames(frames: list[list[int]], interval: int, msg_id: str) -> Burst:
+    """A saved animation: its own frames at its own speed, looped."""
+    if not validate_frames(frames):
+        raise protocol.Refused("those frames are not a valid animation")
+    return _messages(frames, msg_id, interval=max(1, min(10, interval)), loop=True, gap=ANIMATION_GAP)
+
+
 def show_animation(name: str, msg_id: str) -> Burst:
     """One of the presets, looped, at the speed it was drawn for."""
     if name not in _BUILDERS:

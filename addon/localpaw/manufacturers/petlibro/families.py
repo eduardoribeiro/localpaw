@@ -135,13 +135,24 @@ def _parse_text(text: str) -> Any:
 
 
 def _parse_icon(text: str) -> Any:
+    """Any name up to 32 characters: which ones exist (built in or saved) is decided where the icon is looked up."""
     word = text.strip()
-    return word if word in (*display.ICON_NAMES, display.NO_ICON) else None
+    return word if 0 < len(word) <= 32 else None
 
 
 def _parse_animation(text: str) -> Any:
     word = text.strip()
-    return word if word in (*display.ANIMATION_NAMES, display.NO_ANIMATION) else None
+    return word if 0 < len(word) <= 32 else None
+
+
+def _parse_hours_mode(text: str) -> Any:
+    word = text.strip()
+    return word if word in feeder.HOURS_MODES else None
+
+
+def _parse_hhmm(text: str) -> Any:
+    word = text.strip()
+    return word if dockstream._hhmm(word) is not None and len(word) == 5 else None
 
 
 def _parse_volume(text: str) -> Any:
@@ -167,7 +178,13 @@ FEEDER = Family(
               "display_icon": Control("x-petlibro.display-icon", "display_icon", feeder.show_icon, _parse_icon,
                                       remember=feeder.remembered),
               "display_animation": Control("x-petlibro.display-animation", "display_animation", feeder.show_animation,
-                                           _parse_animation, remember=feeder.remembered)},
+                                           _parse_animation, remember=feeder.remembered),
+              "display_mode": Control("x-petlibro.display-hours", "display_mode", feeder.set_display_mode,
+                                      _parse_hours_mode, remember=feeder.remembered),
+              "display_start": Control("x-petlibro.display-hours-start", "display_start", feeder.set_display_start,
+                                       _parse_hhmm, remember=feeder.remembered),
+              "display_end": Control("x-petlibro.display-hours-end", "display_end", feeder.set_display_end, _parse_hhmm,
+                                     remember=feeder.remembered)},
     unsupported={model: feeder.ALL_CONTROLS - feeder.CONTROLS_OF.get(model, frozenset())
                  for model in protocol.FEEDER_MODELS},
     events={"GRAIN_OUTPUT_EVENT": feeder.decode_grain_output, "WET_GRAIN_OUTPUT_EVENT": feeder.decode_wet_grain_output},
