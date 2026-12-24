@@ -17,10 +17,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from localpaw.manufacturers.petlibro import dockstream, feeder, protocol
+from localpaw.manufacturers.petlibro import display, dockstream, feeder, protocol
 
 Decoder = Callable[[dict[str, Any]], dict[str, Any]]
-Builder = Callable[[Any, str, dict[str, Any]], bytes]
+Builder = Callable[[Any, str, dict[str, Any]], bytes | display.Burst]
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,8 @@ class Control:
     #: Moves something physical. Never retried or queued, and only one may be in flight per device: a second ask while
     #: the first is unanswered is refused, so a double tap cannot feed twice.
     actuator: bool = False
+    #: What a successful send leaves on the readings (a setting the device never reports back): `remember(key, value)`.
+    remember: Callable[[str, Any], dict[str, Any]] | None = None
 
 
 def _parse_switch(text: str) -> Any:
@@ -127,6 +129,21 @@ def _parse_portions(text: str) -> Any:
 parse_portions = _parse_portions
 
 
+def _parse_text(text: str) -> Any:
+    text = " ".join(text.split())
+    return text[:display.MAX_TEXT] or None
+
+
+def _parse_icon(text: str) -> Any:
+    word = text.strip()
+    return word if word in (*display.ICON_NAMES, display.NO_ICON) else None
+
+
+def _parse_animation(text: str) -> Any:
+    word = text.strip()
+    return word if word in (*display.ANIMATION_NAMES, display.NO_ANIMATION) else None
+
+
 def _parse_volume(text: str) -> Any:
     try:
         number = float(text.strip())
@@ -144,7 +161,13 @@ FEEDER = Family(
                                          _parse_switch, "switch"),
               "buttons_lock": Control("x-petlibro.buttons-lock", "buttons_locked", feeder.set_buttons_lock,
                                       _parse_switch, "switch"),
-              "display": Control("x-petlibro.display", "display_on", feeder.set_display, _parse_switch, "switch")},
+              "display": Control("x-petlibro.display", "display_on", feeder.set_display, _parse_switch, "switch"),
+              "display_text": Control("x-petlibro.display-text", "display_text", feeder.show_text, _parse_text,
+                                      remember=feeder.remembered),
+              "display_icon": Control("x-petlibro.display-icon", "display_icon", feeder.show_icon, _parse_icon,
+                                      remember=feeder.remembered),
+              "display_animation": Control("x-petlibro.display-animation", "display_animation", feeder.show_animation,
+                                           _parse_animation, remember=feeder.remembered)},
     unsupported={model: feeder.ALL_CONTROLS - feeder.CONTROLS_OF.get(model, frozenset())
                  for model in protocol.FEEDER_MODELS},
     events={"GRAIN_OUTPUT_EVENT": feeder.decode_grain_output, "WET_GRAIN_OUTPUT_EVENT": feeder.decode_wet_grain_output},

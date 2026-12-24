@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from localpaw.manufacturers.petlibro import dockstream, plans, protocol
+from localpaw.manufacturers.petlibro import display, dockstream, plans, protocol
 from localpaw.utils.coerce import to_int
 
 #: What `type` means in a dispense event (`reported`).
@@ -53,11 +53,12 @@ GRANARY_MODELS = frozenset({"PLAF103", "PLAF203"})
 AIR_MODELS = frozenset({"PLAF108"})
 #: The controls a model has, from Petlibro Local's per-model notes (`reported`). The Polar has none of them, and the Air
 #: has only its light, sent with its schedule hours (`_air_light`).
-CONTROLS_OF = {"PLAF301": frozenset({"volume", "display"}),
+CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "display_icon", "display_animation"}),
                "PLAF108": frozenset({"indicator_light"}),
                "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
                "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
-ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock"})
+ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock", "display_text", "display_icon",
+                          "display_animation"})
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -260,3 +261,31 @@ def set_buttons_lock(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
 def set_display(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     """A One RFID's display on or off (`screenDisplaySwitch`), the one field."""
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=bool(on))
+
+
+def show_text(text: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    """Scrolling text on a One RFID's display (`DISPLAY_MATRIX_SERVICE`, `reported`: Petlibro Local)."""
+    return display.show_text(str(text), msg_id)
+
+
+def show_icon(name: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    """A built-in icon on a One RFID's display. Showing none is not something the feeder is told: turn the display off,
+    or show text."""
+    if name == display.NO_ICON:
+        raise protocol.Refused("choose an icon to show; to clear the display, turn it off or show text")
+    return display.show_icon(str(name), msg_id)
+
+
+def show_animation(name: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    """One of the preset animations on a One RFID's display, looped."""
+    if name == display.NO_ANIMATION:
+        raise protocol.Refused("choose an animation to show; to clear the display, turn it off or show text")
+    return display.show_animation(str(name), msg_id)
+
+
+def remembered(control: str, value: Any) -> dict[str, Any]:
+    """What the display shows after `control` was sent `value`: the feeder never says, so this is the last thing we sent.
+    Text clears the icon and animation (it overwrites them on the feeder), and each of those clears the other two."""
+    shown = {"display_text": "", "display_icon": display.NO_ICON, "display_animation": display.NO_ANIMATION}
+    shown[control] = str(value)
+    return shown

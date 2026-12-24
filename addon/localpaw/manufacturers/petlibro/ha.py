@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import families, maintenance, plans
+from localpaw.manufacturers.petlibro import display, families, feeder, maintenance, plans
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +52,12 @@ _FEEDER: dict[str, Entity] = {
                                     "entity_category": "config"}),
     "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
     "display_on": ("switch", "Display", {"icon": "mdi:monitor"}),
+    # The feeder never says what is on its display, so these show the last thing LocalPaw sent.
+    "display_text": ("text", "Display text", {"min": 0, "max": display.MAX_TEXT, "icon": "mdi:text"}),
+    "display_icon": ("select", "Display icon", {"options": [display.NO_ICON, *display.ICON_NAMES],
+                                                "icon": "mdi:emoticon-outline"}),
+    "display_animation": ("select", "Display animation", {"options": [display.NO_ANIMATION, *display.ANIMATION_NAMES],
+                                                          "icon": "mdi:movie-open-outline"}),
     "buttons_locked": ("switch", "Buttons lock", {"icon": "mdi:lock", "entity_category": "config"}),
     # Upkeep (the One RFID and the Granary): kept here, see `maintenance.FEEDER_ITEMS`.
     **{f"{item}_days": ("sensor", f"{label} days remaining",
@@ -133,6 +139,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
                "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
+               "display_text", "display_icon", "display_animation",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
 
@@ -140,7 +147,8 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
 CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
               "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
-WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text": "display_text", "display_icon": "display_icon",
+            "display_animation": "display_animation", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
@@ -191,6 +199,10 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     if readings and family is not None and family.category == "feeder" and dev.get("model") in plans.PORTION_LIMITS:
         out.update({"feed_now": "ready", "send_plan": "ready"})  # a model with no portion range (the Polar) gets none
         out.setdefault("feed_portions", readings.get("feed_portions", 1))
+    if readings and "display_text" in feeder.CONTROLS_OF.get(dev.get("model", ""), ()):  # shown from the first report
+        out.setdefault("display_text", "")
+        out.setdefault("display_icon", display.NO_ICON)
+        out.setdefault("display_animation", display.NO_ANIMATION)
     if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
         out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
