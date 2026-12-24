@@ -1,15 +1,15 @@
 # Changelog
 
-## 3.56.4
+## 3.57.0
 
-- **Petlibro Polar wet-food feeder: read-only support (LPW-208).** A Polar (PLAF109) now shows what it reports: the
-  **Feed step** it is at (GRAIN_THAW, GRAIN_START, OPEN_DOOR, finished), the **Last feed plate**, **Last fed** and
-  **Last feed result**. Its feed report no longer goes through the dry-food decoder, which needs a portion count the
-  Polar never sends and so always read a finished feed as failed. It is only watched: **no clock correction, no plan
-  sent, and no command of any kind** (a plate outside 1 to 3 makes its plate motor run on, and the duration unit is
-  unresolved), and its battery and power-type values (`electricQuantity` 0, `powerType` 1), which match nothing
-  understood, are not shown. A message with a `linkId` is still never answered. Graded `reported` from Petlibro
-  Local's notes, which has never run a Polar on hardware either: **hardware-gated**.
+- **Petlibro feeders in Home Assistant: Feed now, Feed portions and Send feeding plan (LPW-104).** A feeder gets a
+  **Feed portions** number (1 to its model's limit; kept in LocalPaw, nothing is sent), a **Feed now** button that
+  dispenses that many portions once, and a **Send feeding plan** button (the HA twin of `POST /api/petlibro/plan/send`).
+  Feed now goes through the command path that already refuses a silent or already-feeding feeder, and it is never
+  retried or queued. Home Assistant's publisher now **ignores any retained message on a Petlibro command topic**, so a
+  stray retained `PRESS` cannot feed again at every reconnect. Not in this release: a Run schedules switch and a skip
+  per plan (they would send an empty plan to a feeder, which nothing has confirmed). **Hardware-gated:** no feeder has
+  confirmed a feed from here.
 
 ## 3.56.1
 
@@ -32,6 +32,7 @@
   (matched by plan id) no longer holds a correction; three corrections that do not take leave the feeder alone for
   an hour. **Hardware-gated:** no feeder has confirmed it accepts a plan from LocalPaw or an unasked time answer. The
   panel has no button for sending yet; use the API.
+
 ## 3.55.0
 
 - **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,
