@@ -27,3 +27,4 @@ not yet implemented) or `superseded`.
 | [0018](0018-panel-design-system.md) | Panel design system | accepted |
 | [0019](0019-notifications.md) | A notification layer shared by every manufacturer | proposed |
 | [0020](0020-automated-releases.md) | Releases that cost a pull request nothing | proposed |
+| [0021](0021-sure-petcare.md) | Sure Petcare | proposed; research only, after Petlibro and Tuya |
