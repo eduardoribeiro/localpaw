@@ -741,3 +741,100 @@ async def test_a_feed_now_the_device_refuses_is_failed_and_frees_the_next_ask():
                      body(cmd="MANUAL_FEEDING_SERVICE", msgId=sent[0][1]["msgId"], code=3001))
     assert receipt.state.value == "failed"
     assert (await svc.command(FEEDER, "feed_now", 1)).state.value == "sent"
+
+
+# ---- LPW-110: the plan a feeder holds, and a clock correction that relies on it -------------------------------
+
+PLAN_ITEMS = [{"planId": 5_000_000, "executionTime": "12:00", "repeatDay": [1, 2, 3, 4, 5, 6, 7], "grainNum": 1}]
+
+
+async def test_a_feeder_is_answered_its_plan_request_only_from_a_stored_plan():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    topic, body = t("event", "post", FEEDER, FEEDER_MODEL), json.dumps({"cmd": "GET_FEEDING_PLAN_EVENT", "msgId": "m1"})
+    assert await svc.handle(topic, body) == [], "no stored plan: the feeder keeps the plan it holds"
+    svc.plan_wire = lambda serial: PLAN_ITEMS
+    (topic_out, payload), = await svc.handle(topic, body)
+    answer = json.loads(payload)
+    assert topic_out.endswith("/event/sub") or "/event/" in topic_out
+    assert answer["cmd"] == "GET_FEEDING_PLAN_EVENT" and answer["code"] == 0 and answer["plans"] == PLAN_ITEMS
+    assert answer["msgId"] == "m1"
+
+
+async def test_a_plan_is_sent_and_counts_as_held_only_when_the_feeder_answers_code_0():
+    sent, acked = [], []
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    await svc.handle(*beat(0, FEEDER, FEEDER_MODEL))
+    svc.on_plan_acked = acked.append
+
+    async def publish(topic, body):
+        sent.append((topic, json.loads(body)))
+    svc.attach_publisher(publish)
+    receipt = await svc.send_plan(FEEDER, PLAN_ITEMS)
+    assert receipt.state.value == "sent" and sent[0][1]["cmd"] == "FEEDING_PLAN_SERVICE"
+    assert sent[0][1]["plans"] == PLAN_ITEMS and acked == []
+    msg_id = sent[0][1]["msgId"]
+    await svc.handle(t("event", "post", FEEDER, FEEDER_MODEL), json.dumps({"cmd": "FEEDING_PLAN_SERVICE", "msgId": msg_id, "code": 0}))
+    assert acked == [FEEDER] and receipt.state.value == "acknowledged"
+
+
+async def test_an_empty_plan_or_a_silent_or_unknown_feeder_is_refused():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    assert (await svc.send_plan(FEEDER, PLAN_ITEMS)).state.value == "rejected"  # not connected
+    await svc.handle(*beat(0, FEEDER, FEEDER_MODEL))
+
+    async def publish(topic, body):
+        pass
+    svc.attach_publisher(publish)
+    assert (await svc.send_plan(FEEDER, [])).state.value == "rejected"
+
+
+async def test_a_slow_clock_is_set_when_the_meal_in_the_jump_was_already_fed():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    meal_at = NOW - 120
+    svc.planned_feeds = lambda serial, a, b: [(meal_at, 5_000_000)]
+    await svc.handle(*beat(0, FEEDER, FEEDER_MODEL))
+    svc.devices[FEEDER].fed.append((meal_at + 30, 5_000_000))  # the feeder dispensed that meal
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1, "holding would feed it a second time"
+
+
+async def test_a_slow_clock_is_held_for_an_unfed_meal_then_set_after_an_hour():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.planned_feeds = lambda serial, a, b: [(NOW - 120, 5_000_000)]
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
+    assert "scheduled feed lies in between" in svc.devices[FEEDER].clock_note
+    now[0] = NOW + 3000
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
+    now[0] = NOW + 3700
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1
+    assert "skipped" in svc.devices[FEEDER].clock_note or "held for an hour" in svc.devices[FEEDER].clock_note
+
+
+async def test_a_fast_clock_is_never_forced_back_over_a_meal():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.planned_feeds = lambda serial, a, b: [(NOW + 100, 5_000_000)]
+    for later in (0, 4000, 9000):
+        now[0] = NOW + later
+        assert await svc.handle(*beat(300 + later, FEEDER, FEEDER_MODEL)) == []  # still 300 s ahead of us
+
+
+async def test_three_corrections_that_do_not_take_leave_the_feeder_alone_for_an_hour():
+    now = [NOW]
+    svc = Service(timezone.utc, clock=lambda: now[0])
+    svc.planned_feeds = lambda serial, a, b: []
+    sent = 0
+    for step in range(5):
+        now[0] = NOW + step * 700
+        sent += len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)))
+    assert sent == 3
+    now[0] = NOW + 5 * 700 + 4000
+    assert len(await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL))) == 1, "an hour later it is tried again"
+
+
+async def test_a_plan_the_feeder_has_not_acknowledged_keeps_the_correction_held():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.planned_feeds = lambda serial, a, b: None
+    assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
+    assert "schedule is not known" in svc.devices[FEEDER].clock_note

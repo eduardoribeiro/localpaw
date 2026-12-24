@@ -11,7 +11,7 @@ import logging
 import os
 import urllib.request
 import time
-from datetime import timezone, tzinfo
+from datetime import datetime, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -88,6 +88,11 @@ class PetlibroRuntime:
         #: Finished drinks (`water_cap.Tracker`), kept so today's and yesterday's water can be summed.
         self.drinks = drinks.DrinkLog(f"{data_dir}/petlibro_drinks.json")
         self.service.on_drink = self._drink
+        #: The plan a feeder holds is known only once it acknowledged the one stored here (LPW-110), so a clock
+        #: correction can tell which meals a jump would skip or repeat.
+        self.service.planned_feeds = self._planned_feeds
+        self.service.plan_wire = self._plan_wire
+        self.service.on_plan_acked = lambda serial: self.plans.mark_sent(serial)
         #: Filter life, the cleaning interval and the last cleaning: kept here, the device has none of them.
         self.maintenance = maintenance.MaintenanceStore(f"{data_dir}/petlibro_maintenance.json")
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
@@ -327,6 +332,33 @@ class PetlibroRuntime:
             await self.ha.remove(serial, protocol.model_for_serial(serial) or "")
         return removed
 
+    def _planned_feeds(self, serial: str, start: float, end: float) -> list[tuple[float, int]] | None:
+        """The meals in `[start, end]` of the plan the feeder was last told, or None when that is not known."""
+        meals = self.plans.get(serial)
+        if meals is None or not self.plans.is_sent(serial):
+            return None
+        return [(at, plans.plan_id_of(meals, meal) or 0) for at, meal in plans.occurrences(meals, self.tz, start, end)]
+
+    def _plan_wire(self, serial: str) -> list[dict[str, Any]] | None:
+        """The stored plan as the feeder takes it, or None when none is stored or it has no enabled meal."""
+        meals = self.plans.get(serial)
+        if not meals:
+            return None
+        now = time.time()
+        return plans.wire_items(meals, self.tz, datetime.fromtimestamp(now, self.tz).date(), int(now * 1000)) or None
+
+    async def send_plan(self, serial: str) -> dict[str, Any]:
+        """Send the stored plan to the feeder, replacing the plan it holds. Explicit: nothing sends it unasked.
+        Raises `ValueError` when there is nothing safe to send; otherwise returns the command's receipt."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        items = self._plan_wire(serial)
+        if items is None:
+            raise ValueError("no plan with an enabled meal is stored for this feeder")
+        return (await self.service.send_plan(serial, items)).to_dict()
+
     def plan(self, serial: str, now: float | None = None) -> dict[str, Any]:
         """A feeder's stored plan, its next meal in the local zone, and the fact that it is not on the device."""
         if not self.enabled:
@@ -336,13 +368,15 @@ class PetlibroRuntime:
         meals = self.plans.get(serial)
         nxt = plans.next_meal(meals, self.tz, time.time() if now is None else now) if meals else None
         return {"serial": serial, "timezone": self.tz_label, "stored": meals is not None,
-                "meals": [m.as_dict() for m in meals or []], "on_device": False,
+                "meals": [m.as_dict() for m in meals or []], "on_device": self.plans.is_sent(serial),
                 "next_meal_at": nxt[0] if nxt else None, "next_meal_portions": nxt[1].portions if nxt else None,
-                "note": "Stored here and shown only: this plan has not been sent to the feeder, and the feeder runs "
-                        "the plan it already has."}
+                "note": ("The feeder acknowledged this plan; it is what it runs." if self.plans.is_sent(serial) else
+                         "Stored here: this plan has not been sent to the feeder (or it has not acknowledged it), "
+                         "which runs the plan it already has until it is sent (POST /api/petlibro/plan/send).")}
 
     def set_plan(self, serial: str, raw: Any) -> dict[str, Any]:
-        """Store a feeder's plan. Raises `ValueError` (a `PlanError` for a bad plan). Nothing is sent to the device."""
+        """Store a feeder's plan. Raises `ValueError` (a `PlanError` for a bad plan). Nothing is sent to the device:
+        `send_plan` does that, on its own request."""
         if not self.enabled:
             raise ValueError("Petlibro is not turned on (petlibro_enabled)")
         if not self.policy.is_enrolled(serial):

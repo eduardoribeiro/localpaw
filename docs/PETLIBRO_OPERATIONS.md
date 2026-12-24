@@ -19,7 +19,9 @@ A redirected device talks to LocalPaw instead of Petlibro. To return it:
    it holds a session). It then talks to Petlibro's cloud again with its own credentials, which LocalPaw never
    changed. Check it in the Petlibro app.
 3. A **feeder keeps running the schedule it holds** while it is offline, but loses its clock on a reboot (LPW-110):
-   check its time in the Petlibro app, and give it a manual feed from its button if a meal matters.
+   check its time in the Petlibro app, and give it a manual feed from its button if a meal matters. LocalPaw sets a
+   feeder's clock only once the feeder has acknowledged a plan sent from here (`POST /api/petlibro/plan/send`), so it
+   knows which meals a jump would skip or repeat.
 
 Nothing was written to the device's flash by LocalPaw except what you sent through it (a pump or light switch, a
 flow mode, a clock correction). Settings you changed that way stay as they are; change them back in the Petlibro app.
