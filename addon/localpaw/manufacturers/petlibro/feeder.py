@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from localpaw.manufacturers.petlibro import plans, protocol
+from localpaw.manufacturers.petlibro import dockstream, plans, protocol
 from localpaw.utils.coerce import to_int
 
 #: What `type` means in a dispense event (`reported`).
@@ -49,9 +49,12 @@ def _switch(value: Any) -> bool | None:
 
 #: The Granary and the Granary camera feeder (which behaves like it): their settings travel as ONE bundle.
 GRANARY_MODELS = frozenset({"PLAF103", "PLAF203"})
+#: The Air feeder: no volume, no Buttons Lock; the vendor app only ever sent its light, with the light hours.
+AIR_MODELS = frozenset({"PLAF108"})
 #: The controls a model has, from Petlibro Local's per-model notes (`reported`). The Polar has none of them, and the Air
-#: has only a light that needs its schedule hours as well, which is not built.
+#: has only its light, sent with its schedule hours (`_air_light`).
 CONTROLS_OF = {"PLAF301": frozenset({"volume", "display"}),
+               "PLAF108": frozenset({"indicator_light"}),
                "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
                "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
 ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock"})
@@ -87,6 +90,9 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
         out["light_aging"] = aging
     if isinstance(attrs.get("audioUrl"), str):
         out["audio_url"] = attrs["audioUrl"]
+    for field, name in (("lightingStartTime", "light_start"), ("lightingEndTime", "light_end")):
+        if dockstream._hhmm(attrs.get(field)) is not None:  # only the Air's light bundle sends them back
+            out[name] = attrs[field]
     return out
 
 
@@ -211,18 +217,43 @@ def _granary(readings: dict[str, Any], msg_id: str, **override: Any) -> bytes:
 def set_volume(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     """The beep volume, 0 to 100. A One RFID takes the one field; a Granary takes its settings bundle."""
     volume = _volume(value)
+    if readings.get("_model") in AIR_MODELS:
+        raise protocol.Refused("the Air feeder has no volume")
     if readings.get("_model") in GRANARY_MODELS:
         return _granary(readings, msg_id, volume=volume)
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, volume=volume)
 
 
+def _air_light(readings: dict[str, Any], msg_id: str, on: bool) -> bytes:
+    """An Air's light. Its vendor app only ever sent the light, ALWAYS with the light hours (local and UTC, the UTC at
+    today's offset: the feeder does no daylight saving of its own), `filterLedSwitch` on, and the window length when the
+    light is on its schedule (`lightAgingType` 2) (`reported`: one capture, firmware 2.0.14, Petlibro Local). Hours and
+    schedule flag are repeated from what the feeder last said; with none reported, the app's own 08:00 to 20:00 and an
+    unscheduled light, as Petlibro Local does."""
+    start = readings.get("light_start") or dockstream.DEFAULT_LIGHT_START
+    end = readings.get("light_end") or dockstream.DEFAULT_LIGHT_END
+    tz = readings.get("_tz")
+    aging = readings.get("light_aging", 1)
+    bundle: dict[str, Any] = {
+        "lightSwitch": bool(on), "lightAgingType": aging, "lightingStartTime": start,
+        "lightingStartTimeUtc": dockstream._to_utc(start, tz), "lightingEndTime": end,
+        "lightingEndTimeUtc": dockstream._to_utc(end, tz), "filterLedSwitch": True}
+    if aging == 2:
+        bundle["lightingTimes"] = dockstream._window(start, end)
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, **bundle)
+
+
 def set_indicator_light(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
-    """A Granary's indicator light, in its settings bundle."""
+    """A Granary's indicator light, in its settings bundle; an Air's, with its light hours."""
+    if readings.get("_model") in AIR_MODELS:
+        return _air_light(readings, msg_id, bool(on))
     return _granary(readings, msg_id, lightSwitch=bool(on))
 
 
 def set_buttons_lock(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     """A Granary's Buttons Lock (`disableHardwareButton`), in its settings bundle."""
+    if readings.get("_model") in AIR_MODELS:
+        raise protocol.Refused("the Air feeder has no Buttons Lock")
     return _granary(readings, msg_id, disableHardwareButton=bool(on))
 
 
