@@ -74,6 +74,8 @@ class PetlibroRuntime:
         self.policy = Policy(f"{data_dir}/petlibro.json")
         #: Feeding plans the owner keeps here. Stored and shown only: nothing sends one to a feeder yet.
         self.plans = plans.PlanStore(f"{data_dir}/petlibro_plans.json")
+        #: The portions Feed now will dispense, per feeder: what Home Assistant's number last said. Not kept across a restart.
+        self.portions: dict[str, int] = {}
         # Only an enabled install asks the Supervisor anything.
         self.tz, self.tz_label = resolve_timezone(timezone_name) if enabled else (timezone.utc, "")
         #: Ports the rest of LocalPaw listens on, name by number. Petlibro never takes one of them.
@@ -222,6 +224,8 @@ class PetlibroRuntime:
             if (st.model if st else "") in maintenance.FEEDER_UPKEEP_MODELS or \
                     protocol.model_for_serial(serial) in maintenance.FEEDER_UPKEEP_MODELS:
                 readings.update(self.maintenance.feeder_figures(serial, now))
+            if serial in self.portions:
+                readings["feed_portions"] = self.portions[serial]
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
                 readings["next_meal_at"] = nxt[0]
             out.append({
@@ -257,7 +261,35 @@ class PetlibroRuntime:
             raise ValueError("that device is not enrolled")
         if control in maintenance.LOCAL_CONTROLS:
             return await self._maintenance(serial, control, on)
+        if control in ("feed_portions", "feed_press", "send_plan_press"):
+            return await self._feeding(serial, control, on)
         return (await self.service.command(serial, control, on)).to_dict()
+
+    async def _feeding(self, serial: str, control: str, value: Any) -> dict[str, Any]:
+        """The Home Assistant feeding controls. `feed_portions` only remembers the number chosen (nothing is sent);
+        `feed_press` dispenses that many portions once, through the same path as the command API, so it keeps that path's
+        rules (refused when the feeder is silent or already feeding, never retried); `send_plan_press` sends the stored plan."""
+        def answer(state: str, detail: str) -> dict[str, Any]:
+            return {"state": state, "detail": detail, "control": control, "serial": serial}
+
+        model = protocol.model_for_serial(serial) or ""
+        family = families.family_of(model)
+        if family is None or family.category != "feeder":
+            return answer("rejected", "only a feeder feeds")
+        limit = plans.PORTION_LIMITS.get(model)
+        if limit is None:  # the Polar has plates, not portions: nothing here feeds it or sends it a plan
+            return answer("rejected", "this model has no known portion range, so it is not fed or given a plan from here")
+        if control == "feed_portions":
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= limit:
+                return answer("rejected", f"portions are a whole number from 1 to {limit}")
+            self.portions[serial] = value
+            return answer("applied", "kept here; nothing is sent until Feed now is pressed")
+        if control == "send_plan_press":
+            try:
+                return await self.send_plan(serial)
+            except ValueError as exc:
+                return answer("rejected", str(exc))
+        return (await self.service.command(serial, "feed_now", min(self.portions.get(serial, 1), limit))).to_dict()
 
     async def _maintenance(self, serial: str, control: str, value: Any) -> dict[str, Any]:
         """Mark cleaned, reset the filter, or change the filter's life or the cleaning interval.

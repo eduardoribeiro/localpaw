@@ -133,10 +133,15 @@ every tag and keeps whatever they reference.
 
 A release is therefore:
 
-1. One commit that bumps `addon/config.yaml`, `addon/localpaw/utils/const.py`
-   and `addon/pyproject.toml` together (`tests/test_version.py` checks they
-   agree) and adds the `## X.Y.Z` section to `addon/CHANGELOG.md`.
-2. After review and approval, merge the version change to `main`. The publish
+1. Each releasable PR adds a changelog fragment, `addon/changelog.d/<id>.<type>.md`
+   (`breaking`, `feature` or `fix`; see that folder's README), and never edits
+   `addon/CHANGELOG.md` or a version line. A PR that ships nothing carries the
+   `no-release` label. The `release-pr` workflow reads the pending fragments on
+   `main`, picks the next version (ADR-0020), and opens or updates one
+   "Release X.Y.Z" PR that bumps `addon/config.yaml`,
+   `addon/localpaw/utils/const.py` and `addon/pyproject.toml` together
+   (`tests/test_version.py` checks they agree) and writes the `## X.Y.Z` section.
+2. After review and approval, merge the Release PR to `main`. The publish
    workflow builds all three architectures, publishes the version and `latest`
    image tags, then creates the matching GitHub tag and Release. Check that the
    workflow and anonymous image pull succeeded; do not create the tag manually.
