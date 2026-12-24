@@ -23,6 +23,9 @@ first.
   "Credit vggonz for v2026.12.2"); re-pin deliberately, never float.
 - Code adapted from it: `addon/localpaw/manufacturers/petlibro/water_cap.py` is `addon/app/water_cap.py` at
   `e697f6d` (release v2026.12.5, 2026-12-22), repackaged with its logic and constants unchanged (LPW-194).
+- Also adapted: `addon/localpaw/manufacturers/petlibro/display.py` is `addon/app/display_matrix.py` and
+  `addon/app/animations.py` (the font, the icon bitmaps, the text scroller, the sprites and presets) plus the
+  `DISPLAY_MATRIX_SERVICE` message shape from `addon/app/devices.py`, repackaged with the pixel data unchanged (LPW-107).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
   graded), and, when Petlibro support is implemented, protocol handling written against those notes with
   that project's handlers as the reference. Any file that contains code adapted from it says so in its header

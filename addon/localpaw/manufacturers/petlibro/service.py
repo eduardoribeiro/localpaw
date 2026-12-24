@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, families, feeder, protocol, water_cap
+from localpaw.manufacturers.petlibro import clock, display, families, feeder, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -196,9 +196,13 @@ class Service:
         msg_id = self._msg_id()
         try:
             out_topic = protocol.topic(st.model, serial, "service", SUB)
-            out_body = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz})
-            self._debug_out(out_topic, out_body)
-            await self._publish(out_topic, out_body)
+            built = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz})
+            bodies, gap = (built.bodies, built.gap) if isinstance(built, display.Burst) else ((built,), 0.0)
+            for index, out_body in enumerate(bodies):  # a long text or an animation is several messages, one msgId
+                if index:
+                    await asyncio.sleep(gap)
+                self._debug_out(out_topic, out_body)
+                await self._publish(out_topic, out_body)
         except protocol.Refused as exc:
             return refuse(str(exc))
         except Exception as exc:  # noqa: BLE001 - a transport failure is a failed command, not a crash
@@ -206,6 +210,8 @@ class Service:
             return receipt
         _advance(receipt, CommandState.SENT, at=now, transport="mqtt", detail="published; the device has not answered yet")
         self._pending[msg_id] = _Pending(receipt, serial, spec.key, on, now)
+        if spec.remember is not None:  # the device never reports it, so what we last sent is what is shown
+            st.readings.update(spec.remember(spec.key, on))
         return receipt
 
     async def send_plan(self, serial: str, items: list[dict[str, Any]]) -> CommandReceipt:
