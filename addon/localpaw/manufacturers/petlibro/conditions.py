@@ -26,7 +26,8 @@ def conditions(dev: dict[str, Any]) -> list[Condition]:
     serial = str(dev.get("serial") or "")
     if not serial or not dev.get("enrolled", True):
         return []
-    name = str(dev.get("name") or f"{dev.get('model') or 'Petlibro'} {serial[-4:]}")
+    name = str((dev.get("settings") or {}).get("name") or dev.get("name")
+               or f"{dev.get('model') or 'Petlibro'} {serial[-4:]}")
     out: list[Condition] = []
     readings = dev.get("readings") or {}
     for key, kind, severity, title, text in _READINGS:

@@ -113,3 +113,10 @@ async def test_the_api_reads_and_changes_a_device_and_refuses_a_stranger(tmp_pat
         assert rt.device_settings.get(SERIAL) == {}, "forgetting a device forgets its settings"
     finally:
         await c.close()
+
+
+def test_an_alert_names_the_device_by_the_name_the_owner_gave_it():
+    from localpaw.manufacturers.petlibro import conditions
+    named = conditions.conditions({**_dev({"name": "Kitchen feeder"}, {"low_food": True})})
+    assert named and named[0].title.startswith("Kitchen feeder:")
+    assert conditions.conditions(_dev({}, {"low_food": True}))[0].title.startswith("PLAF301 ")
