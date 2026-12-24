@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.60.0
+
+- **Petlibro One RFID: text, icons and animations on the LED display (LPW-107).** The feeder's 26 by 7 display can now
+  show scrolling text (up to 20 characters), the built-in Heart, Dog, Cat, Elk and Salute icons, and six preset
+  animations, from three new Home Assistant entities (Display text, Display icon, Display animation). Ported from
+  Petlibro Local's display code, credited in `THIRD_PARTY.md`. The feeder never reports what it shows, so the entities
+  show the last thing LocalPaw sent. Fixture-tested only (nobody here owns a One RFID), so graded `reported`; display
+  hours, your own icons and the frame editor are still to come.
+
 ## 3.59.0
 
 - **Petlibro Dockstream RFID fountain: drinks from older firmware, and the tag at the bowl (LPW-103).** An RFID fountain
