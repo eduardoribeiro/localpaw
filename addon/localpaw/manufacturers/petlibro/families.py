@@ -116,6 +116,9 @@ def _parse_portions(text: str) -> Any:
     return int(number) if 0 < number < 1000 and number == int(number) else None
 
 
+parse_portions = _parse_portions
+
+
 def _parse_volume(text: str) -> Any:
     try:
         number = float(text.strip())

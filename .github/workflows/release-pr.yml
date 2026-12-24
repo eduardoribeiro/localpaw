@@ -1,0 +1,78 @@
+name: release-pr
+
+# ADR-0020. On every push to main, look at the changelog fragments waiting in addon/changelog.d/. With none, close any
+# open Release PR. With some, work out the next version from them (breaking = major, feature = minor, fix = patch), write
+# the version files and the changelog on the branch release/next, and open or update ONE pull request, "Release X.Y.Z".
+# Merging it is the version bump: publish.yml sees a version with no tag and publishes it, as it always did.
+#
+# Pull requests and pushes made with the default GITHUB_TOKEN do not start other workflows, so CI does not run on the
+# Release PR unless a RELEASE_TOKEN secret (a fine-grained token, or a GitHub App's, with contents and pull-requests
+# write) is set. Without it the PR still works; it only changes version files and the changelog, which the tests of the
+# commit it is built on already cover. Needs "Allow GitHub Actions to create and approve pull requests" in the
+# repository's Actions settings.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Never two at once, and never drop a queued run: the last one sees the newest main.
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - name: Plan the release
+        id: plan
+        run: |
+          set -eu
+          plan=$(python3 addon/tools/release.py plan)
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          if [ "$plan" = "{}" ]; then echo "pending=false" >> "$GITHUB_OUTPUT"; else echo "pending=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Nothing pending, so close a stale Release PR
+        if: steps.plan.outputs.pending == 'false'
+        run: |
+          set -eu
+          for n in $(gh pr list --head release/next --state open --json number --jq '.[].number'); do
+            gh pr close "$n" --delete-branch --comment "No changelog fragment is pending on main, so there is nothing to release."
+          done
+      - name: Build the release on release/next
+        if: steps.plan.outputs.pending == 'true'
+        run: |
+          set -eu
+          git config user.name "localpaw-release[bot]"
+          git config user.email "localpaw-release@users.noreply.github.com"
+          git checkout -B release/next origin/main
+          released=$(python3 addon/tools/release.py apply)
+          version=$(printf '%s' "$released" | python3 -c 'import json,sys; print(json.load(sys.stdin)["next"])')
+          git add -A addon
+          git commit -m "Release ${version}"
+          # The branch is the bot's own and is rebuilt from main each time, so it is replaced, never merged.
+          git push --force origin release/next
+          python3 - "$version" > "$RUNNER_TEMP/body.md" <<'PY'
+          import re, sys
+          version = sys.argv[1]
+          text = open("addon/CHANGELOG.md", encoding="utf-8").read()
+          section = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## )", text, re.S | re.M).group(1).strip()
+          print("Merging this publishes the release (`publish` runs on the merge to main).\n")
+          print(section)
+          print("\n---\nBuilt by `release-pr` from the changelog fragments on main (ADR-0020). It is rebuilt on every merge to main.")
+          PY
+          if [ -n "$(gh pr list --head release/next --state open --json number --jq '.[].number')" ]; then
+            gh pr edit release/next --title "Release ${version}" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head release/next --title "Release ${version}" --body-file "$RUNNER_TEMP/body.md"
+          fi
