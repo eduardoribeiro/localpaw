@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.55.1
+
+- **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The
+  panel read these local-only settings from a state document that lacked the `local` section Home Assistant is given,
+  so the switch flipped back to off on mobile, read off again once the sidebar was reopened on desktop, and never
+  reflected what Home Assistant showed. The setting itself was always stored and obeyed; only the panel's reading of
+  it was wrong.
+
 ## 3.55.0
 
 - **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,
