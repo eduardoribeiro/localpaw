@@ -55,7 +55,7 @@ from localpaw.web.api.ble import (
     api_ble_relay,
 )
 from localpaw.web.api.petlibro import (
-    api_petlibro, api_petlibro_cancel, api_petlibro_pets, api_petlibro_command, api_petlibro_enrol, api_petlibro_forget, api_petlibro_proxy,
+    api_petlibro, api_petlibro_cancel, api_petlibro_pets, api_petlibro_display, api_petlibro_display_save, api_petlibro_display_delete, api_petlibro_command, api_petlibro_enrol, api_petlibro_forget, api_petlibro_proxy,
     api_petlibro_plan_get, api_petlibro_plan_put, api_petlibro_plan_send, api_petlibro_migration,
 )
 from localpaw.web.api.devices import (
@@ -281,6 +281,9 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_post("/api/petlibro/command", api_petlibro_command)
     app.router.add_post("/api/petlibro/migration", api_petlibro_migration)
     app.router.add_get("/api/petlibro/pets", api_petlibro_pets)
+    app.router.add_get("/api/petlibro/display", api_petlibro_display)
+    app.router.add_post("/api/petlibro/display", api_petlibro_display_save)
+    app.router.add_delete("/api/petlibro/display", api_petlibro_display_delete)
     app.router.add_get("/api/petlibro/plan", api_petlibro_plan_get)
     app.router.add_put("/api/petlibro/plan", api_petlibro_plan_put)
     app.router.add_post("/api/petlibro/plan/send", api_petlibro_plan_send)
