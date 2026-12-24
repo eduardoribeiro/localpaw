@@ -86,6 +86,7 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
                                                           "icon": "mdi:cup-water"}),
     "drinks_today": ("sensor", "Drinks today", {"state_class": "total_increasing", "icon": "mdi:counter"}),
     "last_drink": ("sensor", "Last drink", {"device_class": "timestamp", "icon": "mdi:clock-outline"}),
+    "last_drink_by": ("sensor", "Last drink by", {"icon": "mdi:cat"}),
     "last_drink_tag": ("sensor", "Last drink tag", {"entity_category": "diagnostic", "icon": "mdi:tag"}),
     "last_drink_ml": ("sensor", "Last drink amount", {"unit_of_measurement": "mL", "state_class": "measurement",
                                                        "icon": "mdi:cup-water"}),
@@ -133,7 +134,7 @@ FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected", "light_start", "light_end",
-                 "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "last_drink_tag", "filter_days",
+                 "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "last_drink_tag", "last_drink_by", "filter_days",
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),

@@ -31,6 +31,12 @@ async def api_petlibro(request: web.Request) -> web.Response:
     return web.json_response(runtime.view() if runtime is not None else _DISABLED)
 
 
+async def api_petlibro_pets(request: web.Request) -> web.Response:
+    """`GET /api/petlibro/pets`: who drank at each RFID fountain, per tag, with the pet that owns the tag (if any)."""
+    runtime = request.app.get("petlibro")
+    return web.json_response(runtime.pets() if runtime is not None and runtime.enabled else _DISABLED)
+
+
 async def api_petlibro_enrol(request: web.Request) -> web.Response:
     runtime = request.app.get("petlibro")
     if runtime is None or not runtime.enabled:

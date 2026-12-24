@@ -39,7 +39,10 @@ def day_bounds(now: float, tz: tzinfo, days_back: int = 0) -> tuple[float, float
 class DrinkLog:
     def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
         self._path = os.fspath(path) if path else None
-        self._drinks: dict[str, list[list[float]]] = {}  # serial -> [[ts, grams, seconds], ...] oldest first
+        #: serial -> [[ts, grams, seconds] or [ts, grams, seconds, tag], ...] oldest first. The tag (an RFID fountain's
+        #: collar) is kept as the device said it; which pet it is is decided when read, so naming a pet later also names
+        #: its earlier drinks.
+        self._drinks: dict[str, list[list[Any]]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -55,9 +58,11 @@ class DrinkLog:
             return
         for serial, rows in raw.items():
             if isinstance(serial, str) and isinstance(rows, list):
-                self._drinks[serial] = [[float(r[0]), float(r[1]), float(r[2])] for r in rows
-                                        if isinstance(r, list) and len(r) == 3
-                                        and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in r)]
+                self._drinks[serial] = [[float(r[0]), float(r[1]), float(r[2]), *([r[3]] if len(r) == 4 else [])]
+                                        for r in rows
+                                        if isinstance(r, list) and len(r) in (3, 4)
+                                        and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in r[:3])
+                                        and (len(r) == 3 or (isinstance(r[3], str) and r[3]))]
 
     def _save(self) -> None:
         if not self._path:
@@ -70,15 +75,16 @@ class DrinkLog:
         except OSError:
             log.exception("Could not save the Petlibro drink log to %s", self._path)
 
-    def record(self, serial: str, grams: Any, seconds: Any, now: float) -> bool:
-        """File one finished drink. False when it is noise, out of range or a repeat of the last one."""
+    def record(self, serial: str, grams: Any, seconds: Any, now: float, tag: str | None = None) -> bool:
+        """File one finished drink, with the tag at the bowl if there was one. False when it is noise, out of range or
+        a repeat of the last one."""
         if isinstance(grams, bool) or not isinstance(grams, (int, float)) or not MIN_DRINK_G <= grams <= MAX_DRINK_G:
             return False
         secs = float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else 0.0
         rows = self._drinks.setdefault(serial, [])
         if rows and now - rows[-1][0] < DEDUP_SECONDS:
             return False
-        rows.append([now, float(grams), secs])
+        rows.append([now, float(grams), secs, *([tag[:128]] if isinstance(tag, str) and tag else [])])
         cutoff = now - KEEP_DAYS * 86400
         self._drinks[serial] = [r for r in rows if r[0] >= cutoff][-MAX_PER_DEVICE:]
         self._save()
@@ -99,4 +105,26 @@ class DrinkLog:
         }
         if rows:
             out["last_drink_at"], out["last_drink_ml"] = rows[-1][0], rows[-1][1]
+        return out
+
+    def by_tag(self, serial: str, tz: tzinfo, now: float, days: int = 7) -> dict[str, dict[str, Any]]:
+        """Per tag seen at this fountain: today's drinks and water, the last drink, and the last `days` days (today
+        last) as `{day, drinks, ml}`. Drinks with no tag are not in it."""
+        bounds = [(day_bounds(now, tz, back), back) for back in range(days - 1, -1, -1)]
+        out: dict[str, dict[str, Any]] = {}
+        for row in self._drinks.get(serial, []):
+            if len(row) < 4:
+                continue
+            entry = out.setdefault(row[3], {"last_drink_at": 0.0, "last_drink_ml": 0.0, "history": [
+                {"day": datetime.fromtimestamp(start, tz).date().isoformat(), "drinks": 0, "ml": 0.0}
+                for (start, _), _ in bounds]})
+            if row[0] >= entry["last_drink_at"]:
+                entry["last_drink_at"], entry["last_drink_ml"] = row[0], row[1]
+            for slot, ((start, end), _) in zip(entry["history"], bounds, strict=True):
+                if start <= row[0] < end:
+                    slot["drinks"] += 1
+                    slot["ml"] = round(slot["ml"] + row[1], 1)
+        for entry in out.values():
+            today = entry["history"][-1]
+            entry["drinks_today"], entry["water_today_ml"] = today["drinks"], today["ml"]
         return out

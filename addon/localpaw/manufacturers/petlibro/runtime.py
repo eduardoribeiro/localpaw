@@ -15,7 +15,8 @@ from datetime import datetime, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import conditions, drinks, families, history, maintenance, migration, plans, protocol
+from localpaw.manufacturers.petlibro import (
+    conditions, drinks, families, history, maintenance, migration, plans, protocol, water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -74,6 +75,9 @@ class PetlibroRuntime:
         self.policy = Policy(f"{data_dir}/petlibro.json")
         #: Feeding plans the owner keeps here. Stored and shown only: nothing sends one to a feeder yet.
         self.plans = plans.PlanStore(f"{data_dir}/petlibro_plans.json")
+        self.pet_registry: Any = None
+        #: RFID tag -> {"id", "name"} of the pet that owns it, refreshed every tick (`refresh_pets`).
+        self.pet_tags: dict[str, dict[str, Any]] = {}
         #: The portions Feed now will dispense, per feeder: what Home Assistant's number last said. Not kept across a restart.
         self.portions: dict[str, int] = {}
         # Only an enabled install asks the Supervisor anything.
@@ -137,7 +141,33 @@ class PetlibroRuntime:
         self.notifier.observe(found)
 
     def _drink(self, serial: str, drink: dict[str, Any]) -> None:
-        self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time())
+        self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time(),
+                           water_cap.best_tag(drink))
+
+    def attach_pets(self, registry: Any) -> None:
+        """Know the pets (LocalPaw's own, with their photos and profiles) so a tag can be named. A pet owns a tag by
+        a link `{manufacturer: "petlibro", ref: <tag>}` in its profile; no second pet store."""
+        self.pet_registry = registry
+
+    async def refresh_pets(self) -> None:
+        """Re-read which tag belongs to which pet. Never raises: a registry fault leaves the last answer in place."""
+        if self.pet_registry is None:
+            return
+        try:
+            rows = await self.pet_registry.all()
+        except Exception:  # noqa: BLE001 - a pets fault must not stop Home Assistant syncing
+            log.exception("Petlibro could not read the pets")
+            return
+        tags: dict[str, dict[str, Any]] = {}
+        for pet in rows:
+            try:
+                links = json.loads(pet.get("links_json") or "[]")
+            except (TypeError, ValueError):
+                continue
+            for link in links if isinstance(links, list) else []:
+                if isinstance(link, dict) and link.get("manufacturer") == "petlibro" and link.get("ref"):
+                    tags[str(link["ref"])] = {"id": pet.get("id"), "name": str(pet.get("name") or "Unnamed pet")}
+        self.pet_tags = tags
 
     def migration(self, raw: Any, apply_to: list[str] | None = None, *, overwrite_plans: bool = False) -> dict[str, Any]:
         """Petlibro Local's data file (`raw`: bytes, text or the parsed object): what importing would do, or, with
@@ -164,6 +194,7 @@ class PetlibroRuntime:
     async def _ha_loop(self) -> None:
         """Offline is the absence of news, so something has to look: re-sync every 30 s."""
         while True:
+            await self.refresh_pets()
             await asyncio.sleep(30)
             try:
                 self._notify()
@@ -237,6 +268,8 @@ class PetlibroRuntime:
             if (st.model if st else "") in maintenance.FEEDER_UPKEEP_MODELS or \
                     protocol.model_for_serial(serial) in maintenance.FEEDER_UPKEEP_MODELS:
                 readings.update(self.maintenance.feeder_figures(serial, now))
+            if (pet := self.pet_tags.get(str(readings.get("last_drink_tag") or ""))) is not None:
+                readings["last_drink_by"] = pet["name"]
             if serial in self.portions:
                 readings["feed_portions"] = self.portions[serial]
             if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
@@ -253,6 +286,23 @@ class PetlibroRuntime:
                 "history_id": self.history_ids.known(serial),
             })
         return out
+
+    def pets(self, now: float | None = None) -> dict[str, Any]:
+        """Who drank, per fountain: each tag seen with its pet (when a pet owns the tag), today's and the last seven days'
+        drinks and water, and the last drink. A tag nobody owns is listed with `pet: null`, so it can be given to one."""
+        now = time.time() if now is None else now
+        fountains = []
+        for serial in sorted(set(self.policy.enrolled()) | set(self.service.devices)):
+            family = families.family_of(protocol.model_for_serial(serial))
+            if family is None or family.category != "fountain":
+                continue
+            tags = []
+            for tag, figures in sorted(self.drinks.by_tag(serial, self.tz, now).items()):
+                pet = self.pet_tags.get(tag)
+                tags.append({"tag": tag, "pet": pet, **figures})
+            if tags:
+                fountains.append({"serial": serial, "tags": tags})
+        return {"timezone": self.tz_label, "fountains": fountains}
 
     def view(self) -> dict[str, Any]:
         return {"enabled": self.enabled, "port": self.port, "timezone": self.tz_label,
