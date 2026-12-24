@@ -25,7 +25,7 @@ from localpaw.events import codes
 from localpaw.ha.categories import get_entities_for_device
 from localpaw.ha.commands import handle_ha_command
 from localpaw.devices.base import Refused
-from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS, LOCAL_DEFAULTS
 from localpaw.manufacturers.petkit.timezone_sync import push_timezone
 from localpaw.media.go2rtc import stream_urls_with_rtsp
 from localpaw.mqtt.broker import delivery_view
@@ -147,6 +147,9 @@ def _state_doc(d: Device) -> dict[str, Any]:
         "schedule": d.config.get("schedule", []),
         "feed_schedule": d.config.get("feed_schedule", {}),
         "capabilities": {ct: (ct in enabled) for ct in d.CAPABILITY_TYPES},
+        # The settings only this add-on keeps (`local.` entities), as HA is given them: without this section the panel
+        # read every one as empty, so the Use Other Hopper switch always showed off.
+        "local": {**LOCAL_DEFAULTS, **(d.config.get("local") or {})},
     }
 
 
