@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.58.0
+
+- **Petlibro Air feeder: a light switch (LPW-207).** The Air (PLAF108) now has an **Indicator light** switch and no
+  other setting (it has no volume and no Buttons Lock, and none is ever sent). Like the vendor app, LocalPaw sends the
+  light with its hours: the on and off times as the feeder last reported them (08:00 and 20:00 until it has), each also
+  in UTC at today's offset, `filterLedSwitch` on, and the window length when the light is on its schedule. Graded
+  `reported`, from one capture (firmware 2.0.14) in Petlibro Local; **hardware-gated**, nobody here owns an Air.
+- **Petlibro Polar wet-food feeder: read-only support (LPW-208).** A Polar (PLAF109) now shows what it reports: the
+  **Feed step** it is at (GRAIN_THAW, GRAIN_START, OPEN_DOOR, finished), the **Last feed plate**, **Last fed** and
+  **Last feed result**. Its feed report no longer goes through the dry-food decoder, which needs a portion count the
+  Polar never sends and so always read a finished feed as failed. It is only watched: **no clock correction, no plan
+  sent, and no command of any kind** (a plate outside 1 to 3 makes its plate motor run on, and the duration unit is
+  unresolved), and its battery and power-type values (`electricQuantity` 0, `powerType` 1), which match nothing
+  understood, are not shown. A message with a `linkId` is still never answered. Graded `reported` from Petlibro
+  Local's notes, which has never run a Polar on hardware either: **hardware-gated**.
+- **Petlibro feeders: the portion limits now follow Petlibro Local (LPW-108).** A One RFID takes up to **12** portions
+  a meal or a Feed now, as the Petlibro app allows (it was held to 5). The camera Granary (PLAF203) and the Air
+  (PLAF108) had no limit at all, so they could neither store a plan nor Feed now; they now take up to 5, the figure
+  Petlibro Local uses for a model it has no number for. The Polar still has none: it has plates, not portions.
+  A model with no portion range (the Polar) is no longer offered Feed now, Feed portions or Send feeding plan in Home
+  Assistant, and is refused them. **Hardware-gated:** none of these limits has been tried on a feeder here.
+
 ## 3.57.0
 
 - **Petlibro feeders in Home Assistant: Feed now, Feed portions and Send feeding plan (LPW-104).** A feeder gets a
