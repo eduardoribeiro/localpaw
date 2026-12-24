@@ -45,6 +45,32 @@ def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def from_weight_change(event: Any) -> dict[str, Any] | None:
+    """A finished drink from a `WEIGHT_CHANGE_EVENT` (the RFID fountain's older firmware, `reported`: Petlibro Local):
+    the device has already worked out the drop, how long it took and which tags were near, so nothing is tracked here.
+    `None` for anything that is not a plausible drink: grams missing, not a number, or outside 0 to `MAX_DRINK_G`.
+    Tags are kept only as `{"rfid": text, "count": n}` entries with a non-empty text tag."""
+    if not isinstance(event, dict) or not _number(event.get("fluctuatingWeight")):
+        return None
+    grams = event["fluctuatingWeight"]
+    if not 0 < grams <= MAX_DRINK_G:
+        return None
+    seconds = event.get("fluctuatingSeconds")
+    tags = []
+    for item in event.get("rfids") if isinstance(event.get("rfids"), list) else []:
+        tag = item.get("rfid") if isinstance(item, dict) else None
+        if isinstance(tag, (str, int)) and not isinstance(tag, bool) and str(tag).strip():
+            count = item.get("count")
+            tags.append({"rfid": str(tag).strip(), "count": count if _number(count) else 1})
+    return {"fluctuatingWeight": grams, "fluctuatingSeconds": seconds if _number(seconds) else None, "rfids": tags}
+
+
+def best_tag(drink: dict[str, Any]) -> str | None:
+    """The tag scanned most during a drink (two pets drinking close together: the likelier drinker), or None."""
+    tags = [t for t in drink.get("rfids") or [] if isinstance(t, dict) and t.get("rfid")]
+    return str(max(tags, key=lambda t: t.get("count") or 0)["rfid"]) if tags else None
+
+
 class Tracker:
     """One fountain's stream. Feed it each burst's `content`; it returns the drinks that finished."""
 

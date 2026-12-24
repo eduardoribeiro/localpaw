@@ -457,9 +457,14 @@ class Service:
             return False, [(sub, protocol.message("GET_FEEDING_PLAN_EVENT", msg_id=msg.get("msgId"), code=0,
                                                   plans=items))]
         family = families.family_of(st.model)
+        if cmd == "WEIGHT_CHANGE_EVENT" and family is not None and family.category == "fountain":
+            # The RFID fountain's older firmware reports a finished drink itself (grams, seconds, tags).
+            drink = water_cap.from_weight_change(msg)
+            return (self._finish_drink(st, drink) if drink is not None else False), []
         if family is not None and isinstance(cmd, str) and cmd in family.events:
+            tag_changed = False
             if cmd == "WATER_CAP_EVENT":
-                self._drinks(st.serial, msg)
+                tag_changed = self._drinks(st, msg)
             fresh = family.events[cmd](msg)
             completed = fresh.pop("feed_completed", False)
             if completed:
@@ -479,25 +484,34 @@ class Service:
             replies: list[Reply] = []
             if cmd in family.acks:
                 replies.append((sub, protocol.ack(cmd, msg, **{k: msg[k] for k in family.acks[cmd] if k in msg})))
-            return bool(fresh), replies
+            return bool(fresh) or tag_changed, replies
         return False, []
 
-    def _drinks(self, serial: str, msg: dict[str, Any]) -> None:
+    def _finish_drink(self, st: DeviceState, drink: dict[str, Any]) -> bool:
+        """One finished drink: hand it on, and remember which tag was at the bowl. True if a reading changed."""
+        log.info("Petlibro %s: drink of %s g over %s s", st.serial, drink.get("fluctuatingWeight"),
+                 drink.get("fluctuatingSeconds"))
+        if self.on_drink is not None:
+            try:
+                self.on_drink(st.serial, drink)
+            except Exception:
+                log.exception("Petlibro %s: recording a drink failed", st.serial)
+        tag = water_cap.best_tag(drink)
+        if tag is None or st.readings.get("last_drink_tag") == tag:
+            return False
+        st.readings["last_drink_tag"] = tag
+        return True
+
+    def _drinks(self, st: DeviceState, msg: dict[str, Any]) -> bool:
         """Feed a water report to the fountain's tracker and hand on the drinks it finished."""
+        serial = st.serial
         tracker = self.trackers.setdefault(serial, water_cap.Tracker())
         try:
             finished = tracker.feed(msg.get("content"))
         except Exception:
             log.exception("Petlibro %s: the drink tracker failed on a water report", serial)
-            return
-        for drink in finished:
-            log.info("Petlibro %s: drink of %s g over %s s", serial, drink.get("fluctuatingWeight"),
-                     drink.get("fluctuatingSeconds"))
-            if self.on_drink is not None:
-                try:
-                    self.on_drink(serial, drink)
-                except Exception:
-                    log.exception("Petlibro %s: recording a drink failed", serial)
+            return False
+        return any([self._finish_drink(st, drink) for drink in finished])
 
     def _settle_feed(self, serial: str, completed: bool) -> None:
         """A dispense event of type "feed now" is the only evidence a Feed Now did anything: it settles the receipt
