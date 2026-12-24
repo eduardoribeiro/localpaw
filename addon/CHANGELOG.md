@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.55.0
+
+- **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,
+  brand-neutrally: a condition becoming active (low food, low water, filter due, cleaning overdue, desiccant, bowl or
+  housing due, offline) is sent once, "due" kinds repeat at most daily, and what was active is remembered across
+  restarts. Nothing is judged offline or cleared in the first two minutes after a start. Petlibro devices report
+  their conditions today; PetKit follows. **Off until you give it somewhere to send:** add a webhook to
+  `notifications.json` in the data directory, `{"channels": [{"type": "webhook", "name": "x", "url": "https://..."}]}`
+  (a JSON POST with the device name, the condition and the time, never a credential). Optional keys:
+  `notify_cleared`, `enabled_kinds`, `disabled_kinds`, `disabled_devices` (`"petlibro:<serial>"`). ntfy, Home Assistant
+  and a panel settings page are the next slices.
 ## 3.54.2
 
 - **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-204).** Settings that never go to the
