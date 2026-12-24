@@ -118,4 +118,4 @@ function deviceLabeler(devices) {
   return d => (count[d.name] > 1 ? `${d.name} #${d.id}` : d.name);
 }
 
-export { BASE, api, esc, fmtTs, relTime, fmtBytes, copyText, toast, deviceLabeler };
+export { BASE, api, esc, fmtTs, relTime, relUntil, fmtBytes, copyText, toast, deviceLabeler };
