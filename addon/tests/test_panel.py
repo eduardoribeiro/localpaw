@@ -601,6 +601,27 @@ async def test_local_setting_from_panel_is_republished_to_ha():
         await c.close()
 
 
+async def test_panel_reads_local_only_settings_back():
+    """The panel's detail view must show a `local.` switch as it was set (it read every one as off)."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="d4s", serial_number="SN")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+
+    async def value(key):
+        detail = await (await c.get("/api/devices/1")).json()
+        return next(e["value"] for e in detail["entities"] if e["key"] == key)
+    try:
+        assert await value("hopper_fallback") == 0           # the default, shown rather than missing
+        assert await value("hopper1_portions") == 1
+        await c.post("/api/devices/1/command", data=json.dumps({"entity": "hopper_fallback", "value": "ON"}))
+        assert await value("hopper_fallback") == 1
+        await c.post("/api/devices/1/command", data=json.dumps({"entity": "hopper_fallback", "value": "OFF"}))
+        assert await value("hopper_fallback") == 0
+    finally:
+        await c.close()
+
+
 async def test_settings_live_update_mutates_shared_config():
     # The panel edits the SAME dict the device-facing handlers read, so a proxy
     # toggle takes effect with no restart.

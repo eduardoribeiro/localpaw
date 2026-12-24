@@ -11,6 +11,14 @@
   per plan (they would send an empty plan to a feeder, which nothing has confirmed). **Hardware-gated:** no feeder has
   confirmed a feed from here.
 
+## 3.56.1
+
+- **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The
+  panel read these local-only settings from a state document that lacked the `local` section Home Assistant is given,
+  so the switch flipped back to off on mobile, read off again once the sidebar was reopened on desktop, and never
+  reflected what Home Assistant showed. The setting itself was always stored and obeyed; only the panel's reading of
+  it was wrong.
+
 ## 3.56.0
 
 - **Petlibro feeders: the plan the feeder holds is now known, so its clock can be set safely (LPW-110).** LocalPaw
