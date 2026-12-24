@@ -13,6 +13,23 @@
   (matched by plan id) no longer holds a correction; three corrections that do not take leave the feeder alone for
   an hour. **Hardware-gated:** no feeder has confirmed it accepts a plan from LocalPaw or an unasked time answer. The
   panel has no button for sending yet; use the API.
+## 3.55.0
+
+- **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,
+  brand-neutrally: a condition becoming active (low food, low water, filter due, cleaning overdue, desiccant, bowl or
+  housing due, offline) is sent once, "due" kinds repeat at most daily, and what was active is remembered across
+  restarts. Nothing is judged offline or cleared in the first two minutes after a start. Petlibro devices report
+  their conditions today; PetKit follows. **Off until you give it somewhere to send:** add a webhook to
+  `notifications.json` in the data directory, `{"channels": [{"type": "webhook", "name": "x", "url": "https://..."}]}`
+  (a JSON POST with the device name, the condition and the time, never a credential). Optional keys:
+  `notify_cleared`, `enabled_kinds`, `disabled_kinds`, `disabled_devices` (`"petlibro:<serial>"`). ntfy, Home Assistant
+  and a panel settings page are the next slices.
+## 3.54.2
+
+- **A LocalPaw-only setting changed in the panel now reaches Home Assistant (LPW-204).** Settings that never go to the
+  device (**Use Other Hopper When Empty**, the Feed button portions) are saved here with no device reply, and nothing
+  republished the device's state, so HA kept showing the old value (the hopper switch read off after being turned on in
+  the panel) until something else triggered a publish. The panel now republishes right after saving.
 
 ## 3.54.1
 

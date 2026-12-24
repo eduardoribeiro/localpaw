@@ -15,7 +15,7 @@ from datetime import datetime, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import drinks, families, history, maintenance, plans, protocol
+from localpaw.manufacturers.petlibro import conditions, drinks, families, history, maintenance, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -101,6 +101,8 @@ class PetlibroRuntime:
         self.upstream.deliver = self.service.publish_raw
         #: Home Assistant entities, when there is a publisher (set by `attach_ha`).
         self.ha: Any = None
+        #: The shared notification layer (ADR-0019), when the add-on has one (set by `attach_notifier`).
+        self.notifier: Any = None
         self._broker: Any = None
         self._door: Any = None
         self.error = ""
@@ -120,6 +122,18 @@ class PetlibroRuntime:
                 await exporter.handle_command(topic, payload, self.command)
             publisher.add_command_route("localpaw/petlibro/", "localpaw/petlibro/+/cmd/+", route)
 
+    def attach_notifier(self, notifier: Any) -> None:
+        """Report this runtime's conditions to the shared notification layer on every tick."""
+        self.notifier = notifier
+
+    def _notify(self) -> None:
+        if self.notifier is None:
+            return
+        found: list[Any] = []
+        for dev in self.devices():
+            found.extend(conditions.conditions(dev))
+        self.notifier.observe(found)
+
     def _drink(self, serial: str, drink: dict[str, Any]) -> None:
         self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time())
 
@@ -136,6 +150,10 @@ class PetlibroRuntime:
         """Offline is the absence of news, so something has to look: re-sync every 30 s."""
         while True:
             await asyncio.sleep(30)
+            try:
+                self._notify()
+            except Exception:  # noqa: BLE001 - a notification fault must not stop Home Assistant syncing
+                log.exception("Petlibro notifications could not be evaluated")
             if self.ha is not None:
                 await self.ha.sync(self.devices())
 

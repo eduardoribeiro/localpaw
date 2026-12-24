@@ -28,6 +28,7 @@ from localpaw.manufacturers.petlibro.runtime import PetlibroRuntime
 from localpaw.devices.registry import DeviceRegistry
 from localpaw.events.store import EventStore
 from localpaw.main.migrate import import_legacy_data
+from localpaw.notifications import Notifier
 from localpaw.ha.publisher import HAPublisher
 from localpaw.http.redact import RedactionPolicy
 from localpaw.http.server import create_app
@@ -274,6 +275,10 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
                         config.http_port: "the device API", config.bucket_port: "the media bucket",
                         config.web_port: "the web panel", 8554: "the camera stream"},
         command_log=COMMAND_LOG, store=event_store)
+
+    # One notification layer for every manufacturer (ADR-0019); it says nothing until a channel is configured.
+    notifier = Notifier(f"{config.data_dir}/notifications.json")
+    petlibro.attach_notifier(notifier)
 
     if ha_publisher:
         petlibro.attach_ha(PetlibroHA(ha_publisher, config.ha_discovery_prefix),
