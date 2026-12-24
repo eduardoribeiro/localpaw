@@ -238,8 +238,12 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
     """`(topic, payload)` for each entity of `keys`."""
     serial, model = dev["serial"], dev.get("model", "")
     root = f"localpaw/petlibro/{serial}"
-    device = {"identifiers": [f"petlibro_{serial}"], "name": f"Petlibro {NAMES.get(model, model or 'device')}",
+    mine = dev.get("settings") or {}
+    device = {"identifiers": [f"petlibro_{serial}"],
+              "name": mine.get("name") or f"Petlibro {NAMES.get(model, model or 'device')}",
               "manufacturer": "Petlibro", "model": model, "serial_number": serial}
+    if mine.get("room"):
+        device["suggested_area"] = mine["room"]
     if dev.get("software"):
         device["sw_version"] = dev["software"]
     if dev.get("hardware"):
@@ -422,7 +426,10 @@ class PetlibroHA:
         root = f"localpaw/petlibro/{serial}"
         doc = state_document(dev)
         keys = [k for k in entities_for(dev.get("model", "")) if k in doc]
-        if keys and keys != self._announced.get(serial):
+        # The device's name and room are in every entity's config, so changing either announces them all again.
+        mine = dev.get("settings") or {}
+        signature = [*keys, f"settings:{mine.get('name', '')}|{mine.get('room', '')}"]
+        if keys and signature != self._announced.get(serial):
             if serial not in self._cleared:
                 # 3.10.0 published the pump and light as binary sensors; an empty retained config removes them.
                 for old in OLD_BINARY_SENSORS:
@@ -432,7 +439,7 @@ class PetlibroHA:
             for topic, payload in discovery(dev, keys, self._prefix):
                 if not await self._pub.publish_raw(topic, json.dumps(payload), retain=True):
                     return
-            self._announced[serial] = keys
+            self._announced[serial] = signature
             log.info("Published %d Home Assistant entities for Petlibro %s", len(keys), serial)
         if not keys:
             return
