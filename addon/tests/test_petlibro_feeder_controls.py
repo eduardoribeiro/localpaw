@@ -62,7 +62,8 @@ def test_each_model_has_only_its_own_controls():
     un = families.FEEDER.unsupported
     assert un["PLAF301"] == {"indicator_light", "buttons_lock"}
     assert un["PLAF103"] == un["PLAF203"] == {"display"}
-    assert un["PLAF109"] == feeder.ALL_CONTROLS and un["PLAF108"] == feeder.ALL_CONTROLS
+    assert un["PLAF109"] == feeder.ALL_CONTROLS
+    assert un["PLAF108"] == feeder.ALL_CONTROLS - {"indicator_light"}, "the Air has only its light"
 
 
 async def _svc(serial, model, readings):
@@ -106,3 +107,52 @@ def test_home_assistant_gets_each_models_entities_and_their_commands():
     assert "pump_on" not in plha.entities_for("PLAF103")
     assert not {"indicator_on", "buttons_locked", "display_on"} & set(plha.entities_for("PLAF109"))
     assert "display_on" not in plha.entities_for("PLAF103") and "indicator_on" not in plha.entities_for("PLAF301")
+
+
+AIR = "AF04ABC1234BD0001"
+
+
+async def test_an_air_light_is_sent_with_its_hours_and_nothing_else():
+    svc, sent = await _svc(AIR, "PLAF108", {})
+    assert (await svc.command(AIR, "indicator_light", True)).state.value == "sent"
+    assert sent[-1] == {**sent[-1], "cmd": "ATTR_SET_SERVICE", "lightSwitch": True, "lightAgingType": 1,
+                        "lightingStartTime": "08:00", "lightingStartTimeUtc": "08:00",
+                        "lightingEndTime": "20:00", "lightingEndTimeUtc": "20:00", "filterLedSwitch": True}
+    assert "lightingTimes" not in sent[-1], "the window length only goes with a scheduled light"
+    assert not {"volume", "disableHardwareButton", "audioUrl", "enableAudio"} & set(sent[-1])
+
+
+async def test_an_air_on_its_schedule_repeats_the_hours_it_reported_and_the_window_length():
+    svc, sent = await _svc(AIR, "PLAF108", {"light_aging": 2, "light_start": "22:00", "light_end": "06:30"})
+    assert (await svc.command(AIR, "indicator_light", False)).state.value == "sent"
+    msg = sent[-1]
+    assert msg["lightSwitch"] is False and msg["lightAgingType"] == 2
+    assert (msg["lightingStartTime"], msg["lightingEndTime"]) == ("22:00", "06:30")
+    assert msg["lightingTimes"] == 510, "8 h 30 min across midnight"
+
+
+def test_an_air_hours_are_sent_in_utc_at_the_zones_offset():
+    from datetime import timedelta
+    plus2 = timezone(timedelta(hours=2))
+    msg = _body(feeder.set_indicator_light(True, "m", {"_model": "PLAF108", "_tz": plus2, "light_start": "01:30",
+                                                       "light_end": "20:00"}))
+    assert (msg["lightingStartTime"], msg["lightingStartTimeUtc"]) == ("01:30", "23:30")
+    assert (msg["lightingEndTime"], msg["lightingEndTimeUtc"]) == ("20:00", "18:00")
+
+
+async def test_an_air_has_no_volume_or_lock_and_its_hours_are_read_from_its_report():
+    svc, sent = await _svc(AIR, "PLAF108", {})
+    for control, value in (("volume", 20), ("buttons_lock", True), ("display", True)):
+        assert (await svc.command(AIR, control, value)).state.value == "rejected"
+    assert sent == []
+    for builder, arg in ((feeder.set_volume, 20), (feeder.set_buttons_lock, True)):
+        with pytest.raises(protocol.Refused):
+            builder(arg, "m", {"_model": "PLAF108"})
+    assert feeder.decode_attributes({"lightingStartTime": "21:00", "lightingEndTime": "7:00"}) == {"light_start": "21:00"}
+
+
+def test_home_assistant_gives_an_air_its_light_switch_and_no_other_setting():
+    doc = plha.state_document(_dev({"indicator_on": True, "volume": 50}, "PLAF108", AIR))
+    keys = set(plha.entities_for("PLAF108"))
+    assert "indicator_on" in keys and not {"volume", "buttons_locked", "display_on"} & keys
+    assert "indicator_on" in doc

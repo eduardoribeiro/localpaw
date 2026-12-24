@@ -148,7 +148,8 @@ def entities_for(model: str) -> dict[str, Entity]:
     device had before there were families)."""
     family = families.family_of(model)
     table = FAMILY_ENTITIES.get(family.name if family else "fountain", FOUNTAIN_ENTITIES)
-    gone = {key for key, name in CONTROL_OF.items() if name in (family.unsupported.get(model, ()) if family else ())}
+    lacking = family.unsupported.get(model, ()) if family else ()
+    gone = {key for key, name in {**CONTROL_OF, **WRITABLE}.items() if name in lacking}
     return {k: v for k, v in table.items() if k not in gone}
 
 
