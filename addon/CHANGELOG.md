@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.55.1
+## 3.56.1
 
 - **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The
   panel read these local-only settings from a state document that lacked the `local` section Home Assistant is given,
@@ -8,6 +8,19 @@
   reflected what Home Assistant showed. The setting itself was always stored and obeyed; only the panel's reading of
   it was wrong.
 
+## 3.56.0
+
+- **Petlibro feeders: the plan the feeder holds is now known, so its clock can be set safely (LPW-110).** LocalPaw
+  measured a feeder's clock but could never correct it: the plan stored here was only shown, never sent, so it could
+  not tell which meals a jump would skip or repeat. Now **`POST /api/petlibro/plan/send {serial}`** sends the stored
+  plan to the feeder (replacing the one it holds; an explicit act, never a side effect of storing), the feeder's own
+  request for its plan is answered from a stored plan (with none stored, nothing changes), and the plan counts as
+  *held* only once the feeder acknowledged it with code 0 (kept across restarts, cleared by any edit). The clock
+  rules follow Petlibro Local's: a slow clock waits for a meal it has not yet fed, and is set anyway after an hour
+  with the skipped feed logged; a fast clock is never forced back over a meal; a meal the feeder already dispensed
+  (matched by plan id) no longer holds a correction; three corrections that do not take leave the feeder alone for
+  an hour. **Hardware-gated:** no feeder has confirmed it accepts a plan from LocalPaw or an unasked time answer. The
+  panel has no button for sending yet; use the API.
 ## 3.55.0
 
 - **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,
