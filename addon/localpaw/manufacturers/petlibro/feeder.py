@@ -53,12 +53,13 @@ GRANARY_MODELS = frozenset({"PLAF103", "PLAF203"})
 AIR_MODELS = frozenset({"PLAF108"})
 #: The controls a model has, from Petlibro Local's per-model notes (`reported`). The Polar has none of them, and the Air
 #: has only its light, sent with its schedule hours (`_air_light`).
-CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "display_icon", "display_animation"}),
+CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "display_icon", "display_animation",
+                                     "display_mode", "display_start", "display_end"}),
                "PLAF108": frozenset({"indicator_light"}),
                "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
                "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
 ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock", "display_text", "display_icon",
-                          "display_animation"})
+                          "display_animation", "display_mode", "display_start", "display_end"})
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -89,6 +90,12 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
             out[name] = flag
     if (aging := to_int(attrs.get("lightAgingType"), None)) is not None and not isinstance(attrs.get("lightAgingType"), bool):
         out["light_aging"] = aging
+    if (aging := to_int(attrs.get("screenDisplayAgingType"), None)) in (1, 2) and not isinstance(
+            attrs.get("screenDisplayAgingType"), bool):
+        out["display_aging"] = aging
+    for field, name in (("screenDisplayStartTime", "display_start"), ("screenDisplayEndTime", "display_end")):
+        if dockstream._hhmm(attrs.get(field)) is not None:
+            out[name] = attrs[field]
     if isinstance(attrs.get("audioUrl"), str):
         out["audio_url"] = attrs["audioUrl"]
     for field, name in (("lightingStartTime", "light_start"), ("lightingEndTime", "light_end")):
@@ -269,23 +276,84 @@ def show_text(text: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst
 
 
 def show_icon(name: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
-    """A built-in icon on a One RFID's display. Showing none is not something the feeder is told: turn the display off,
-    or show text."""
+    """A built-in icon, or one the owner saved (`readings["_library"]`), on a One RFID's display. Showing none is not
+    something the feeder is told: turn the display off, or show text."""
     if name == display.NO_ICON:
         raise protocol.Refused("choose an icon to show; to clear the display, turn it off or show text")
-    return display.show_icon(str(name), msg_id)
+    if name in display.ICON_NAMES:
+        return display.show_icon(str(name), msg_id)
+    saved = readings["_library"].icon(str(name)) if readings.get("_library") is not None else None
+    if saved is None:
+        raise protocol.Refused(f"unknown icon {str(name)[:32]!r}")
+    return display.show_custom_icon(saved["rows"], msg_id)
 
 
 def show_animation(name: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
-    """One of the preset animations on a One RFID's display, looped."""
+    """A preset animation, or one the owner saved, on a One RFID's display, looped."""
     if name == display.NO_ANIMATION:
         raise protocol.Refused("choose an animation to show; to clear the display, turn it off or show text")
-    return display.show_animation(str(name), msg_id)
+    if name in display.ANIMATION_NAMES:
+        return display.show_animation(str(name), msg_id)
+    saved = readings["_library"].animation(str(name)) if readings.get("_library") is not None else None
+    if saved is None:
+        raise protocol.Refused(f"unknown animation {str(name)[:32]!r}")
+    return display.show_frames(saved["frames"], saved["interval"], msg_id)
+
+
+#: The display hours the vendor app offers: all day, or between two local times. The app keeps the times in every
+#: message, even for all day, and changes them with the display switched off and then on a second apart (`reported`,
+#: Petlibro Local's capture of the vendor app, 2026-10-09). Without a reported window, the app's own 08:00 to 20:00.
+ALL_DAY, CUSTOM_HOURS = "All day", "Custom hours"
+HOURS_MODES = (ALL_DAY, CUSTOM_HOURS)
+DEFAULT_DISPLAY_START, DEFAULT_DISPLAY_END = "08:00", "20:00"
+
+
+def _display_hours(readings: dict[str, Any], msg_id: str, *, mode: str | None = None, start: str | None = None,
+                   end: str | None = None) -> display.Burst:
+    aging = {ALL_DAY: 1, CUSTOM_HOURS: 2}.get(mode) if mode else readings.get("display_aging", 1)
+    start = start or readings.get("display_start") or DEFAULT_DISPLAY_START
+    end = end or readings.get("display_end") or DEFAULT_DISPLAY_END
+    tz = readings.get("_tz")
+    fields: dict[str, Any] = {
+        "screenDisplayAgingType": aging, "screenDisplayStartTime": start,
+        "screenDisplayStartTimeUtc": dockstream._to_utc(start, tz), "screenDisplayEndTime": end,
+        "screenDisplayEndTimeUtc": dockstream._to_utc(end, tz), "screenDisplayInterval": display.TEXT_INTERVAL}
+    if isinstance(readings.get("audio_url"), str) and readings["audio_url"]:
+        fields["audioUrl"] = readings["audio_url"]
+    off = protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=False, **fields)
+    on = protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=True, **fields)
+    return display.Burst((off, on), 1.0)
+
+
+def set_display_mode(value: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    """Display hours: all day, or between the start and end below (switched off and on, as the vendor app does)."""
+    if value not in HOURS_MODES:
+        raise protocol.Refused("the display hours are All day or Custom hours")
+    return _display_hours(readings, msg_id, mode=str(value))
+
+
+def set_display_start(value: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    if dockstream._hhmm(value) is None:
+        raise protocol.Refused("a time is HH:MM")
+    return _display_hours(readings, msg_id, start=str(value))
+
+
+def set_display_end(value: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
+    if dockstream._hhmm(value) is None:
+        raise protocol.Refused("a time is HH:MM")
+    return _display_hours(readings, msg_id, end=str(value))
 
 
 def remembered(control: str, value: Any) -> dict[str, Any]:
     """What the display shows after `control` was sent `value`: the feeder never says, so this is the last thing we sent.
-    Text clears the icon and animation (it overwrites them on the feeder), and each of those clears the other two."""
+    Text clears the icon and animation (it overwrites them on the feeder), and each of those clears the other two. The
+    hours are kept as sent."""
+    if control == "display_mode":
+        return {"display_aging": 2 if value == CUSTOM_HOURS else 1}
+    if control == "display_start":
+        return {"display_start": str(value)}
+    if control == "display_end":
+        return {"display_end": str(value)}
     shown = {"display_text": "", "display_icon": display.NO_ICON, "display_animation": display.NO_ANIMATION}
     shown[control] = str(value)
     return shown

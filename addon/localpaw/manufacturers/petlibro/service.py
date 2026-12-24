@@ -130,6 +130,8 @@ class Service:
         self.planned_feeds: Callable[[str, float, float], list[tuple[float, int]] | None] | None = None
         #: The `FEEDING_PLAN_SERVICE` items to answer a feeder's request for its plan with, or None to leave it alone.
         self.plan_wire: Callable[[str], list[dict[str, Any]] | None] | None = None
+        #: The owner's saved display icons and animations (`display_library.DisplayLibrary`), for the controls that name them.
+        self.display_library: Any = None
         #: Called with the serial when a feeder acknowledges a plan we sent.
         self.on_plan_acked: Callable[[str], None] | None = None
 
@@ -196,7 +198,8 @@ class Service:
         msg_id = self._msg_id()
         try:
             out_topic = protocol.topic(st.model, serial, "service", SUB)
-            built = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz})
+            built = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz,
+                                            "_library": self.display_library})
             bodies, gap = (built.bodies, built.gap) if isinstance(built, display.Burst) else ((built,), 0.0)
             for index, out_body in enumerate(bodies):  # a long text or an animation is several messages, one msgId
                 if index:

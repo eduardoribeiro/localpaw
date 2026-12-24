@@ -16,7 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.manufacturers.petlibro import (
-    conditions, drinks, families, history, maintenance, plans, protocol, water_cap)
+    conditions, display_library, drinks, families, history, maintenance, plans, protocol, water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -101,6 +101,8 @@ class PetlibroRuntime:
         self.service.on_plan_acked = lambda serial: self.plans.mark_sent(serial)
         #: Filter life, the cleaning interval and the last cleaning: kept here, the device has none of them.
         self.maintenance = maintenance.MaintenanceStore(f"{data_dir}/petlibro_maintenance.json")
+        self.display_library = display_library.DisplayLibrary(f"{data_dir}/petlibro_display.json")
+        self.service.display_library = self.display_library
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -269,6 +271,7 @@ class PetlibroRuntime:
                 "software": st.software if st else "", "hardware": st.hardware if st else "",
                 "readings": readings,
                 "clock_note": st.clock_note if st else "",
+                "display_icons": self.display_library.icon_names(), "display_animations": self.display_library.animation_names(),
                 # The id its history is filed under (None until it has reported something worth keeping).
                 "history_id": self.history_ids.known(serial),
             })
