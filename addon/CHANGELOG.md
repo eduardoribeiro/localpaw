@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.63.0
+
+- **Petlibro: name, room, colour and calibrated portions per device (LPW-114).** `PUT /api/petlibro/device` sets a
+  device's name, room, colour (a product photo, when one exists for it) and the grams of one portion as the owner measured
+  it. The name and room reach Home Assistant as the device's name and suggested area, and the Devices page card shows
+  them. A feeder's amount stays in portions until it is calibrated, then also shows grams labelled "calibrated by you"
+  (ADR-0017: display only, never sent to a device, no built-in grams per portion). Following Petlibro Local's per-device
+  settings. The panel's Edit device form is still to come. Fixture-tested only, so graded `reported`.
+- **Panel: a Bluetooth accessory's retry line no longer breaks its drawer (LPW-190).** The "LocalPaw tries again in …" and "Next reading in …" lines (added in 3.17.0) called a helper the device drawer never imported, so opening an accessory that had a retry or next-reading time raised an error. The helper is now exported and imported.
+
 ## 3.62.0
 
 - **Petlibro One RFID: display hours and your own icons and animations (LPW-107).** Three new Home Assistant entities
