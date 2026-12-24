@@ -58,8 +58,10 @@ without a parent: file it under the Epic or Story it belongs to.
 - Ticket state follows the work: *In Progress* when a branch exists, *Done* when the PR is merged (and, for a
   release, published). Hardware-gated tickets carry the `hardware-gated` label and stay open until a real
   device or capture has confirmed the behaviour.
-- The release rules do not change: a releasable PR still carries the changelog and the version bump, and a
-  documentation-only PR releases nothing.
+- **A PR never edits `CHANGELOG.md` or a version line** (ADR-0020). A releasable PR adds one changelog fragment,
+  `addon/changelog.d/<id>.<breaking|feature|fix>.md` (see its README); a PR that ships nothing (documentation, CI,
+  tests) carries the `no-release` label. The `release-pr` workflow picks the version from the pending fragments and
+  opens the "Release X.Y.Z" PR, whose merge `publish.yml` publishes. A check refuses a PR that touches the version.
 
 ## Invariants — do not break these
 
