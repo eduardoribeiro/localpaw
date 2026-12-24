@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import families
+from localpaw.manufacturers.petlibro import families, migration
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -152,3 +152,26 @@ async def api_petlibro_forget(request: web.Request) -> web.Response:
         return web.json_response({"error": "nothing to forget"}, status=400)
     removed = await runtime.forget_device(str(body.get("serial") or "").strip())
     return web.json_response({"ok": removed}, status=200 if removed else 404)
+
+
+async def api_petlibro_migration(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/migration`: a Petlibro Local data file (`/data/petlibro_local.json`) as the body, or
+    `{"file": <that object>, "apply": ["<serial>", ...], "overwrite_plans": false}`. Without `apply` it only reports what
+    importing would do; with it, the named devices' plans and upkeep are written to LocalPaw's own stores. Nothing is sent
+    to a device, and the file's login and notification settings are never read into the answer."""
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on: set petlibro_enabled in the add-on's options, "
+                                           "map its port, and restart"}, status=409)
+    body = await _body(request)
+    if body is None:
+        return web.json_response({"error": "expected the data file or an object holding it as `file`"}, status=400)
+    wrapped = isinstance(body.get("file"), dict)
+    apply_to = body.get("apply") if wrapped else None
+    if apply_to is not None and (not isinstance(apply_to, list) or not all(isinstance(s, str) for s in apply_to)):
+        return web.json_response({"error": "`apply` is a list of serial numbers"}, status=400)
+    try:
+        return web.json_response(runtime.migration(body["file"] if wrapped else body, apply_to,
+                                                   overwrite_plans=bool(body.get("overwrite_plans")) if wrapped else False))
+    except migration.MigrationError as exc:
+        return web.json_response({"error": str(exc)}, status=400)

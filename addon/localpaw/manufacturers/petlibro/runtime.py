@@ -15,7 +15,7 @@ from datetime import datetime, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from localpaw.manufacturers.petlibro import conditions, drinks, families, history, maintenance, plans, protocol
+from localpaw.manufacturers.petlibro import conditions, drinks, families, history, maintenance, migration, plans, protocol
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
 from localpaw.manufacturers.petlibro.policy import Policy
@@ -138,6 +138,19 @@ class PetlibroRuntime:
 
     def _drink(self, serial: str, drink: dict[str, Any]) -> None:
         self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time())
+
+    def migration(self, raw: Any, apply_to: list[str] | None = None, *, overwrite_plans: bool = False) -> dict[str, Any]:
+        """Petlibro Local's data file (`raw`: bytes, text or the parsed object): what importing would do, or, with
+        `apply_to` (serials), the import itself. Raises `migration.MigrationError` for a file that is not theirs.
+        Plans and upkeep are written to LocalPaw's own stores; pets are listed (name and collar tag) for the owner to
+        link by hand. Nothing is sent to a device and nothing returned is a credential."""
+        export = migration.parse(raw)
+        today = datetime.now(self.tz).date()
+        out = migration.report(export, tz=self.tz, today=today, has_plan=lambda serial: self.plans.get(serial) is not None)
+        if apply_to is not None:
+            out["applied"] = migration.apply(export, apply_to, tz=self.tz, today=today, plan_store=self.plans,
+                                             upkeep=self.maintenance, overwrite_plans=overwrite_plans)
+        return out
 
     async def _sample(self, st: DeviceState, fresh: set[str]) -> None:
         await history.record_readings(self.store, self.history_ids, st.serial, st.model, st.readings, fresh)

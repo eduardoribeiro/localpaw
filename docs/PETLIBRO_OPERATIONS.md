@@ -96,3 +96,5 @@ Dockstream 2 Cordless (2026-12-07/08). The matrix is `LOCALPAW_MASTER_SPEC.md` s
 - A02, A04, A08, A09 and A12 are open for a rehearsal on a real Home Assistant install; the 2026-12-08 hardware run was a
   single fountain.
 - The entity removal of 3.22.1 (LPW-161) is fixture-tested with a fake publisher, not run against a real Home Assistant.
+
+Moving from Petlibro Local: see [PETLIBRO_MIGRATION.md](PETLIBRO_MIGRATION.md).
