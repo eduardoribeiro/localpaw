@@ -184,8 +184,8 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
         out.update({key: "ready" for key in ("mark_cleaned", "reset_filter")})  # no state of their own, but announced from the first report
-    if readings and family is not None and family.category == "feeder":
-        out.update({"feed_now": "ready", "send_plan": "ready"})
+    if readings and family is not None and family.category == "feeder" and dev.get("model") in plans.PORTION_LIMITS:
+        out.update({"feed_now": "ready", "send_plan": "ready"})  # a model with no portion range (the Polar) gets none
         out.setdefault("feed_portions", readings.get("feed_portions", 1))
     if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
         out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})

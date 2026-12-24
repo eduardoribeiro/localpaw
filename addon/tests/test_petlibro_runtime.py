@@ -528,7 +528,9 @@ async def test_feed_now_through_the_api_needs_an_enrolled_online_feeder_and_a_wh
 def test_a_feeder_card_carries_the_feed_limit_of_its_model_and_a_fountain_has_none():
     from localpaw.manufacturers.petlibro import cards
     base = {"serial": "x", "online": True, "last_seen": 1, "readings": {}, "enrolled": True}
-    assert cards.card({**base, "serial": "AF06ABC1234BD0001", "model": "PLAF301"})["petlibro"]["feed_limit"] == 5
+    assert cards.card({**base, "serial": "AF06ABC1234BD0001", "model": "PLAF301"})["petlibro"]["feed_limit"] == 12
+    for serial, model in (("AF03ABC1234BD0001", "PLAF203"), ("AF04ABC1234BD0001", "PLAF108")):
+        assert cards.card({**base, "serial": serial, "model": model})["petlibro"]["feed_limit"] == 5
     assert cards.card({**base, "serial": "AF01ABC1234BD0001", "model": "PLAF103"})["petlibro"]["feed_limit"] == 12
     assert cards.card({**base, "serial": "AF05ABC1234BD0001", "model": "PLAF109"})["petlibro"]["feed_limit"] == 0
     assert cards.card({**base, "serial": SERIAL, "model": "PLWF116"})["petlibro"]["feed_limit"] == 0

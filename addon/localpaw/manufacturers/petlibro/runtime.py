@@ -276,7 +276,9 @@ class PetlibroRuntime:
         family = families.family_of(model)
         if family is None or family.category != "feeder":
             return answer("rejected", "only a feeder feeds")
-        limit = plans.PORTION_LIMITS.get(model, 12)
+        limit = plans.PORTION_LIMITS.get(model)
+        if limit is None:  # the Polar has plates, not portions: nothing here feeds it or sends it a plan
+            return answer("rejected", "this model has no known portion range, so it is not fed or given a plan from here")
         if control == "feed_portions":
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= limit:
                 return answer("rejected", f"portions are a whole number from 1 to {limit}")

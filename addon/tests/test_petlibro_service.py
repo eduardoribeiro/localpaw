@@ -712,7 +712,7 @@ async def test_a_second_feed_now_while_the_first_is_unanswered_is_refused_and_no
 
 async def test_feed_now_refuses_anything_outside_the_models_range_before_sending(monkeypatch):
     svc, sent = await _online_feeder()
-    for bad in (0, 6, -1, True, 2.0, "2", None, 10**9):
+    for bad in (0, 13, -1, True, 2.0, "2", None, 10**9):
         receipt = await svc.command(FEEDER, "feed_now", bad)
         assert receipt.state.value == "rejected", bad
     assert sent == []
@@ -720,6 +720,9 @@ async def test_feed_now_refuses_anything_outside_the_models_range_before_sending
     over = await granary.command("AF01ABC1234BD0002", "feed_now", 13)
     assert over.state.value == "rejected" and "1 to 12" in over.detail
     assert (await granary.command("AF01ABC1234BD0002", "feed_now", 12)).state.value == "sent"
+    air, sent4 = await _online_feeder("PLAF108", "AF04ABC1234BD0004")        # no figure of its own: 5
+    assert (await air.command("AF04ABC1234BD0004", "feed_now", 6)).state.value == "rejected"
+    assert (await air.command("AF04ABC1234BD0004", "feed_now", 5)).state.value == "sent"
     unknown, sent3 = await _online_feeder("PLAF109", "AF05ABC1234BD0003")   # the Polar: plates, no portion range
     receipt = await unknown.command("AF05ABC1234BD0003", "feed_now", 1)
     assert receipt.state.value == "rejected" and "range is not known" in receipt.detail and sent3 == []

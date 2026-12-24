@@ -54,7 +54,7 @@ async def test_a_feeder_announces_the_feeding_entities_and_a_fountain_does_not(t
     assert doc["feed_portions"] == 1 and doc["feed_now"] == "ready" and doc["send_plan"] == "ready"
     sent = {payload["unique_id"]: payload for _, payload in
             plha.discovery(dev, [k for k in plha.entities_for("PLAF301") if k in doc], "homeassistant")}
-    assert sent[f"petlibro_{RFID}_feed_portions"]["max"] == 5
+    assert sent[f"petlibro_{RFID}_feed_portions"]["max"] == 12
     assert sent[f"petlibro_{RFID}_feed_now"]["command_topic"] == f"localpaw/petlibro/{RFID}/cmd/feed_press"
     assert sent[f"petlibro_{RFID}_feed_now"]["payload_press"] == "PRESS"
     assert "feed_now" not in plha.state_document({"serial": FOUNTAIN, "model": "PLWF106", "readings": {"pump_on": True}})
@@ -75,7 +75,7 @@ async def test_feed_now_dispenses_the_chosen_portions_once_through_the_command_p
     assert (await rt.command(RFID, "feed_portions", 3))["state"] == "applied" and seen == []
     assert (await rt.command(RFID, "feed_press", True))["state"] == "sent"
     assert seen == [(RFID, "feed_now", 3)]
-    assert (await rt.command(RFID, "feed_portions", 9))["state"] == "rejected"   # above this model's 5
+    assert (await rt.command(RFID, "feed_portions", 13))["state"] == "rejected"   # above this model's 12
     assert (await rt.command(RFID, "feed_press", True))["state"] == "sent" and seen[-1] == (RFID, "feed_now", 3)
     assert (await rt.command(FOUNTAIN, "feed_press", True))["state"] == "rejected" and len(seen) == 2
 
@@ -102,3 +102,16 @@ async def test_a_retained_command_is_never_obeyed():
     pub = HAPublisher.__new__(HAPublisher)
     pub._routes = [("localpaw/petlibro/", "x", handler)]
     assert [m async for m in pub._routed(stream())] == [] and len(got) == 1
+
+
+async def test_a_polar_gets_no_feeding_entities_and_cannot_be_fed_or_given_a_plan(tmp_path):
+    polar = "AF05ABC1234BD0001"
+    rt = runtime(tmp_path)
+    rt.policy.open_enrolment(polar)
+    rt.policy.authenticate(polar, "u", "p")
+    doc = plha.state_document({"serial": polar, "model": "PLAF109", "online": True, "rssi": None, "software": "",
+                               "hardware": "", "readings": {"feed_step": "OPEN_DOOR"}})
+    assert not {"feed_now", "send_plan", "feed_portions"} & set(doc)
+    for control in ("feed_portions", "feed_press", "send_plan_press"):
+        answer = await rt.command(polar, control, 1 if control == "feed_portions" else True)
+        assert answer["state"] == "rejected" and "portion range" in answer["detail"], control
