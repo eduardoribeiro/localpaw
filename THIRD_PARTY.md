@@ -28,6 +28,8 @@ first.
   `DISPLAY_MATRIX_SERVICE` message shape from `addon/app/devices.py`, repackaged with the pixel data unchanged (LPW-107).
   `display_library.py` follows its `storage.py` icon and animation library (limits and shapes), and the display
   hours in `feeder.py` follow its `_send_feeder_hours` (the message shape the vendor app was captured sending).
+- Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
+  `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
   graded), and, when Petlibro support is implemented, protocol handling written against those notes with
   that project's handlers as the reference. Any file that contains code adapted from it says so in its header
