@@ -279,6 +279,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     # One notification layer for every manufacturer (ADR-0019); it says nothing until a channel is configured.
     notifier = Notifier(f"{config.data_dir}/notifications.json")
     petlibro.attach_notifier(notifier)
+    petlibro.attach_pets(pet_registry)
 
     if ha_publisher:
         petlibro.attach_ha(PetlibroHA(ha_publisher, config.ha_discovery_prefix),
