@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import display, display_library, families, migration
+from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, migration, protocol
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -158,6 +158,46 @@ async def api_petlibro_forget(request: web.Request) -> web.Response:
         return web.json_response({"error": "nothing to forget"}, status=400)
     removed = await runtime.forget_device(str(body.get("serial") or "").strip())
     return web.json_response({"ok": removed}, status=200 if removed else 404)
+
+
+def _serial(runtime, raw) -> str:
+    serial = str(raw or "").strip().upper()
+    if not serial or not runtime.policy.is_enrolled(serial):
+        raise ValueError("that device is not enrolled")
+    return serial
+
+
+async def api_petlibro_device_get(request: web.Request) -> web.Response:
+    """`GET /api/petlibro/device?serial=` -> `{settings: {name, room, variant, grams_per_portion}, variants: [...]}`. The
+    variants are the colours that have a product photo for the model."""
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    try:
+        serial = _serial(runtime, request.query.get("serial"))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    model = protocol.model_for_serial(serial) or ""
+    return web.json_response({"serial": serial, "settings": runtime.device_settings.get(serial),
+                              "variants": cards.image_variants(model)})
+
+
+async def api_petlibro_device_put(request: web.Request) -> web.Response:
+    """`PUT /api/petlibro/device {serial, name?, room?, variant?, grams_per_portion?}`: display only, never sent to the
+    device. A field sent as null or empty is cleared. `grams_per_portion` is the owner's own measurement of one portion;
+    without it a feeder's amount is shown in portions."""
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None:
+        return web.json_response({"error": "expected an object"}, status=400)
+    try:
+        serial = _serial(runtime, body.get("serial"))
+        saved = runtime.device_settings.update(serial, {k: v for k, v in body.items() if k != "serial"})
+    except (ValueError, device_settings.SettingsError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response({"serial": serial, "settings": saved})
 
 
 def _library(request: web.Request):

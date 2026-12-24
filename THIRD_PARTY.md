@@ -23,6 +23,8 @@ first.
   "Credit vggonz for v2026.12.2"); re-pin deliberately, never float.
 - Code adapted from it: `addon/localpaw/manufacturers/petlibro/water_cap.py` is `addon/app/water_cap.py` at
   `e697f6d` (release v2026.12.5, 2026-12-22), repackaged with its logic and constants unchanged (LPW-194).
+- Also followed: its per-device `name`, `room`, `variant` and `calibrated_grams_per_portion` settings
+  (`addon/app/storage.py`), in `addon/localpaw/manufacturers/petlibro/device_settings.py` (LPW-114).
 - Also adapted: `addon/localpaw/manufacturers/petlibro/display.py` is `addon/app/display_matrix.py` and
   `addon/app/animations.py` (the font, the icon bitmaps, the text scroller, the sprites and presets) plus the
   `DISPLAY_MATRIX_SERVICE` message shape from `addon/app/devices.py`, repackaged with the pixel data unchanged (LPW-107).

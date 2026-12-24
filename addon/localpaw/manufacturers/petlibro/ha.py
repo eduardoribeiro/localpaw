@@ -248,8 +248,12 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
     """`(topic, payload)` for each entity of `keys`."""
     serial, model = dev["serial"], dev.get("model", "")
     root = f"localpaw/petlibro/{serial}"
-    device = {"identifiers": [f"petlibro_{serial}"], "name": f"Petlibro {NAMES.get(model, model or 'device')}",
+    mine = dev.get("settings") or {}
+    device = {"identifiers": [f"petlibro_{serial}"],
+              "name": mine.get("name") or f"Petlibro {NAMES.get(model, model or 'device')}",
               "manufacturer": "Petlibro", "model": model, "serial_number": serial}
+    if mine.get("room"):
+        device["suggested_area"] = mine["room"]
     if dev.get("software"):
         device["sw_version"] = dev["software"]
     if dev.get("hardware"):
@@ -436,8 +440,11 @@ class PetlibroHA:
         root = f"localpaw/petlibro/{serial}"
         doc = state_document(dev)
         keys = [k for k in entities_for(dev.get("model", "")) if k in doc]
-        # The options of the two display selects change when the owner saves or deletes an icon or an animation.
-        signature = [*keys, "icons:" + "|".join(dev.get("display_icons", [])),
+        # The device name and room, and the options of the two display selects, are in the entity configs;
+        # changing any of them announces the entities again.
+        mine = dev.get("settings") or {}
+        signature = [*keys, f"settings:{mine.get('name', '')}|{mine.get('room', '')}",
+                     "icons:" + "|".join(dev.get("display_icons", [])),
                      "animations:" + "|".join(dev.get("display_animations", []))]
         if keys and signature != self._announced.get(serial):
             if serial not in self._cleared:

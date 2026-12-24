@@ -87,7 +87,7 @@ function cardHtml(c) {
   // Why the buttons are greyed out, said once in words: the server sends it with the action.
   const why = ((c.actions || []).find(a => a.disabled_reason) || {}).disabled_reason;
   return `<article class="dcard" data-st="${st}" data-card="${esc(key)}" aria-label="${esc(c.name)}">
-    <div class="dart"><span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device', { cls: 'xl' })}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">
+    <div class="dart"><span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device', { cls: 'xl' })}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.image || c.type)}.png" alt="">
       <div class="dtop"><span class="badge" data-k="${st === 'online' ? 'ok' : st}"><span class="dot" aria-hidden="true"></span>${stText}</span>
         <span class="linkchip" data-k="${linkKind}" role="img" aria-label="Connection: ${linkText}" title="${linkText}">${icon(linkIcon)}</span></div>
       <button type="button" class="act dgear" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}" title="Open details">${icon('chevron-right')}</button></div>
@@ -309,7 +309,7 @@ function applySelection() {
     iconBox.dataset.key = c ? keyOf(c) : '';
     iconBox.classList.remove('has-img');
     iconBox.innerHTML = c
-      ? `<span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device')}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.type)}.png" alt="">`
+      ? `<span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device')}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.image || c.type)}.png" alt="">`
       : '';
   }
   document.getElementById('drState').innerHTML = c ? headerState(c) : '';

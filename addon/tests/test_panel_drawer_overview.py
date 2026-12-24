@@ -85,6 +85,6 @@ def test_the_frame_has_no_line_under_the_header_a_borderless_close_and_24px_of_r
 
 
 def test_the_drawer_header_shows_the_device_photo_with_the_icon_as_the_fallback():
-    assert 'src="static/devices/${esc(c.type)}.png"' in CARDS[CARDS.index("iconBox"):]
+    assert 'src="static/devices/${esc(c.image || c.type)}.png"' in CARDS[CARDS.index("iconBox"):]
     assert "closest('.dart, .dr-icon')" in CARDS
     assert ".dr-icon.has-img .dicon" in CSS
