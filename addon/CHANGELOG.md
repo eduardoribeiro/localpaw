@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.56.4
+
+- **Petlibro Polar wet-food feeder: read-only support (LPW-208).** A Polar (PLAF109) now shows what it reports: the
+  **Feed step** it is at (GRAIN_THAW, GRAIN_START, OPEN_DOOR, finished), the **Last feed plate**, **Last fed** and
+  **Last feed result**. Its feed report no longer goes through the dry-food decoder, which needs a portion count the
+  Polar never sends and so always read a finished feed as failed. It is only watched: **no clock correction, no plan
+  sent, and no command of any kind** (a plate outside 1 to 3 makes its plate motor run on, and the duration unit is
+  unresolved), and its battery and power-type values (`electricQuantity` 0, `powerType` 1), which match nothing
+  understood, are not shown. A message with a `linkId` is still never answered. Graded `reported` from Petlibro
+  Local's notes, which has never run a Polar on hardware either: **hardware-gated**.
+
 ## 3.56.1
 
 - **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The

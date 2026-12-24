@@ -42,6 +42,8 @@ _FEEDER: dict[str, Entity] = {
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
     "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
     "last_feed_source": ("sensor", "Last feed source", {"icon": "mdi:account-clock"}),
+    "feed_step": ("sensor", "Feed step", {"icon": "mdi:progress-clock"}),
+    "last_feed_plate": ("sensor", "Last feed plate", {"icon": "mdi:numeric"}),
     "volume": ("number", "Volume", {"min": 0, "max": 100, "step": 1, "mode": "slider", "icon": "mdi:volume-high",
                                     "entity_category": "config"}),
     "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
@@ -124,7 +126,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
-    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
+    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step", "last_feed_plate", "battery_percent",
                "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }

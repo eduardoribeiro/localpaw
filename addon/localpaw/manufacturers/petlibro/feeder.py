@@ -24,6 +24,13 @@ ACKED_EVENTS = {"GRAIN_OUTPUT_EVENT": ("execStep",), "WET_GRAIN_OUTPUT_EVENT": (
 #: values that do not fit (2, then 1, then 3 within one boot), so they get no power reading at all.
 POWER_CONFIRMED_MODELS = frozenset({"PLAF301", "PLAF103"})
 
+#: The Polar wet-food feeder is only watched (LPW-208): it runs plans LocalPaw cannot see, and its battery and power
+#: values (`powerType` 1, `electricQuantity` 0) match nothing understood, so they are not shown.
+OBSERVE_ONLY = frozenset({"PLAF109"})
+WITHHELD = {"PLAF109": frozenset({"battery_percent", "power_type"})}
+#: The steps of a Polar feed, in order (`observed`, a capture of the real cloud, firmware 2.0.32; `GRAIN_END` `reported`).
+WET_FEED_STEPS = frozenset({"GRAIN_THAW", "GRAIN_START", "OPEN_DOOR", "GRAIN_END"})
+
 #: The error a Feed Now gets when the feeder is already dispensing (`reported`: seen once, Petlibro Local). Nothing is
 #: lost: the running feed carries on.
 FEED_BUSY_ERROR = 2002
@@ -91,6 +98,29 @@ def derive(readings: dict[str, Any]) -> dict[str, Any]:
     if readings.get("_model") in POWER_CONFIRMED_MODELS and isinstance(readings.get("power_type"), int):
         out["on_battery"] = readings["power_type"] == 2
         out["on_ac_power"] = readings["power_type"] != 2
+    return out
+
+
+def decode_wet_grain_output(event: dict[str, Any]) -> dict[str, Any]:
+    """A Polar's feed report (`WET_GRAIN_OUTPUT_EVENT`): the step it is at, which plate, and whether it finished.
+
+    The Polar says no portions, so `feed_completed` is just `finished` (or the `GRAIN_END` step) with no error, and
+    `last_feed_result` is `OK` or `Failed`. A step outside the known four is left out, as is a plate outside 1 to 3.
+    """
+    step = event.get("execStep") or event.get("event")
+    step = step if isinstance(step, str) and step in WET_FEED_STEPS else None
+    finished = event.get("finished") is True or step == "GRAIN_END"
+    error = to_int(event.get("errorCode"), None)
+    out: dict[str, Any] = {"feed_step": "finished" if finished else (step or "running")}
+    plate = event.get("plate")
+    if isinstance(plate, int) and not isinstance(plate, bool) and 1 <= plate <= 3:
+        out["last_feed_plate"] = plate
+    if finished:
+        ok = error in (None, 0)
+        out["feed_completed"] = ok
+        out["last_feed_result"] = "OK" if ok else "Failed"
+        if not ok:
+            out["last_feed_error"] = error
     return out
 
 

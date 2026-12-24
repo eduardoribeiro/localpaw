@@ -226,7 +226,7 @@ class Service:
             _advance(receipt, CommandState.REJECTED, at=now, detail=why)
             return receipt
 
-        if st is None or family is None or not family.sets_clock:
+        if st is None or family is None or not family.corrects_clock(st.model):
             return refuse("not a connected Petlibro feeder")
         if not st.online or now - st.last_seen > 300:
             return refuse("the device has not been heard from in the last five minutes")
@@ -387,7 +387,7 @@ class Service:
             st.readings["clock_offset_s"] = rounded
             changed = True
         family = families.family_of(st.model)
-        is_feeder = bool(family and family.sets_clock)
+        is_feeder = bool(family and family.corrects_clock(st.model))
         start, end = clock.crossed_window(offset, now)
         crossed, meals = self._crossing(st, offset, now, start, end, is_feeder)
         verdict = clock.decide(offset, crossed, correctable=is_feeder)
@@ -530,6 +530,8 @@ class Service:
                      ", ".join(f"{k}={str(v)[:40]!r}" for k, v in sorted(schedule.items())))
         family = families.family_of(st.model)
         fresh = family.decode_attributes(attrs) if family else {}
+        for name in (family.withheld.get(st.model, ()) if family else ()):
+            fresh.pop(name, None)
         if msg.get("cmd") == "ATTR_GET_SERVICE":
             # Every such reply Petlibro Local captured said "mains" while genuinely on mains, but it was never seen
             # mid-outage, so the power source is trusted only from a push the device made on its own.

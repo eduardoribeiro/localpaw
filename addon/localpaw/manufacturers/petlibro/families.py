@@ -74,6 +74,14 @@ class Family:
     acks: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     #: May LocalPaw set this device's clock (LPW-110)? Only a feeder: what it feeds depends on its clock.
     sets_clock: bool = False
+    #: Models of this family that are only watched, never set: LocalPaw cannot see the plans such a model runs on its own
+    #: (the Polar), so a time jump could skip one. It gets no clock correction and no plan sent.
+    observe_only: frozenset[str] = frozenset()
+    #: Readings a model reports that mean nothing for it, per model: dropped, so no entity or alert is made of them.
+    withheld: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+    def corrects_clock(self, model: str) -> bool:
+        return self.sets_clock and model not in self.observe_only
     #: Controls a model of this family does not have: model -> control names. Nothing is built or sent for them.
     unsupported: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
@@ -136,8 +144,8 @@ FEEDER = Family(
               "display": Control("x-petlibro.display", "display_on", feeder.set_display, _parse_switch, "switch")},
     unsupported={model: feeder.ALL_CONTROLS - feeder.CONTROLS_OF.get(model, frozenset())
                  for model in protocol.FEEDER_MODELS},
-    events={cmd: feeder.decode_grain_output for cmd in feeder.ACKED_EVENTS},
-    acks=feeder.ACKED_EVENTS, sets_clock=True,
+    events={"GRAIN_OUTPUT_EVENT": feeder.decode_grain_output, "WET_GRAIN_OUTPUT_EVENT": feeder.decode_wet_grain_output},
+    acks=feeder.ACKED_EVENTS, sets_clock=True, observe_only=feeder.OBSERVE_ONLY, withheld=feeder.WITHHELD,
 )
 
 FAMILIES: tuple[Family, ...] = (FOUNTAIN, FEEDER)
