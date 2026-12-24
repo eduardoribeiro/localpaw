@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.57.0
+
+- **Petlibro feeders in Home Assistant: Feed now, Feed portions and Send feeding plan (LPW-104).** A feeder gets a
+  **Feed portions** number (1 to its model's limit; kept in LocalPaw, nothing is sent), a **Feed now** button that
+  dispenses that many portions once, and a **Send feeding plan** button (the HA twin of `POST /api/petlibro/plan/send`).
+  Feed now goes through the command path that already refuses a silent or already-feeding feeder, and it is never
+  retried or queued. Home Assistant's publisher now **ignores any retained message on a Petlibro command topic**, so a
+  stray retained `PRESS` cannot feed again at every reconnect. Not in this release: a Run schedules switch and a skip
+  per plan (they would send an empty plan to a feeder, which nothing has confirmed). **Hardware-gated:** no feeder has
+  confirmed a feed from here.
+
 ## 3.56.1
 
 - **The panel showed "Use Other Hopper When Empty" as off, and the hoppers' feed amounts as empty (LPW-205).** The
@@ -21,6 +32,7 @@
   (matched by plan id) no longer holds a correction; three corrections that do not take leave the feeder alone for
   an hour. **Hardware-gated:** no feeder has confirmed it accepts a plan from LocalPaw or an unasked time answer. The
   panel has no button for sending yet; use the API.
+
 ## 3.55.0
 
 - **A notification layer, first slice (LPW-203, ADR-0019).** LocalPaw can now tell you when something needs you,

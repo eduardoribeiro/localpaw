@@ -313,6 +313,11 @@ class HAPublisher:
             topic = str(message.topic)
             for prefix, _, handler in self._routes:
                 if topic.startswith(prefix):
+                    if getattr(message, "retain", False):
+                        # A retained command would be obeyed again at every reconnect, and one of them may move a
+                        # motor. Home Assistant does not retain commands; whatever left this one there is not it.
+                        log.warning("Ignored a retained command on %s", topic)
+                        break
                     try:
                         await handler(topic, bytes(message.payload or b""))
                     except asyncio.CancelledError:

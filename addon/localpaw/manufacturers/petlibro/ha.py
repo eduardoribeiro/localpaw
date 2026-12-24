@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import families, maintenance
+from localpaw.manufacturers.petlibro import families, maintenance, plans
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,10 @@ _FEEDER: dict[str, Entity] = {
     "last_feed_portions": ("sensor", "Last feed portions", {"state_class": "measurement", "icon": "mdi:scale"}),
     "last_feed_result": ("sensor", "Last feed result", {"icon": "mdi:check-circle-outline"}),
     "last_feed_source": ("sensor", "Last feed source", {"icon": "mdi:account-clock"}),
+    "feed_portions": ("number", "Feed portions", {"min": 1, "max": 12, "step": 1, "mode": "box",
+                                                   "entity_category": "config", "icon": "mdi:food-drumstick"}),
+    "feed_now": ("button", "Feed now", {"icon": "mdi:food-drumstick"}),
+    "send_plan": ("button", "Send feeding plan", {"entity_category": "config", "icon": "mdi:calendar-sync"}),
     "volume": ("number", "Volume", {"min": 0, "max": 100, "step": 1, "mode": "slider", "icon": "mdi:volume-high",
                                     "entity_category": "config"}),
     "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
@@ -124,7 +128,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
-    "feeder": ("clock_offset_s", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
+    "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "battery_percent",
                "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
@@ -133,12 +137,26 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
 CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
               "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
-WRITABLE = {"volume": "volume", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
-BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter",
+BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter", "feed_now": "feed_press",
+           "send_plan": "send_plan_press",
            **{f"mark_{i}": f"mark_{i}" for i in maintenance.FEEDER_ITEMS}}
+
+
+def _press(word: str) -> Any:
+    return True if word == "PRESS" else None
+
+
+def _portions(word: str) -> Any:
+    return families.parse_portions(word)
+
+
+#: Feeding controls: control name -> parser of the payload. `feed_press` is the only way to feed from Home Assistant:
+#: it dispenses the portions last chosen, once per press, and is never retried or queued (see `Runtime.command`).
+ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": _press}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 
@@ -166,6 +184,9 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
         out.update({key: "ready" for key in ("mark_cleaned", "reset_filter")})  # no state of their own, but announced from the first report
+    if readings and family is not None and family.category == "feeder":
+        out.update({"feed_now": "ready", "send_plan": "ready"})
+        out.setdefault("feed_portions", readings.get("feed_portions", 1))
     if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
         out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
@@ -226,6 +247,8 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["command_topic"] = f"{root}/cmd/{CONTROL_OF[key]}"
             out.append((f"{prefix}/switch/{uid}/config", payload))
             continue
+        if key == "feed_portions":
+            payload["max"] = plans.PORTION_LIMITS.get(model, payload["max"])
         if component == "button":
             payload.pop("state_topic", None)
             payload["command_topic"] = f"{root}/cmd/{BUTTONS[key]}"
@@ -282,6 +305,18 @@ class PetlibroHA:
             return
         serial, control = parts[2], parts[4]
         word = payload.decode("utf-8", "replace").strip() if isinstance(payload, (bytes, bytearray)) else ""
+        if control in ACTIONS:  # feeding: a number to choose the portions, and two buttons
+            value = ACTIONS[control](word)
+            if value is None:
+                log.warning("Petlibro: ignored command %r on %s", word[:20], topic)
+                return
+            try:
+                receipt = await command(serial, control, value)
+            except ValueError as exc:
+                log.warning("Petlibro: %s %s refused: %s", serial, control, exc)
+                return
+            log.info("Petlibro %s %s: %s (%s)", serial, control, receipt["state"], receipt.get("detail", ""))
+            return
         local = maintenance.LOCAL_CONTROLS.get(control)
         if local is not None:  # filter and cleaning upkeep: kept in LocalPaw, nothing is sent to the fountain
             value = local(word)
