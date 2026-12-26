@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.63.1
+
+- **Panel: the Add device wizard follows the design's frame and stepper (LPW-213).** The dialog is wider (880 px, full screen on a phone) and divided into a header, a scrolling body and a footer. Its title is the chosen method's name, and the stepper is a row of numbered circles joined by lines (the current one filled, finished ones a check) that counts only that method's own steps, not the Brand and How choices before them. Back and Next carry the design's chevrons. The text of every step is unchanged.
+- **Panel: the sign-in page follows the design (LPW-214).** The house-and-paw logo and the "Local Paw" wordmark sit above a card holding the title, a short explanation, the token field (with its hint) and a full-width Sign in button, and a line underneath saying everything stays on your network. Problems now appear in the panel's own red banner with the field marked invalid, and say which problem it is: an empty field, a token that was not accepted, too many attempts (the form locks for the five minutes the server blocks that address), no valid token configured on the server (it names the `panel_token` option), or LocalPaw not reachable. The text is written for how sign-in really works (the `panel_token` option, at least 24 characters, kept in the browser for 7 days), not the design's sample text about an `lp_` token shown in settings or the log.
+- **Panel: an empty Devices page is just the "Add a device" card, and an offline device says its readings are old (LPW-215).** With no devices the big "No devices connected yet" panel is gone; the page shows only the Add a device card, as the Pets page already does. An offline device whose card still shows values now carries a "Readings are old" notice and "(old)" beside each value, as in the design, so the last-known numbers are not mistaken for current ones.
+- **Panel: on a phone inside Home Assistant the bottom tab bar is no longer twice as tall as it should be (LPW-216).** The bar added the phone's bottom safe-area inset as padding, which is large inside Home Assistant's frame (its own navigation already sits below the page), leaving a wide empty band under the tab labels. Inside Home Assistant the bar is now just its 56 px; outside it (a browser or the home-screen app) it keeps the inset so the home indicator does not cover it.
+
 ## 3.63.0
 
 - **Petlibro: name, room, colour and calibrated portions per device (LPW-114).** `PUT /api/petlibro/device` sets a
