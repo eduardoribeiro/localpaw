@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.64.0
+
+- **Portion calibration for PetKit and Petlibro feeders (LPW-155, ADR-0017).** Settings → Preferences has a new **Portion calibration** card listing every feeder. **Calibrate** opens the design's three-step dialog: zero a bowl on a kitchen scale, let the feeder drop one portion into it three times, enter the three weights in grams, and LocalPaw stores their average as grams per portion, labelled **Calibrated by you**. **Recalibrate** and **Remove** change or clear it. A PetKit feeder you have not calibrated shows PETKIT's own figure (about 10 g per portion, varying with kibble size and density) as an **Estimate**, never as your measurement; a Petlibro feeder says it is not calibrated, because LocalPaw has no figure for it. It is display only: nothing is sent to a feeder and no entity changes. `GET`/`PUT /api/calibration` read and write it (a PetKit feeder's value in `portion_calibration.json`, a Petlibro feeder's in its own device settings, where its cards already show grams once calibrated). Also: a dropdown row in Settings now fits a phone's width instead of running past its card.
+
 ## 3.63.1
 
 - **Panel: the Add device wizard follows the design's frame and stepper (LPW-213).** The dialog is wider (880 px, full screen on a phone) and divided into a header, a scrolling body and a footer. Its title is the chosen method's name, and the stepper is a row of numbered circles joined by lines (the current one filled, finished ones a check) that counts only that method's own steps, not the Brand and How choices before them. Back and Next carry the design's chevrons. The text of every step is unchanged.
