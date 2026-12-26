@@ -63,10 +63,12 @@ function cardHtml(c) {
   const st = !c.online ? 'offline' : c.alerts && c.alerts.length ? 'attention' : 'online';
   const alert = (c.alerts || [])[0];
   const [linkIcon, linkText, linkKind] = linkOf(c);
+  // An offline device's values are the last it reported, which is worth saying next to each of them.
+  const stale = !c.online && (c.facts || []).length > 0;
   const facts = (c.facts || [])
     .map(
       f =>
-        `<div><span class="fk">${esc(f.name)}</span><span class="fv">${fmtEntityValue(f)}</span></div>`,
+        `<div><span class="fk">${esc(f.name)}</span><span class="fv">${fmtEntityValue(f)}${stale ? ' <span class="old">(old)</span>' : ''}</span></div>`,
     )
     .join('');
   const [first, ...rest] = c.actions || [];
@@ -93,6 +95,7 @@ function cardHtml(c) {
       <button type="button" class="act dgear" data-action="open-device" data-key="${esc(key)}" aria-label="Open ${esc(c.name)}" title="Open details">${icon('chevron-right')}</button></div>
     <div class="dbody"><div><div class="dname">${esc(c.name)}</div><div class="mut dmodel">${esc(c.type.toUpperCase())} · #${esc(c.id)} ${badge}</div></div>
       ${alert ? `<div class="dalert ${esc(alert.level)}" role="status">${icon('alert', { cls: 'inl' })}<span>${esc(alert.text)}</span></div>` : ''}
+      ${stale ? `<div class="dalert off">${icon('clock', { cls: 'inl' })}<span>Readings are old</span></div>` : ''}
       ${facts ? `<div class="dfacts">${facts}</div>` : `<div class="dfacts"><div><span class="fk">Last heard</span><span class="fv">${c.last_seen ? esc(relTime(c.last_seen)) : 'Never'}</span></div></div>`}
       <div class="mut dvia">${icon(linkIcon, { cls: 'inl' })}<span>${esc(c.via)}${seen}</span></div>
       <div class="dact">${primary}${more}</div>
@@ -109,14 +112,7 @@ function skeletonHtml() {
 }
 
 function bodyHtml() {
-  if (!CARDS.length)
-    return (
-      '<div class="empty"><span class="avatar">' +
-      icon('paw', { cls: 'xl' }) +
-      '</span><h3>No devices connected yet</h3>' +
-      '<p>Set one up over Bluetooth, or point its server address (<code>apiServers</code>) at LocalPaw.</p>' +
-      `<button type="button" class="act primary" data-action="open-add">${icon('plus')}Add device</button></div>`
-    );
+  if (!CARDS.length) return `<div class="dgrid">${addCardHtml()}</div>`;
   if (GROUP === 'none')
     return `<div class="dgrid">${CARDS.map(cardHtml).join('')}${addCardHtml()}</div>`;
   return (
@@ -163,7 +159,7 @@ function renderCards(list) {
 // stays stale until the next update finds it free. False if a card is missing: the caller rebuilds.
 function patchCards(box) {
   // An error banner may stand where the grid was; an empty list has nothing to patch it with.
-  if (!CARDS.length) return !!box.querySelector('.empty');
+  if (!CARDS.length) return !!box.querySelector('.dadd');
   for (const c of CARDS) {
     const key = keyOf(c);
     const sig = JSON.stringify(c);

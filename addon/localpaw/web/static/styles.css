@@ -2010,6 +2010,15 @@ button.help[aria-expanded='true'] {
   background: var(--lp-err-bg);
   color: var(--lp-err);
 }
+.dalert.off {
+  background: var(--lp-off-bg);
+  color: var(--lp-off);
+}
+.dfacts .fv .old {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--lp-text-2);
+}
 .dfacts {
   display: grid;
   grid-template-columns: 1fr 1fr;
