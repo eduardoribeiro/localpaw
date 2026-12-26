@@ -9,14 +9,23 @@
 </head>
 <body>
 <main class="signin">
-  <h1><img src="static/logo-app.svg" alt="">LocalPaw</h1>
-  <p class="mut">Enter the panel token to continue.</p>
-  <form id="login" autocomplete="off">
-    <label for="token">Panel token</label>
-    <input id="token" type="password" autocomplete="current-password" required aria-describedby="msg">
-    <button type="submit" class="act primary">Sign in</button>
-    <p id="msg" role="alert"></p>
-  </form>
+  <div class="si-brand"><img src="static/logo-app.svg" alt=""><span><b>Local</b>Paw</span></div>
+  <div class="si-card">
+    <div>
+      <h1>Sign in</h1>
+      <p class="si-lead">Enter the panel token you configured for LocalPaw (the <code>panel_token</code> add-on option, at least 24 characters). Opened from Home Assistant, you are signed in already.</p>
+    </div>
+    <div id="msg" role="alert"></div>
+    <form id="login" autocomplete="off">
+      <div class="si-field">
+        <label for="token">Panel token <span class="si-req" aria-hidden="true">*</span></label>
+        <input id="token" type="password" autocomplete="current-password" aria-describedby="tokenHint">
+        <span class="si-hint" id="tokenHint">Kept in this browser for 7 days, then you sign in again.</span>
+      </div>
+      <button type="submit" class="act primary" id="go">Sign in</button>
+    </form>
+  </div>
+  <p class="si-foot"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12,17C10.89,17 10,16.1 10,15C10,13.89 10.89,13 12,13A2,2 0 0,1 14,15A2,2 0 0,1 12,17M18,20V10H6V20H18M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V10C4,8.89 4.89,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z"/></svg> Everything stays on your network.</p>
 </main>
 <script src="static/js/login.js"></script>
 </body>
