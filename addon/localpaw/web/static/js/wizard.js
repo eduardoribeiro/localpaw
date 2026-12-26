@@ -1009,19 +1009,33 @@ function paint() {
   if (!d || !d.open) return;
   const steps = stepsOf();
   const step = steps[W.i];
-  document.getElementById('wizSteps').innerHTML = steps
+  // The stepper counts only the chosen method's own steps (the concept's way); brand and method are choices
+  // made before it, so the dialog is titled for them until a method is picked.
+  const lead = W.method ? steps.length - W.method.steps.length : steps.length;
+  const path = steps.slice(lead);
+  const at = W.i - lead;
+  const stepper = document.getElementById('wizSteps');
+  stepper.hidden = !W.method;
+  stepper.innerHTML = path
     .map(
       (s, k) =>
-        `<li class="${k < W.i ? 'done' : k === W.i ? 'now' : ''}"${k === W.i ? ' aria-current="step"' : ''}><span>${k + 1}</span> ${esc(s.label)}</li>`,
+        `<li${k === at ? ' aria-current="step"' : ''}${k < at ? ' data-done="1"' : ''}><span class="n">${k < at ? icon('check') : k + 1}</span><span>${esc(s.label)}</span></li>`,
     )
     .join('');
+  document.getElementById('wizTitle').textContent = W.method
+    ? W.method.title
+    : W.brand
+      ? 'How will it connect?'
+      : 'Add a device';
   body().innerHTML = step.render(W);
+  const last = W.method && at === path.length - 1;
   document.getElementById('wizNav').innerHTML = step
     .nav(W)
-    .map(
-      b =>
-        `<button class="act${b.primary ? ' primary' : ' ghost'}"${b.action ? ` data-action="${esc(b.action)}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`,
-    )
+    .map(b => {
+      const back = b.action === 'wiz-back';
+      const next = b.primary && !last;
+      return `<button class="act${b.primary ? ' primary' : ' ghost'}"${b.action ? ` data-action="${esc(b.action)}"` : ''}${b.disabled ? ' disabled' : ''}>${back ? icon('chevron-left') : ''}${esc(b.label)}${next ? icon('chevron-right') : ''}</button>`;
+    })
     .join('');
 }
 

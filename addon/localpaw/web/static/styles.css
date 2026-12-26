@@ -2517,48 +2517,98 @@ body.drawer-open {
     white-space: nowrap;
   }
 }
-/* The Add device wizard (wizard.js). */
-.wiz {
-  width: min(620px, 94vw);
+/* The Add device wizard (wizard.js): the concept's dialog (880px, header / scrolling body / footer, each divided
+   by a line) and its stepper of numbered circles. */
+.adddlg.wiz {
+  width: min(880px, calc(100vw - 32px));
+  padding: 0;
+  border-radius: var(--lp-r-lg, 12px);
+  border: 1px solid var(--lp-line);
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  box-shadow: var(--lp-shadow-3, 0 12px 40px rgb(0 0 0 / 35%));
+}
+.adddlg.wiz[open] {
+  display: flex;
+  flex-direction: column;
 }
 .wiz-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--lp-line);
+}
+.wiz-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.wiz-head .act {
+  border-color: transparent;
+  background: none;
+  min-width: 36px;
+  padding: 6px;
+}
+.wiz-main {
+  padding: 20px;
+  max-height: min(68vh, 640px);
+  overflow-y: auto;
 }
 .wiz-steps {
   display: flex;
-  gap: 4px;
-  list-style: none;
-  margin: 10px 0 14px;
-  padding: 0;
   flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.wiz-steps[hidden] {
+  display: none;
 }
 .wiz-steps li {
-  font-size: 12px;
-  color: var(--mut);
-  padding: 4px 10px 4px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--lp-text-2);
 }
-.wiz-steps li span {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  line-height: 18px;
-  text-align: center;
+.wiz-steps li + li::before {
+  content: '';
+  width: 20px;
+  border-top: 1px solid var(--lp-line-strong);
+}
+.wiz-steps li .n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
   border-radius: 50%;
-  background: var(--card2);
-  margin-right: 4px;
+  border: 1.5px solid var(--lp-line-strong);
+  background: none;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
-.wiz-steps li.now {
-  color: var(--accent2);
-  border-color: var(--accent2);
-  font-weight: 600;
+.wiz-steps li .n svg {
+  width: 14px;
+  height: 14px;
 }
-.wiz-steps li.done span {
-  background: var(--ok);
-  color: #fff;
+.wiz-steps li[aria-current='step'] {
+  color: var(--lp-text);
+  font-weight: 650;
+}
+.wiz-steps li[aria-current='step'] .n {
+  background: var(--lp-btn-bg);
+  border-color: var(--lp-btn-bg);
+  color: var(--lp-btn-fg, #fff);
+}
+.wiz-steps li[data-done] .n {
+  background: var(--lp-ok-bg);
+  border-color: var(--lp-ok);
+  color: var(--lp-ok);
 }
 .wiz-body {
   min-height: 190px;
@@ -2567,17 +2617,42 @@ body.drawer-open {
 .wiz-nav {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--lp-line);
+}
+.wiz-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wiz-nav button svg {
+  width: 16px;
+  height: 16px;
 }
 .wiz-nav .primary {
-  background: var(--accent2);
-  border-color: var(--accent2);
-  color: #fff;
+  background: var(--lp-btn-bg);
+  border-color: var(--lp-btn-bg);
+  color: var(--lp-btn-fg, #fff);
 }
 .wiz-nav button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+@media (max-width: 768px) {
+  .adddlg.wiz {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .wiz-main {
+    flex: 1;
+    max-height: none;
+  }
 }
 .wiz-list {
   padding-left: 20px;
@@ -2727,9 +2802,9 @@ body.drawer-open {
   margin: 2px 0 6px;
 }
 .wiz-body .primary {
-  background: var(--accent2);
-  border-color: var(--accent2);
-  color: #fff;
+  background: var(--lp-btn-bg);
+  border-color: var(--lp-btn-bg);
+  color: var(--lp-btn-fg, #fff);
 }
 @media (prefers-reduced-motion: reduce) {
   .wiz-bar i {
