@@ -203,8 +203,10 @@
 <dialog id="addDlg" class="adddlg wiz" aria-labelledby="wizTitle">
   <div class="wiz-head"><h2 id="wizTitle">Add a device</h2>
     <button class="act ghost" data-action="wiz-cancel" aria-label="Close"><span data-icon="close"></span></button></div>
-  <ol id="wizSteps" class="wiz-steps" aria-label="Steps"></ol>
-  <div id="wizBody" class="wiz-body" tabindex="-1"></div>
+  <div class="wiz-main">
+    <ol id="wizSteps" class="wiz-steps" aria-label="Progress" hidden></ol>
+    <div id="wizBody" class="wiz-body" tabindex="-1"></div>
+  </div>
   <div id="wizNav" class="wiz-nav"></div>
 </dialog>
 <div id="toast" class="toast"></div>
