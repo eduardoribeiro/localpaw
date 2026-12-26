@@ -3920,6 +3920,18 @@ details.adv[open] > summary::before {
   .setrow .ctl {
     align-items: flex-start;
   }
+  /* A row whose control is a dropdown: the sentence takes the full line and the dropdown fits the card, instead
+     of a long option pushing past the card's edge and squeezing the words (Preferences, LPW-155). */
+  .setrow:has(select) .od-fill {
+    flex-basis: 100%;
+  }
+  .setrow:has(select) .ctl {
+    width: 100%;
+  }
+  .setrow:has(select) select {
+    width: 100%;
+    min-width: 0;
+  }
   .meal-row .meal-time {
     width: 144px;
   }
@@ -5377,6 +5389,54 @@ body.hidehb #logView .l[data-hb='1'] {
   gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--lp-line);
+}
+.cal-btns {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.cdlg.cal {
+  width: min(520px, calc(100vw - 32px));
+}
+.cal-steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.cal-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cal-field input {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--lp-line-strong);
+  border-radius: var(--lp-r, 6px);
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  width: 100%;
+}
+.cal-field input[aria-invalid='true'] {
+  border-color: var(--lp-err);
+}
+.cal-err {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--lp-err);
+}
+@media (max-width: 480px) {
+  .cal-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ==== SETTINGS: CLOUD PROXY (LPW-189) ==== */

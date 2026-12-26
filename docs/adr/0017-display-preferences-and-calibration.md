@@ -39,7 +39,13 @@ What the references do (read 2026-12-11, facts only):
    ounces only where (a) the device states its own ratio (`portionToGramRatio`, `reported`), or (b) the owner has
    calibrated that feeder: a per-device `grams_per_portion`, stored in grams, entered from a kitchen-scale
    measurement, and labelled "calibrated by you". A shown gram value says which of the two it is. No table of
-   portions to grams is built in; PetKit's roughly-ten raw units per portion stays a raw unit.
+   portions to grams is built in. *Amended 2026-12-26:* PETKIT itself states that one feeder portion is "generally
+   about 10 g (roughly 1/12 to 1/10 of a cup), though the exact weight shifts with kibble size and density". The
+   Preferences page may offer that as an **estimate**, labelled as PETKIT's own figure beside a feeder that is not
+   calibrated, and never as the owner's measurement and never in place of one; panel cards still show portions
+   until the owner calibrates (or a device states its own ratio). Petlibro has no such figure here, so its feeders
+   say "not calibrated". The measurement is stored in `portion_calibration.json` for PetKit feeders and in each
+   Petlibro device's own settings, and is read and written through `GET`/`PUT /api/calibration`.
 6. **Estimates say so.** Water is the one thing a scale measures, so a drop in the reservoir is shown as the scale's
    reading. A *consumed* amount is derived (the cloud may correct for evaporation and refills in ways we have not
    seen); it is labelled an estimate and never presented as the manufacturer's figure. A feeder's eaten amount is
