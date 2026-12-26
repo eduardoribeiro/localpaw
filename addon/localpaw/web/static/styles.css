@@ -2969,45 +2969,129 @@ html.embedded .pagetitle {
 .signin {
   max-width: 24rem;
   margin: 12vh auto 0;
-  width: calc(100% - 24px);
-  padding: 24px;
+  width: calc(100% - 32px);
+  display: grid;
+  gap: 16px;
+}
+.si-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--lp-text, var(--fg));
+}
+.si-brand img {
+  width: 28px;
+  height: 28px;
+}
+.si-brand b {
+  font-weight: 750;
+}
+.si-brand span {
+  font-weight: 400;
+  color: var(--lp-accent-text, var(--accent2));
+}
+.si-brand b {
+  margin-right: 0.28em;
+  color: var(--lp-text, var(--fg));
+}
+.si-card {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
   background: var(--lp-surface, var(--card));
   border: 1px solid var(--lp-line, var(--line));
   border-radius: var(--lp-r-lg, 8px);
   box-shadow: var(--lp-shadow-1, none);
 }
-.signin h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 20px;
-  margin: 0 0 4px;
+.si-card h1 {
+  margin: 0;
+  font-size: 22px;
 }
-.signin h1 img {
-  width: 28px;
-  height: 28px;
-}
-.signin label {
-  display: block;
-  font-size: 12px;
+.si-lead {
+  margin: 6px 0 0;
+  font-size: 13px;
   color: var(--lp-text-2, var(--mut));
-  margin: 16px 0 4px;
 }
-.signin input {
+.si-lead code {
+  font-size: 12px;
+}
+.si-field {
+  display: grid;
+  gap: 6px;
+}
+.si-field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.si-req {
+  color: var(--lp-err, var(--bad));
+}
+.si-field input {
   width: 100%;
   min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--lp-line-strong, var(--line));
+  border-radius: var(--lp-r, 6px);
+  background: var(--lp-surface, var(--card));
+  color: var(--lp-text, var(--fg));
+}
+.si-field input[aria-invalid='true'] {
+  border-color: var(--lp-err, var(--bad));
+}
+.si-field input:disabled {
+  background: var(--lp-bg-2, var(--card2));
+  color: var(--lp-text-2, var(--mut));
+  cursor: not-allowed;
+}
+.si-hint {
+  font-size: 12px;
+  color: var(--lp-text-2, var(--mut));
+}
+.signin form {
+  display: grid;
+  gap: 16px;
 }
 .signin .act {
   width: 100%;
   min-height: 44px;
-  margin-top: 12px;
   justify-content: center;
 }
-.signin #msg {
-  min-height: 1.4em;
-  margin: 10px 0 0;
+.signin .act.primary {
+  background: var(--lp-btn-bg, var(--accent2));
+  border-color: var(--lp-btn-bg, var(--accent2));
+  color: var(--lp-btn-fg, #fff);
+}
+.signin .act:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+#msg:empty {
+  display: none;
+}
+.si-banner {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--lp-r, 6px);
+  border: 1px solid var(--lp-err-dot, var(--bad));
+  background: var(--lp-err-bg, transparent);
   color: var(--lp-err, var(--bad));
   font-size: 13px;
+}
+.si-banner svg {
+  flex: none;
+  margin-top: 1px;
+}
+.si-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--lp-text-2, var(--mut));
 }
 
 /* ==== LPW-170: the blocks inside the drawer tabs ==== */
