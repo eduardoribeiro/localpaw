@@ -3046,6 +3046,14 @@ body.drawer-open {
 html.embedded header {
   min-height: 48px;
 }
+/* On a phone the tab bar is fixed to the bottom of the frame and adds the device's bottom safe-area inset so
+   the home indicator does not cover it. Inside Home Assistant that inset is large and Home Assistant's own
+   navigation already sits below our frame, so the padding only made the bar about twice as tall (LPW-216). */
+@media (max-width: 680px) {
+  html.embedded header nav {
+    padding-bottom: 0;
+  }
+}
 html.embedded .pagetitle {
   margin-top: 0;
 }
