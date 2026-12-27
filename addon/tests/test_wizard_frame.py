@@ -33,3 +33,12 @@ def test_stepper_counts_only_the_chosen_methods_steps():
     assert "stepper.hidden = !W.method" in paint
     assert "W.method.title" in paint  # the dialog is titled for the method
     assert "data-done" in paint and "aria-current" in paint
+
+
+def test_brand_tiles_become_rows_on_a_phone():
+    css = (WEB / "static" / "styles.css").read_text()
+    phone = css[css.index("@media (max-width: 768px) {\n  .brandgrid") :]
+    assert "grid-template-columns: 1fr" in phone.split(".brand-tile {")[0]
+    assert ".brand-name" in phone and ".brand-tile .tag" in phone
+    js = (WEB / "static" / "js" / "wizard.js").read_text()
+    assert 'class="brand-name"' in js

@@ -967,6 +967,7 @@ const brandStep = {
     `<p class="mut">Which brand is the device?</p><div class="brandgrid">${BRANDS.map(
       b => `<button class="brand-tile" data-action="wiz-brand" data-id="${esc(b.id)}"${b.disabled ? ' disabled' : ''}>
         <span class="brand-logo-box"><img class="hide-on-error" src="static/brands/${esc(b.id)}.png" alt=""><b>${esc(b.name)}</b></span>
+        <span class="brand-name">${esc(b.name)}</span>
         ${b.disabled || b.tag ? `<span class="tag">${esc(b.disabled || b.tag)}</span>` : ''}</button>`,
     ).join('')}</div>
     <p class="mut wiz-note">Brand names and logos belong to their owners. LocalPaw is independent and is not endorsed by them.</p>`,
