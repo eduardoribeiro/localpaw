@@ -263,68 +263,115 @@ function plSummary(c) {
     <span class="mut dp-meta">${esc(c.last_seen ? relTime(c.last_seen) : 'never connected')}</span>`;
 }
 const PLCARDS = new Map();
-// A fountain's two switches. They are the same setting rows every device has: the name and what it does on
-// the left, the switch on the right, and the receipt of the last write under the shared rules.
-const PL_CONTROLS = [
-  {
-    key: 'pump',
-    reading: 'pump_on',
-    label: 'Pump',
-    desc: 'Moves the water. Turning it off stops the fountain until you turn it back on.',
-  },
-  { key: 'light', reading: 'light_on', label: 'Light', desc: "The fountain's light." },
-];
+// The drawer is built from the entities the server lists for the device (`petlibro.entities`): the same table and
+// the same state Home Assistant is announced from, so the two cannot show different things. Feeding is the exception:
+// Feed now and its portions have their own block below, because the button must never be repeated by accident.
+const PL_OWN_BLOCK = new Set(['feed_now', 'feed_portions']);
+const plEntities = c => ((c.petlibro || {}).entities || []).filter(e => !PL_OWN_BLOCK.has(e.key));
+const plSensors = c => plEntities(c).filter(e => !e.writable && /sensor$/.test(e.component));
+const plSettings = c => plEntities(c).filter(e => e.writable && e.component !== 'button');
+const plButtons = c => plEntities(c).filter(e => e.writable && e.component === 'button');
+// A setting is the same row every device has: the name on the left, the control on the right, and the receipt
+// of the last write under the shared rules.
+function plSettingRow(c, e) {
+  const id = String(c.id);
+  const dis = c.online ? '' : ' disabled';
+  const dom = 'pl-' + id.replace(/\W/g, '') + '-' + e.key.replace(/\W/g, '');
+  const attrs = `data-id="${esc(id)}" data-key="${esc(e.key)}"`;
+  let ctl;
+  let hint = '';
+  if (e.component === 'switch') {
+    ctl = `<label class="sw"><input type="checkbox" id="${dom}" ${e.value === true ? 'checked' : ''}${dis} data-change="petlibro-entity-switch" ${attrs}><span class="sl"></span></label>`;
+  } else if (e.component === 'select') {
+    const opts = (e.options || [])
+      .map(o => `<option ${String(o) === String(e.value) ? 'selected' : ''}>${esc(o)}</option>`)
+      .join('');
+    ctl = `<span class="cn"><select id="${dom}"${dis} data-change="petlibro-entity-select" ${attrs}>${opts}</select></span>`;
+  } else if (e.component === 'number') {
+    if (e.min != null && e.max != null)
+      hint = `${esc(e.min)} to ${esc(e.max)}${e.unit ? ' ' + esc(e.unit) : ''}`;
+    ctl = `<span class="cn"><input type="number" id="${dom}" class="inp-num"${dis} value="${esc(e.value ?? '')}" min="${esc(e.min)}" max="${esc(e.max)}" step="${esc(e.step || 1)}">
+      <button type="button" class="act set-btn"${dis} data-action="petlibro-entity-set" ${attrs}>Set</button></span>`;
+  } else {
+    ctl = `<span class="cn"><input type="text" id="${dom}"${dis} value="${esc(e.value ?? '')}" maxlength="${esc(e.max ?? 255)}">
+      <button type="button" class="act set-btn"${dis} data-action="petlibro-entity-set" ${attrs}>Set</button></span>`;
+  }
+  return `<div class="setrow"><div class="od-fill"><label class="t" for="${dom}">${esc(e.name)}</label>${hint ? `<div class="h"><span class="mut">${hint}</span></div>` : ''}</div>
+    <div class="ctl">${ctl}${receiptHtml(id, e.key)}</div></div>`;
+}
 function plControlsBlock(c) {
-  const readings = (c.petlibro || {}).readings || {};
-  if (c.category !== 'fountain') return '';
-  const rows = PL_CONTROLS.filter(k => typeof readings[k.reading] === 'boolean').map(k =>
-    settingRow(
-      c.id,
-      { key: k.key, name: k.label, component: 'switch', value: readings[k.reading] },
-      'petlibro',
-      { desc: k.desc, disabled: !c.online, change: 'petlibro-switch' },
-    ),
-  );
+  const rows = plSettings(c);
   if (!rows.length) return '';
-  return block('p' + c.id, 'Controls', rows.join(''), {
-    sub: c.online
-      ? 'The switch shows what the fountain reports, so it follows a moment after a command is accepted.'
-      : 'The fountain is not connected, so nothing is sent.',
-  });
+  const sub = c.online
+    ? 'A control shows what the device reports, so it follows a moment after a command is accepted.'
+    : 'The device is not connected, so nothing is sent.';
+  const part = (title, list, note) =>
+    list.length
+      ? block('p' + c.id, title, list.map(e => plSettingRow(c, e)).join(''), { sub: note })
+      : '';
+  return (
+    part(
+      'Controls',
+      rows.filter(e => e.category !== 'config'),
+      sub,
+    ) +
+    part(
+      'Settings',
+      rows.filter(e => e.category === 'config'),
+      '',
+    )
+  );
 }
 // What can be pressed on a Petlibro device: a feeder's Feed now, in the same Actions block as every device.
+function plButtonActions(c) {
+  return plButtons(c).map(e => ({
+    key: e.key,
+    name: e.name,
+    icon: 'bowl',
+    group: 'Maintenance',
+    disabled: !c.online,
+    attrs: `data-action="petlibro-entity-press" data-serial="${esc(c.id)}" data-key="${esc(e.key)}"`,
+  }));
+}
 function plActionList(c) {
   const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
-  if (c.category === 'feeder' && limit >= 1)
-    return [
-      {
-        key: 'feed_now',
-        name: 'Feed now',
-        icon: 'bowl',
-        group: 'Feeding',
-        primary: true,
-        disabled: !c.online,
-        attrs: `data-action="petlibro-feed" data-serial="${esc(c.id)}" data-control="feed_now"`,
-      },
-    ];
-  return [];
+  const feed =
+    c.category === 'feeder' && limit >= 1
+      ? [
+          {
+            key: 'feed_now',
+            name: 'Feed now',
+            icon: 'bowl',
+            group: 'Feeding',
+            primary: true,
+            disabled: !c.online,
+            attrs: `data-action="petlibro-feed" data-serial="${esc(c.id)}" data-control="feed_now"`,
+          },
+        ]
+      : [];
+  return [...feed, ...plButtonActions(c)];
 }
 function plActionsBlock(c) {
   const list = plActionList(c);
   if (!list.length) return '';
   const limit = ((c.petlibro || {}).feed_limit || 0) | 0;
+  const feeds = list.some(a => a.key === 'feed_now');
   const options = Array.from(
     { length: limit },
     (_, i) => `<option value="${i + 1}">${i + 1}</option>`,
   ).join('');
-  const extra = `<div class="setrow"><div class="od-fill"><label class="t" for="pl-por-${esc(c.id)}">Portions</label><div class="h">This model allows 1 to ${limit}.</div></div>
-      <div class="ctl"><select id="pl-por-${esc(c.id)}" data-feed-portions="${esc(c.id)}">${options}</select>${receiptHtml(c.id, 'feed_now')}</div></div>`;
-  const sub = c.online
-    ? 'It is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
-    : 'The feeder is not connected, so nothing is sent.';
+  const extra = feeds
+    ? `<div class="setrow"><div class="od-fill"><label class="t" for="pl-por-${esc(c.id)}">Portions</label><div class="h">This model allows 1 to ${limit}.</div></div>
+      <div class="ctl"><select id="pl-por-${esc(c.id)}" data-feed-portions="${esc(c.id)}">${options}</select>${receiptHtml(c.id, 'feed_now')}</div></div>`
+    : '';
+  const sub = !c.online
+    ? 'The device is not connected, so nothing is sent.'
+    : feeds
+      ? 'Feeding is sent once and never repeated: if nothing is confirmed, check the bowl before asking again.'
+      : '';
   return actionsBlock({ id: 'p' + c.id, actions: list }, { note: '', sub }).replace(
     '<span class="cmd-out mut"></span>',
-    extra,
+    extra + '<span class="cmd-out mut"></span>',
   );
 }
 // A Petlibro device's recent readings from the shared history (LPW-16). Fetched at most once a minute per device
@@ -374,25 +421,40 @@ function plBody(c) {
   ];
   const readings = Object.entries(p.readings || {});
   const note = `<div class="banner" data-k="exp">${icon('info')}<div><b>Experimental.</b> Petlibro support is written from another project's notes and checked so far on one Dockstream 2 Cordless. Expect gaps.</div></div>`;
+  const sensors = plSensors(c);
   const state = block(
     id,
     'State',
-    readings.length
-      ? `<div class="stats">${readings
+    sensors.length
+      ? `<div class="stats">${sensors
+          .map(e =>
+            statTile(e.name, fmtEntityValue(e), 'From the device report', {
+              unknown: e.value === null || e.value === undefined,
+              long: String(e.value).length > 12,
+            }),
+          )
+          .join('')}</div>`
+      : '<p class="sub">Nothing yet. It reports a few seconds after it connects.</p>',
+  );
+  const raw = readings.length
+    ? block(
+        id,
+        'Raw readings',
+        `<div class="stats">${readings
           .map(([k, v]) =>
             statTile(
               k,
               v === null || v === undefined ? 'Unknown' : esc(v),
-              'From the device report',
+              'As the device sent it',
               {
                 unknown: v === null || v === undefined,
                 long: String(v).length > 12,
               },
             ),
           )
-          .join('')}</div>`
-      : '<p class="sub">Nothing yet. It reports a few seconds after it connects.</p>',
-  );
+          .join('')}</div>`,
+      )
+    : '';
   return withTabs(
     String(c.id),
     `<!--tab:overview-->${note}
@@ -402,6 +464,7 @@ function plBody(c) {
     ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
     <!--tab:settings-->${plControlsBlock(c)}
     <!--tab:advanced-->${advancedBanner()}
+    ${raw}
     ${dangerZone(id, {
       title: 'Forget ' + c.name,
       text: 'Removes it and the login LocalPaw learned for it, so the device is refused until you add it again. Kept history stays.',
@@ -411,32 +474,52 @@ function plBody(c) {
     false,
   );
 }
-// The fountain's switches go through the same change handler shape as every device's: ask first for the one
-// that stops something, send, then let the shared receipt follow the command.
-onChange('petlibro-switch', async el => {
-  const serial = el.dataset.id;
-  const control = el.dataset.key;
+// A Petlibro entity is changed through one endpoint that applies Home Assistant's own rules, so a value the device
+// would refuse is refused here with the same words. Returns whether it was accepted.
+async function plSetEntity(serial, key, value) {
+  const r = await api('petlibro/entity', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serial, key, value }),
+  });
+  if (!r || r.error || r.state === 'rejected') {
+    toast('Error: ' + ((r && (r.error || r.detail)) || 'no answer from LocalPaw'));
+    return false;
+  }
+  toast(r.request_id ? 'Sent to the device' : r.detail || 'Saved');
+  if (r.request_id) watchReceipt(serial, key, r);
+  return true;
+}
+onChange('petlibro-entity-switch', async el => {
+  const { id, key } = el.dataset;
   const on = el.checked;
   if (
-    control === 'pump' &&
+    key === 'pump_on' &&
     !on &&
     !confirm('Stop the pump? The fountain stops moving water until you turn it back on.')
   ) {
     el.checked = true;
     return;
   }
-  const r = await api('petlibro/command', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ serial, control, on }),
-  });
-  if (!r || r.error || !r.request_id) {
-    el.checked = !on;
-    toast('Error: ' + ((r && r.error) || 'no answer from LocalPaw'));
+  if (!(await plSetEntity(id, key, on))) el.checked = !on;
+});
+onChange('petlibro-entity-select', async el => {
+  await plSetEntity(el.dataset.id, el.dataset.key, el.value);
+});
+onAction('petlibro-entity-set', async el => {
+  const input = el.closest('.cn').querySelector('input');
+  if (input.value === '') return toast('Enter a value first');
+  await plSetEntity(
+    el.dataset.id,
+    el.dataset.key,
+    input.type === 'number' ? Number(input.value) : input.value,
+  );
+});
+onAction('petlibro-entity-press', async el => {
+  const { serial, key } = el.dataset;
+  if (key === 'reset_filter' && !confirm('Reset the filter? Do this only after fitting a new one.'))
     return;
-  }
-  toast('Sent to the device');
-  watchReceipt(serial, control, r);
+  await plSetEntity(serial, key, true);
 });
 onAction('petlibro-feed', async el => {
   const serial = el.dataset.serial;

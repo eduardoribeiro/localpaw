@@ -41,10 +41,12 @@ def test_a_petlibro_drawer_uses_the_same_blocks_in_the_same_order_as_every_devic
         assert private not in body.replace("label: 'Forget this device'", "")
 
 
-def test_a_fountains_pump_and_light_are_the_same_switch_rows_as_every_devices_settings():
-    block = _fn("plControlsBlock")
-    assert "settingRow(" in block and "component: 'switch'" in block and "change: 'petlibro-switch'" in block
-    assert "typeof readings[k.reading] === 'boolean'" in block and "disabled: !c.online" in block
+def test_a_petlibro_setting_is_the_same_row_every_devices_settings_are_with_the_shared_receipt():
+    block, row = _fn("plControlsBlock"), _fn("plSettingRow")
+    assert "plSettingRow(" in block and "'Controls'" in block and "'Settings'" in block
+    for part in ('class="setrow"', 'class="ctl"', "receiptHtml(id, e.key)", 'data-change="petlibro-entity-switch"',
+                 "const dis = c.online"):
+        assert part in row, part
     # no button stands in for a switch
     assert "petlibro-control" not in DEVICES and "Turn pump" not in DEVICES
 

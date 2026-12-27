@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, migration, plans, protocol
+from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, ha, migration, plans, protocol
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -299,4 +299,42 @@ async def api_petlibro_migration(request: web.Request) -> web.Response:
             body["file"] if wrapped else body, apply_to, overwrite_plans=bool(body.get("overwrite_plans")) if wrapped else False,
             link_pets=bool(body.get("link_pets")) if wrapped else False))
     except migration.MigrationError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
+async def api_petlibro_entity(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/entity {serial, key, value}`: change one of a device's entities as Home Assistant would.
+
+    `key` is the entity's key (`volume`, `flow_mode`, `mark_cleaned`, ...) and `value` what its component takes: a
+    boolean for a switch, a number or a text for the others, anything for a button. It runs through the same parsers
+    and the same command path as a Home Assistant command, so a value the device would be refused is refused here
+    too; the answer is the receipt, 200 whatever it says, 400 only for a malformed request.
+    """
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    body = await _body(request)
+    serial = str((body or {}).get("serial") or "").strip()
+    key = str((body or {}).get("key") or "")
+    dev = next((d for d in runtime.devices() if d["serial"] == serial), None)
+    if body is None or dev is None or "value" not in body:
+        return web.json_response({"error": "expected {serial, key, value} for an enrolled device"}, status=400)
+    model = dev.get("model") or ""
+    entity = ha.entities_for(model).get(key)
+    control = ha.control_for(key)
+    if entity is None or not control:
+        return web.json_response({"error": f"{key!r} is not a setting of this device"}, status=400)
+    value = body["value"]
+    if entity[0] == "switch":
+        word = "ON" if value is True else "OFF" if value is False else ""
+    elif entity[0] == "button":
+        word = "PRESS"
+    else:
+        word = "" if isinstance(value, (bool, dict, list)) or value is None else str(value).strip()
+    parsed = ha.parse_control(control, word) if word else None
+    if parsed is None:
+        return web.json_response({"error": f"that is not a value {entity[1]!r} accepts"}, status=400)
+    try:
+        return web.json_response(await runtime.command(serial, control, parsed))
+    except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
