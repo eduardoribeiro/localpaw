@@ -12,6 +12,10 @@ import {
 } from './entities.js';
 import { fmtEntityValue } from './format.js';
 import { canPlan, planHtml, loadPlan } from './petlibro-plan.js';
+import {
+  timelineHtml as plTimelineHtml,
+  loadTimeline as loadPlTimeline,
+} from './petlibro-timeline.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
@@ -159,6 +163,7 @@ async function loadDevices() {
     loadPlHistory(c);
     loadPlPets(c);
     loadPlan(c);
+    loadPlTimeline(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -229,6 +234,7 @@ onToggle('pl-panel', el => {
   loadPlHistory(c);
   loadPlPets(c);
   loadPlan(c);
+  loadPlTimeline(c);
 });
 onToggle('acc-panel', el => {
   const id = Number(el.dataset.id);
@@ -518,7 +524,8 @@ function plBody(c) {
       label: 'Forget this device',
       attrs: `data-action="petlibro-forget" data-serial="${esc(c.id)}"`,
     })}`,
-    false,
+    true,
+    plTimelineHtml(c),
   );
 }
 // A Petlibro entity is changed through one endpoint that applies Home Assistant's own rules, so a value the device
@@ -675,7 +682,7 @@ function timelineTab(id) {
   return `<div class="tl-slot" data-tl-device="${esc(id)}"></div>`;
 }
 
-function withTabs(id, html, hasTimeline) {
+function withTabs(id, html, hasTimeline, timelineBody) {
   const parts = splitTabs(html);
   const avail = TABS.filter(([k]) => (k === 'timeline' ? hasTimeline : (parts[k] || '').trim()));
   let tab = tabOf(id);
@@ -686,7 +693,7 @@ function withTabs(id, html, hasTimeline) {
         `<button type="button" role="tab" id="dtab-${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}" aria-controls="dtabpanel" tabindex="${k === tab ? 0 : -1}" data-action="drawer-tab" data-tab="${k}">${label}</button>`,
     )
     .join('')}</div>`;
-  const body = tab === 'timeline' ? timelineTab(id) : parts[tab] || '';
+  const body = tab === 'timeline' ? (timelineBody ?? timelineTab(id)) : parts[tab] || '';
   return (
     bar +
     `<div class="dtab-body" id="dtabpanel" role="tabpanel" aria-labelledby="dtab-${tab}">${body}</div>`
@@ -718,6 +725,7 @@ onAction('drawer-tab', el => {
         loadPlHistory(c);
         loadPlPets(c);
         loadPlan(c);
+        loadPlTimeline(c);
       }
     } else paintPanelBody(Number(panel.dataset.id));
   };

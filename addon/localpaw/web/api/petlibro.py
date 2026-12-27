@@ -338,3 +338,16 @@ async def api_petlibro_entity(request: web.Request) -> web.Response:
         return web.json_response(await runtime.command(serial, control, parsed))
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
+
+
+async def api_petlibro_timeline(request: web.Request) -> web.Response:
+    """`GET /api/petlibro/timeline?serial=&date=YYYY-MM-DD`: one local day of a device's drinks and the dispenses a feeder
+    reported, newest first (today when no date). As the device reported it; never a count."""
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    try:
+        return web.json_response(runtime.timeline(request.query.get("serial", "").strip(),
+                                                  request.query.get("date", "").strip() or None))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)

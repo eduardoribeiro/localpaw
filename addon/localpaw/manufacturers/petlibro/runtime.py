@@ -11,13 +11,14 @@ import logging
 import os
 import urllib.request
 import time
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import time as dtime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    audio, conditions, device_settings, display_library, drinks, families, history, maintenance, migration, plans, protocol,
+    audio, conditions, device_settings, display_library, drinks, families, feeds, history, maintenance, migration, plans, protocol,
     water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
@@ -99,6 +100,9 @@ class PetlibroRuntime:
         self.service.on_readings = self._sample
         #: Finished drinks (`water_cap.Tracker`), kept so today's and yesterday's water can be summed.
         self.drinks = drinks.DrinkLog(f"{data_dir}/petlibro_drinks.json")
+        #: The dispenses a feeder reported, as it reported them, for the panel's Timeline (LPW-221). Never counted.
+        self.feeds = feeds.FeedLog(f"{data_dir}/petlibro_feeds.json")
+        self.service.on_feed = lambda serial, fresh: self.feeds.record(serial, fresh, time.time())
         self.service.on_drink = self._drink
         #: The plan a feeder holds is known only once it acknowledged the one stored here (LPW-110), so a clock
         #: correction can tell which meals a jump would skip or repeat.
@@ -363,6 +367,32 @@ class PetlibroRuntime:
                 "history_id": self.history_ids.known(serial),
             })
         return out
+
+    def timeline(self, serial: str, day: str | None = None, now: float | None = None) -> dict[str, Any]:
+        """One local day of what a device did, newest first: its drinks (with the pet when the tag is a pet's) and the
+        dispenses a feeder reported. The day is cut at LOCAL midnight in the zone the add-on resolved, the end of it the next
+        midnight localized, never `start + 86400`. Raises `ValueError` for a device that is not enrolled or a bad date."""
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        now = time.time() if now is None else now
+        try:
+            date = datetime.fromisoformat(day).date() if day else datetime.fromtimestamp(now, self.tz).date()
+        except ValueError as exc:
+            raise ValueError("the date is YYYY-MM-DD") from exc
+        start = datetime.combine(date, dtime.min, tzinfo=self.tz).timestamp()
+        end = datetime.combine(date + timedelta(days=1), dtime.min, tzinfo=self.tz).timestamp()
+        events: list[dict[str, Any]] = []
+        for drink in self.drinks.between(serial, start, end):
+            pet = self.pet_tags.get(drink["tag"]) if drink["tag"] else None
+            events.append({"kind": "drink", "ts": drink["ts"], "ml": drink["ml"], "seconds": drink["seconds"],
+                           "pet": pet["name"] if pet else None, "tag": None if pet else drink["tag"]})
+        for feed in self.feeds.between(serial, start, end):
+            events.append({"kind": "feed", **feed})
+        events.sort(key=lambda e: e["ts"], reverse=True)
+        return {"serial": serial, "date": date.isoformat(), "timezone": self.tz_label, "events": events,
+                "note": "As the device reported it, filed when LocalPaw heard it. Not a count."}
 
     def pets(self, now: float | None = None) -> dict[str, Any]:
         """Who drank, per fountain: each tag seen with its pet (when a pet owns the tag), today's and the last seven days'
