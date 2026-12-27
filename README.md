@@ -365,6 +365,12 @@ and device research:
 - **[RobertD502/home-assistant-petkit](https://github.com/RobertD502/home-assistant-petkit)**
   (MIT) — an additional cloud integration used as a reference for supported device capabilities.
 - **[aavdberg/ha-petkit](https://github.com/aavdberg/ha-petkit)** (MIT) — the Bluetooth accessories.
+- **[smcneece/petlibro-local](https://github.com/smcneece/petlibro-local)** (MIT) — the Petlibro support: the MQTT message
+  shapes, the feeding plan and clock rules, the display, the upkeep and alert behaviour and the migration path all follow what
+  this project learned on real feeders and fountains, and it credits its own contributors (rgnv, gianlucariccobono, MikeFez, vggonz).
+- **[jjjonesjr33/petlibro](https://github.com/jjjonesjr33/petlibro)** (GPL-3.0) and
+  **[Dr-Crow/plaf203](https://github.com/Dr-Crow/plaf203)** (MIT) — read for Petlibro field names and models; facts only, no
+  code taken (`docs/protocols/petlibro.md`).
 - **[slespersen/PetkitW5BLEMQTT](https://github.com/slespersen/PetkitW5BLEMQTT)** (MIT) — the W5 BLE command set (`cmd 220` as `[power, mode]`, the `cmd 221` settings block); read for comparison, no code copied.
   It reaches a fountain the other way round, straight from Home Assistant instead of through a
   relay, which means every command layout in it has been exercised on real hardware. Its CTW3 work
