@@ -139,6 +139,21 @@ class _LocalRepublisher:
             await client.publish(topic, payload)
 
 
+def _petlibro_external_broker(config: Any) -> dict[str, Any] | None:
+    """The broker Petlibro devices already use, when the owner says so (LPW-15); None means LocalPaw runs its own.
+
+    A named host wins over Home Assistant's broker, so a standalone install can point anywhere.
+    """
+    if config.petlibro_broker_host:
+        return {"host": config.petlibro_broker_host, "port": config.petlibro_broker_port,
+                "username": config.petlibro_broker_username, "password": config.petlibro_broker_password,
+                "tls": config.petlibro_broker_tls}
+    if config.petlibro_use_ha_broker and config.ha_mqtt_host:
+        return {"host": config.ha_mqtt_host, "port": config.ha_mqtt_port, "username": config.ha_mqtt_user,
+                "password": config.ha_mqtt_pass, "tls": False}
+    return None
+
+
 async def _on_state_report(ha_publisher: HAPublisher, device: Device, body: dict) -> None:
     """Mirror a freshly parsed state report into HA.
 
@@ -280,6 +295,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     # One notification layer for every manufacturer (ADR-0019); it says nothing until a channel is configured.
     notifier = Notifier(f"{config.data_dir}/notifications.json")
     petlibro.attach_notifier(notifier)
+    petlibro.external = _petlibro_external_broker(config)
     petlibro.audio_base = petlibro_audio.base_of(config.api_url)
     petlibro.attach_pets(pet_registry)
 

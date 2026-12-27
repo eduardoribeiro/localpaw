@@ -87,6 +87,29 @@ configuration:
     description: >-
       The time zone Petlibro devices set their clocks to, as an IANA name such as Europe/Lisbon. Leave empty
       to use Home Assistant's own time zone.
+  petlibro_use_ha_broker:
+    name: "Petlibro: use Home Assistant's MQTT broker"
+    description: >-
+      The Petlibro devices already reach the broker Home Assistant uses (Mosquitto). LocalPaw joins it as a client
+      instead of running its own, so there is no port to map and no router redirect. The broker must let LocalPaw's
+      user read dl/# and publish to the devices' topics. Off by default.
+  petlibro_broker_host:
+    name: "Petlibro: another existing broker"
+    description: >-
+      The address of a broker your Petlibro devices already use, when it is not Home Assistant's. Empty means
+      LocalPaw runs its own. Used with the port, user, password and TLS options below.
+  petlibro_broker_port:
+    name: "Petlibro: that broker's port"
+    description: 1883 unless you changed it.
+  petlibro_broker_username:
+    name: "Petlibro: that broker's user"
+    description: A user that may read dl/# and publish to the devices' topics.
+  petlibro_broker_password:
+    name: "Petlibro: that broker's password"
+    description: The password of that user.
+  petlibro_broker_tls:
+    name: "Petlibro: that broker uses TLS"
+    description: Turn on if the broker is reached over TLS. The certificate is not verified.
   ble_proxy_port:
     name: Bluetooth proxy port
     description: The ESPHome API port of that proxy. 6053 unless you changed it.

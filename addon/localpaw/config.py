@@ -385,6 +385,15 @@ class Config:
     petlibro_enabled: bool = False
     petlibro_port: int = 18830
     petlibro_timezone: str = ""
+    # Existing-broker mode (LPW-15): the devices already reach a broker of yours, and LocalPaw joins it as a client instead of
+    # running its own. `petlibro_use_ha_broker` uses the broker Home Assistant gave LocalPaw (usually Mosquitto);
+    # `petlibro_broker_host` names any other. With neither, LocalPaw runs its own broker on `petlibro_port`.
+    petlibro_use_ha_broker: bool = False
+    petlibro_broker_host: str = ""
+    petlibro_broker_port: int = 1883
+    petlibro_broker_username: str = ""
+    petlibro_broker_password: str = ""
+    petlibro_broker_tls: bool = False
 
     @property
     def capture_dir(self) -> str:
@@ -588,6 +597,12 @@ class Config:
         c.petlibro_enabled = _opt_bool(opts, "petlibro_enabled", c.petlibro_enabled)
         c.petlibro_port = _opt_int(opts, "petlibro_port", c.petlibro_port)
         c.petlibro_timezone = str(opts.get("petlibro_timezone") or "").strip()
+        c.petlibro_use_ha_broker = _opt_bool(opts, "petlibro_use_ha_broker", c.petlibro_use_ha_broker)
+        c.petlibro_broker_host = str(opts.get("petlibro_broker_host") or "").strip()
+        c.petlibro_broker_port = _opt_int(opts, "petlibro_broker_port", c.petlibro_broker_port)
+        c.petlibro_broker_username = str(opts.get("petlibro_broker_username") or "").strip()
+        c.petlibro_broker_password = str(opts.get("petlibro_broker_password") or "")
+        c.petlibro_broker_tls = _opt_bool(opts, "petlibro_broker_tls", c.petlibro_broker_tls)
 
         # `capture` and every `proxy_*` key are deliberately NOT read from the
         # options file: they are debugging switches you flip while watching a

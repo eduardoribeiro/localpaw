@@ -72,7 +72,8 @@ class Policy:
     def credentials(self, serial: str) -> tuple[str, str] | None:
         """The device's own learned username and password, for proxy mode's upstream login. Never log or return it."""
         cred = self._devices.get(serial)
-        return (cred["username"], cred["password"]) if cred else None
+        # A device enrolled through an existing broker (`enrol_seen`) has none: that broker authenticated it, not us.
+        return (cred["username"], cred["password"]) if cred and cred["username"] else None
 
     def forget(self, serial: str) -> bool:
         """Remove a device and its learned credentials. The only way a credential ever changes."""
@@ -97,6 +98,21 @@ class Policy:
         self._window = (serial, self._clock() + granted)
         log.info("Petlibro enrolment open for %s for %.0f s", serial, granted)
         return granted
+
+    def enrol_seen(self, serial: str) -> bool:
+        """Existing-broker mode: the owner's broker already authenticated the device, so there is no credential to learn
+        and the only gate is the enrolment window. True when `serial` is enrolled (already, or by this message, which
+        needs the window to be open for exactly this serial); False for anyone else, whose message is then ignored."""
+        if serial in self._devices:
+            return True
+        window = self.enrolment()
+        if protocol.model_for_serial(serial) is None or not (window["open"] and window["serial"] == serial):
+            return False
+        self._devices[serial] = {"username": "", "password": ""}
+        self._save()
+        self.close_enrolment()
+        log.info("Enrolled Petlibro device %s (existing broker)", serial)
+        return True
 
     def close_enrolment(self) -> None:
         self._window = None

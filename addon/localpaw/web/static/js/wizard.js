@@ -732,6 +732,13 @@ const plRedirectStep = {
   },
   render() {
     const p = PL || {};
+    if (p.mode === 'existing')
+      return `<p>LocalPaw is a client of the broker your Petlibro devices already use (<code>${esc((p.broker || {}).host || '')}:${esc((p.broker || {}).port || '')}</code>), so there is no port to map and nothing to redirect. ${p.listening ? 'It is connected to that broker.' : '<b>It is not connected to that broker yet</b>: check the address, user and password in the add-on options.'}</p>
+      <ol class="wiz-list">
+        <li>The device must already reach that broker as it does today (your DNS override or router rule for <code>mqtt.us.petlibro.com</code> stays as it is).</li>
+        <li>The broker's user for LocalPaw must be allowed to read <code>dl/#</code> and publish to the devices' <code>dl/…/sub</code> topics.</li>
+        <li>Next, give LocalPaw the device's serial number. It listens to that serial only, and only for a short time.</li>
+      </ol>`;
     return `<p>A Petlibro device dials <code>mqtt.us.petlibro.com</code> on port <b>1883</b>. LocalPaw listens on its own port, <b>${esc(p.port || 18830)}</b>, so the device's traffic has to be redirected there. LocalPaw never changes your router or DNS itself.</p>
       <ol class="wiz-list">
         <li><b>Remove the DNS override</b> that points <code>mqtt.us.petlibro.com</code> at Home Assistant. If the device and Home Assistant are on the same network, the device would otherwise talk straight to Home Assistant's port 1883 (the Mosquitto add-on) and never cross the router.</li>
@@ -811,7 +818,7 @@ const plConnectStep = {
     const left =
       PL && PL.enrolment && PL.enrolment.open ? Math.round(PL.enrolment.seconds_left) : 0;
     return `<p class="wiz-status" role="status">Waiting for ${esc(plSerial(d.pl_serial).toUpperCase())} to connect… ${left ? left + ' s left' : ''}</p>
-      <p class="mut">Power-cycle the device now if you have not. LocalPaw is listening on port ${esc((PL && PL.port) || 18830)} and will accept only this serial.</p>`;
+      <p class="mut">Power-cycle the device now if you have not. ${PL && PL.mode === 'existing' ? `LocalPaw is on the broker at ${esc((PL.broker || {}).host || '')} and will listen to only this serial.` : `LocalPaw is listening on port ${esc((PL && PL.port) || 18830)} and will accept only this serial.`}</p>`;
   },
   nav: w => [
     { label: 'Cancel', action: 'pl-cancel' },

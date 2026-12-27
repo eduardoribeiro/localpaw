@@ -120,6 +120,9 @@ class PetlibroRuntime:
         self.notifier: Any = None
         self._broker: Any = None
         self._door: Any = None
+        #: Existing-broker mode (LPW-15): `{host, port, username, password, tls}` of a broker the devices already use, or None
+        #: when LocalPaw runs its own. Set by the wiring before `run`; the password never leaves this object.
+        self.external: dict[str, Any] | None = None
         self.error = ""
 
     def attach_ha(self, exporter: Any, publisher: Any = None) -> None:
@@ -253,6 +256,9 @@ class PetlibroRuntime:
         Whatever goes wrong here ends this task with a logged reason and touches nothing else: the PetKit
         broker, the panel and the registries are other tasks and carry on.
         """
+        if self.external is not None:
+            await self._run_existing()
+            return
         clash = self._reserved.get(self.port)
         if clash or not 0 < self.port < 65536:
             self.error = (f"petlibro_port {self.port} is already used by {clash}; choose another"
@@ -286,6 +292,24 @@ class PetlibroRuntime:
             self._door = None
             await self._broker.shutdown()
             self._broker = None
+
+    async def _run_existing(self) -> None:
+        """Existing-broker mode: no broker, no port and no front door. LocalPaw is a client of the owner's broker, so
+        nothing changes for the devices and nothing LocalPaw does can restart a broker they are connected to. Which
+        devices are listened to is the enrolment window (`Policy.enrol_seen`), since that broker authenticated them."""
+        ext = self.external or {}
+        log.info("Petlibro enabled: joining the existing broker at %s:%s, devices' clocks follow %s",
+                 ext.get("host"), ext.get("port"), self.tz_label)
+        ticker = asyncio.create_task(self._ha_loop())
+        proxy = asyncio.create_task(self.upstream.supervise())
+        try:
+            await run_service(self.service, str(ext["host"]), int(ext["port"]), self.policy,
+                              username=str(ext.get("username") or ""), password=str(ext.get("password") or ""),
+                              tls=bool(ext.get("tls")), admit=self.policy.enrol_seen)
+        finally:
+            ticker.cancel()
+            proxy.cancel()
+            await asyncio.gather(proxy, return_exceptions=True)
 
     @staticmethod
     def _inner_port(broker: Any) -> int:
@@ -358,8 +382,12 @@ class PetlibroRuntime:
         return {"timezone": self.tz_label, "fountains": fountains}
 
     def view(self) -> dict[str, Any]:
+        existing = self.external is not None
         return {"enabled": self.enabled, "port": self.port, "timezone": self.tz_label,
-                "listening": self._broker is not None, "error": self.error,
+                # In existing-broker mode there is nothing of ours to listen on: it is whether the broker link is up.
+                "mode": "existing" if existing else "dedicated",
+                "broker": {"host": self.external["host"], "port": self.external["port"]} if existing else None,
+                "listening": self.service.connected if existing else self._broker is not None, "error": self.error,
                 "enrolment": self.policy.enrolment(), "devices": self.devices() if self.enabled else [],
                 "proxy": self.upstream.settings.view()}
 

@@ -132,6 +132,16 @@ def build_config(args: argparse.Namespace) -> Config:
     # Petlibro, for a standalone run: `LOCALPAW_PETLIBRO=1`, optionally `LOCALPAW_PETLIBRO_PORT` and `TZ`.
     if not config.petlibro_enabled:
         config.petlibro_enabled = os.environ.get("LOCALPAW_PETLIBRO", "").strip().lower() in ("1", "true", "yes")
+    # Existing-broker mode for a standalone run (LPW-15): LOCALPAW_PETLIBRO_BROKER_HOST, _PORT, _USERNAME, _PASSWORD, _TLS.
+    host = os.environ.get("LOCALPAW_PETLIBRO_BROKER_HOST", "").strip()
+    if host and not config.petlibro_broker_host:
+        config.petlibro_broker_host = host
+        broker_port = os.environ.get("LOCALPAW_PETLIBRO_BROKER_PORT", "").strip()
+        if broker_port.isdigit() and 0 < int(broker_port) < 65536:
+            config.petlibro_broker_port = int(broker_port)
+        config.petlibro_broker_username = os.environ.get("LOCALPAW_PETLIBRO_BROKER_USERNAME", "").strip()
+        config.petlibro_broker_password = os.environ.get("LOCALPAW_PETLIBRO_BROKER_PASSWORD", "")
+        config.petlibro_broker_tls = os.environ.get("LOCALPAW_PETLIBRO_BROKER_TLS", "").strip().lower() in ("1", "true", "yes")
     port = os.environ.get("LOCALPAW_PETLIBRO_PORT", "").strip()
     if port.isdigit() and 0 < int(port) < 65536:
         config.petlibro_port = int(port)
