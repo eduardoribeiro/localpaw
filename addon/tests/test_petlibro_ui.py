@@ -108,3 +108,23 @@ def test_a_fountain_with_a_tag_shows_who_drank_from_the_pets_endpoint_at_most_on
     assert "api('petlibro/pets')" in d and "'Who drank'" in d and "plHasTags(c)" in d
     assert "Date.now() - PL_PETS.at < 60000" in d, "the body repaints on every refresh"
     assert "esc(t.pet.name)" in d and "esc(t.tag)" in d, "names and tags are escaped, never injected"
+
+
+def test_the_feeding_plan_editor_keeps_a_draft_and_saving_never_changes_what_the_feeder_does():
+    p, d = js("petlibro-plan.js"), js("devices.js")
+    assert "import { canPlan, planHtml, loadPlan } from './petlibro-plan.js'" in d and "'Feeding plan'" in d
+    assert "api('petlibro/plan?serial='" in p and "method: 'PUT'" in p and "api('petlibro/plan/send'" in p
+    assert "st.draft" in p, "an edit lives in a draft, so the periodic repaint cannot wipe a half-typed row"
+    assert "not on the feeder until you send it" in p, "saving says it does not change the feeder"
+    assert "Send this plan to the feeder? It replaces the plan the feeder holds now" in p, "sending asks first"
+    assert "dirty || !plan.stored ? ' disabled'" in p, "an unsaved or empty plan cannot be sent"
+    assert "const busy = c.online ? '' : ' disabled'" in p, "nothing is sent to an offline feeder"
+
+
+def test_the_plan_editor_checks_a_meal_before_asking_and_escapes_what_it_shows():
+    p = js("petlibro-plan.js")
+    assert "Meal ${i + 1} needs a time." in p and "needs at least one day" in p
+    assert "esc(m.at)" in p and "esc(plan.timezone" in p and "esc(note)" in p
+    assert "MAX_MEALS = 24" in p
+    assert "limitOf(c)" in p, "the portions a meal may carry are the model's own range"
+    assert "api('petlibro/schedules'" in p and "skip: true, meal:" in p, "a single meal's next run can be skipped"

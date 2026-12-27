@@ -11,6 +11,7 @@ import {
   watchReceipt,
 } from './entities.js';
 import { fmtEntityValue } from './format.js';
+import { canPlan, planHtml, loadPlan } from './petlibro-plan.js';
 import { DEVLOG_REASONS } from './log.js';
 import { renderCards, applySelection, showSkeleton, whyDisabled } from './cards.js';
 import { mountTimeline, unmountTimeline } from './timeline.js';
@@ -157,6 +158,7 @@ async function loadDevices() {
     if (!typingIn(panel)) paintBody(panel, plBody(c));
     loadPlHistory(c);
     loadPlPets(c);
+    loadPlan(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -226,6 +228,7 @@ onToggle('pl-panel', el => {
   paintBody(el, plBody(c));
   loadPlHistory(c);
   loadPlPets(c);
+  loadPlan(c);
 });
 onToggle('acc-panel', el => {
   const id = Number(el.dataset.id);
@@ -505,7 +508,8 @@ function plBody(c) {
     ${block(id, 'Identity', `<dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}
     ${plHasTags(c) ? block(id, 'Who drank', `<div class="pl-pets">${plPetsHtml(c)}</div>`) : ''}
     ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
-    <!--tab:settings-->${plControlsBlock(c)}
+    <!--tab:settings-->${canPlan(c) ? block(id, 'Feeding plan', `<div class="pl-plan">${planHtml(c)}</div>`) : ''}
+    ${plControlsBlock(c)}
     <!--tab:advanced-->${advancedBanner()}
     ${raw}
     ${dangerZone(id, {
@@ -713,6 +717,7 @@ onAction('drawer-tab', el => {
         paintBody(panel, plBody(c));
         loadPlHistory(c);
         loadPlPets(c);
+        loadPlan(c);
       }
     } else paintPanelBody(Number(panel.dataset.id));
   };
