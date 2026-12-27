@@ -23,6 +23,12 @@ ACKED_EVENTS = {"GRAIN_OUTPUT_EVENT": ("execStep",), "WET_GRAIN_OUTPUT_EVENT": (
 #: its power and on a Granary by unplugging it (Petlibro Local, issues #23). The camera Granary, the Air and the Polar sent
 #: values that do not fit (2, then 1, then 3 within one boot), so they get no power reading at all.
 POWER_CONFIRMED_MODELS = frozenset({"PLAF301", "PLAF103"})
+#: "Backup battery low" is a reading at or under this percent (Petlibro Local's default; 0 reads as unknown there too).
+BACKUP_BATTERY_LOW_PERCENT = 20
+#: The `errorCode` an `ERROR_EVENT` carried when a pet blocked the food door from closing (`reported`: Petlibro Local
+#: issue #7, one capture; the door stayed open for minutes). It is the only code known to mean that, so any other
+#: (2048, the camera feeder's exposure data, arrives every half hour) says nothing about the door.
+DOOR_JAM_ERROR = 2032
 
 #: The Polar wet-food feeder is only watched (LPW-208): it runs plans LocalPaw cannot see, and its battery and power
 #: values (`powerType` 1, `electricQuantity` 0) match nothing understood, so they are not shown.
@@ -77,6 +83,8 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
         out["food_present"] = food
     if (door := _bool(attrs.get("barnDoorState"))) is not None:
         out["door_open"] = door
+        if not door:
+            out["door_jammed"] = False  # the door is confirmed closed, so whatever blocked it has gone
     if (battery := to_int(attrs.get("electricQuantity"), None)) is not None and 0 <= battery <= 100:
         out["battery_percent"] = battery
     if (power := to_int(attrs.get("powerType"), None)) is not None and not isinstance(attrs.get("powerType"), bool):
@@ -118,10 +126,28 @@ def derive(readings: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if isinstance(readings.get("food_present"), bool):
         out["low_food"] = not readings["food_present"]
+    battery = readings.get("battery_percent")
+    if isinstance(battery, int) and not isinstance(battery, bool):
+        out["battery_low"] = 0 < battery <= BACKUP_BATTERY_LOW_PERCENT
+    if isinstance(readings.get("door_open"), bool) and "door_jammed" not in readings:
+        out["door_jammed"] = False  # a feeder with a lid has the reading from its first report, not from its first jam
     if readings.get("_model") in POWER_CONFIRMED_MODELS and isinstance(readings.get("power_type"), int):
         out["on_battery"] = readings["power_type"] == 2
         out["on_ac_power"] = readings["power_type"] != 2
     return out
+
+
+def decode_error_event(event: dict[str, Any]) -> dict[str, Any]:
+    """An `ERROR_EVENT` (`reported`): code 2032 is a food door a pet is blocking; any other code is not read as one."""
+    return {"door_jammed": True} if to_int(event.get("errorCode"), None) == DOOR_JAM_ERROR else {}
+
+
+def decode_door_event(event: dict[str, Any]) -> dict[str, Any]:
+    """A `WAREHOUSE_DOOR_EVENT`: the lid opened or closed. A closed lid ends a jam, so the next one can be told apart."""
+    door = _bool(event.get("barnDoorState"))
+    if door is None:
+        return {}
+    return {"door_open": door, **({} if door else {"door_jammed": False})}
 
 
 def decode_wet_grain_output(event: dict[str, Any]) -> dict[str, Any]:

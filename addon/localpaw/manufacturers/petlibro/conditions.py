@@ -18,7 +18,11 @@ _READINGS: tuple[tuple[str, str, Severity, str, str], ...] = (
     ("desiccant_due", "desiccant_due", Severity.INFO, "Desiccant due", "desiccant pack needs replacing"),
     ("bowl_due", "bowl_due", Severity.INFO, "Bowl cleaning due", "food bowl needs cleaning"),
     ("housing_due", "housing_due", Severity.INFO, "Housing cleaning due", "housing needs cleaning"),
+    ("food_due", "food_refill_due", Severity.INFO, "Food refill due", "food tank has not been refilled in a while"),
     ("door_open", "door_open", Severity.INFO, "Food door open", "food door is open"),
+    ("door_jammed", "door_jammed", Severity.PROBLEM, "Food door jammed", "food door is jammed, something may be blocking it"),
+    ("battery_low", "battery_low", Severity.WARNING, "Backup battery low", "backup battery is low"),
+    ("on_battery", "on_battery", Severity.INFO, "On battery power", "has lost mains power and runs on its backup battery"),
 )
 
 

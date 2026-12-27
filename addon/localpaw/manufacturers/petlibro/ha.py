@@ -27,14 +27,18 @@ _SIGNAL: dict[str, Entity] = {
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
 _UPKEEP = (("desiccant", "Desiccant", "mdi:air-filter"), ("bowl", "Bowl cleaning", "mdi:bowl-outline"),
+           ("food", "Food refill", "mdi:food-variant"),
            ("housing", "Housing cleaning", "mdi:spray-bottle"))
 _UPKEEP_DONE = (("desiccant", "Desiccant replaced", "mdi:air-filter"), ("bowl", "Bowl cleaned", "mdi:bowl-outline"),
+                ("food", "Food tank filled", "mdi:food-variant"),
                 ("housing", "Housing cleaned", "mdi:spray-bottle"))
 _FEEDER: dict[str, Entity] = {
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
     "low_food": ("binary_sensor", "Low food", {"device_class": "problem", "icon": "mdi:food-off-outline"}),
     "door_open": ("binary_sensor", "Food door", {"device_class": "door"}),
+    "door_jammed": ("binary_sensor", "Food door jammed", {"device_class": "problem", "icon": "mdi:door-closed-lock"}),
+    "battery_low": ("binary_sensor", "Backup battery low", {"device_class": "battery"}),
     "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
     "on_battery": ("binary_sensor", "On battery power", {"device_class": "problem", "icon": "mdi:battery-alert"}),
     "next_meal": ("sensor", "Next meal", {"device_class": "timestamp", "icon": "mdi:clock-start"}),
@@ -48,6 +52,10 @@ _FEEDER: dict[str, Entity] = {
                                                    "entity_category": "config", "icon": "mdi:food-drumstick"}),
     "feed_now": ("button", "Feed now", {"icon": "mdi:food-drumstick"}),
     "send_plan": ("button", "Send feeding plan", {"entity_category": "config", "icon": "mdi:calendar-sync"}),
+    # Both need a plan stored here, so they appear once there is one: pausing sends the feeder an empty plan, and only
+    # a plan LocalPaw holds can be sent back.
+    "schedules_on": ("switch", "Run schedules", {"icon": "mdi:calendar-check"}),
+    "skip_next": ("switch", "Skip next feeding", {"icon": "mdi:calendar-remove"}),
     "volume": ("number", "Volume", {"min": 0, "max": 100, "step": 1, "mode": "slider", "icon": "mdi:volume-high",
                                     "entity_category": "config"}),
     "indicator_on": ("switch", "Indicator light", {"icon": "mdi:lightbulb"}),
@@ -152,15 +160,17 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
-               "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
+               "low_food", "door_open", "door_jammed", "battery_low", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                "display_text", "display_icon", "display_animation", "display_mode", "display_start", "display_end",
                "sound_mode", "sound_start", "sound_end",
+               "schedules_on", "skip_next",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
 
 #: The states key a switch is bound to, and the control name its command carries.
 CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
-              "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light"}
+              "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light",
+              "schedules_on": "run_schedules", "skip_next": "skip_next"}
 #: Entities that are written to and are not switches: states key -> control name (the same word).
 WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text": "display_text", "display_icon": "display_icon",
             "display_animation": "display_animation", "display_mode": "display_mode", "display_start": "display_start",
@@ -178,13 +188,18 @@ def _press(word: str) -> Any:
     return True if word == "PRESS" else None
 
 
+def _on_off(word: str) -> Any:
+    return {"ON": True, "OFF": False}.get(word.upper())
+
+
 def _portions(word: str) -> Any:
     return families.parse_portions(word)
 
 
 #: Feeding controls: control name -> parser of the payload. `feed_press` is the only way to feed from Home Assistant:
 #: it dispenses the portions last chosen, once per press, and is never retried or queued (see `Runtime.command`).
-ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": _press}
+ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": _press,
+           "run_schedules": _on_off, "skip_next": _on_off}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 

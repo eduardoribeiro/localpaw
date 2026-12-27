@@ -193,7 +193,8 @@ FEEDER = Family(
                                    remember=feeder.remembered)},
     unsupported={model: feeder.ALL_CONTROLS - feeder.CONTROLS_OF.get(model, frozenset())
                  for model in protocol.FEEDER_MODELS},
-    events={"GRAIN_OUTPUT_EVENT": feeder.decode_grain_output, "WET_GRAIN_OUTPUT_EVENT": feeder.decode_wet_grain_output},
+    events={"GRAIN_OUTPUT_EVENT": feeder.decode_grain_output, "WET_GRAIN_OUTPUT_EVENT": feeder.decode_wet_grain_output,
+            "ERROR_EVENT": feeder.decode_error_event, "WAREHOUSE_DOOR_EVENT": feeder.decode_door_event},
     acks=feeder.ACKED_EVENTS, sets_clock=True, observe_only=feeder.OBSERVE_ONLY, withheld=feeder.WITHHELD,
 )
 

@@ -33,6 +33,11 @@ first.
 - Also followed: sound hours (`feeder.py::_sound_hours`; LPW-106) follow its `_send_feeder_hours` in `devices.py` for the
   `sound` prefix (the message shape and the unwrapped `soundTimes` the vendor app was captured sending), and the
   display messages repeat `soundTimes` as its `_set_display_switch` does.
+- Also followed: Run schedules and Skip next feeding (`plans.py`, `runtime.py`; LPW-206) follow its `schedules_paused`
+  (a paused feeder is sent an empty plan while the stored plan is kept; `storage.py`, `devices.py::send_feeding_plans`)
+  and its per-plan `skipEndTime` (the end of the skipped run's local day, the vendor app's own rule;
+  `ha_mqtt.py::plan_skip_end_ms`), with LocalPaw's own checks added (a stored plan is required, a refused change is
+  undone, a repeated skip skips nothing more).
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and

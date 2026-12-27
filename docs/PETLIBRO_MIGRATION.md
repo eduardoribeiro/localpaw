@@ -12,7 +12,7 @@ side. Nothing here sends anything to a device.
 | Moves | How |
 |---|---|
 | Feeding plans | Read from `_feeding_plans` (UTC times and weekdays), converted to local meals in the zone it recorded (`_feeding_plans_tz`, else its `feeder_timezone`, else LocalPaw's own), and stored. **They are not sent**: press Send plan when you are ready. A plan already stored here is kept unless you ask to overwrite it. |
-| Upkeep | Filter life, cleaning interval and last cleaned (fountains); desiccant, bowl and housing intervals and last done (One RFID, Granary). |
+| Upkeep | Filter life, cleaning interval and last cleaned (fountains); desiccant, bowl, housing and food refill intervals and last done (One RFID, Granary). |
 | Pets and tags | Matched to LocalPaw's pets by name (ignoring case) and listed with their collar tag. Add `"link_pets": true` to the import and a matched pet gets the tag as a `petlibro` link, keeping the links it has. A pet is never created; one with no match is listed so you can add it. |
 | Devices | **Not copied.** A device is enrolled again here (the login is learned then), so nothing in `mqtt_user`/`mqtt_pass` is read into the report. |
 
