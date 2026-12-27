@@ -62,7 +62,8 @@ def test_each_model_has_only_its_own_controls():
     un = families.FEEDER.unsupported
     assert un["PLAF301"] == {"indicator_light", "buttons_lock"}
     assert un["PLAF103"] == un["PLAF203"] == {"display", "display_text", "display_icon", "display_animation", "display_mode",
-                                                "display_start", "display_end"}
+                                                "display_start", "display_end", "sound_mode", "sound_start",
+                                                "sound_end"}
     assert un["PLAF109"] == feeder.ALL_CONTROLS
     assert un["PLAF108"] == feeder.ALL_CONTROLS - {"indicator_light"}, "the Air has only its light"
 

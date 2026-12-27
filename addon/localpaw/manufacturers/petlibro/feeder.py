@@ -54,12 +54,14 @@ AIR_MODELS = frozenset({"PLAF108"})
 #: The controls a model has, from Petlibro Local's per-model notes (`reported`). The Polar has none of them, and the Air
 #: has only its light, sent with its schedule hours (`_air_light`).
 CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "display_icon", "display_animation",
-                                     "display_mode", "display_start", "display_end"}),
+                                     "display_mode", "display_start", "display_end",
+                                     "sound_mode", "sound_start", "sound_end"}),
                "PLAF108": frozenset({"indicator_light"}),
                "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
                "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
 ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock", "display_text", "display_icon",
-                          "display_animation", "display_mode", "display_start", "display_end"})
+                          "display_animation", "display_mode", "display_start", "display_end",
+                          "sound_mode", "sound_start", "sound_end"})
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -96,6 +98,13 @@ def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     for field, name in (("screenDisplayStartTime", "display_start"), ("screenDisplayEndTime", "display_end")):
         if dockstream._hhmm(attrs.get(field)) is not None:
             out[name] = attrs[field]
+    if (aging := to_int(attrs.get("soundAgingType"), None)) in (1, 2) and not isinstance(attrs.get("soundAgingType"), bool):
+        out["sound_aging"] = aging
+    for field, name in (("soundStartTime", "sound_start"), ("soundEndTime", "sound_end")):
+        if dockstream._hhmm(attrs.get(field)) is not None:
+            out[name] = attrs[field]
+    if (minutes := to_int(attrs.get("soundTimes"), None)) is not None and not isinstance(attrs.get("soundTimes"), bool):
+        out["sound_times"] = minutes
     if isinstance(attrs.get("audioUrl"), str):
         out["audio_url"] = attrs["audioUrl"]
     for field, name in (("lightingStartTime", "light_start"), ("lightingEndTime", "light_end")):
@@ -320,9 +329,65 @@ def _display_hours(readings: dict[str, Any], msg_id: str, *, mode: str | None = 
         "screenDisplayEndTimeUtc": dockstream._to_utc(end, tz), "screenDisplayInterval": display.TEXT_INTERVAL}
     if isinstance(readings.get("audio_url"), str) and readings["audio_url"]:
         fields["audioUrl"] = readings["audio_url"]
+    # The vendor app's display messages also carry the sound window (`soundTimes`), so it is repeated from what is known
+    # rather than left out for the feeder to reset (Petlibro Local does the same).
+    if (sound := _sound_times(readings)) is not None:
+        fields["soundTimes"] = sound
     off = protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=False, **fields)
     on = protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, screenDisplaySwitch=True, **fields)
     return display.Burst((off, on), 1.0)
+
+
+def _minutes_between(start: str, end: str) -> int:
+    """End minus start in minutes WITHOUT wrapping past midnight: the vendor app's `soundTimes` is exactly this (observed
+    by Petlibro Local: 11:51 to 00:51 was sent as -660, 08:51 to 01:51 as -420)."""
+    (sh, sm), (eh, em) = dockstream._hhmm(start) or (0, 0), dockstream._hhmm(end) or (0, 0)
+    return (eh * 60 + em) - (sh * 60 + sm)
+
+
+def _sound_times(readings: dict[str, Any]) -> int | None:
+    """The sound window as `soundTimes`, from the hours LocalPaw or the feeder last gave, else what the feeder last said."""
+    if dockstream._hhmm(readings.get("sound_start")) and dockstream._hhmm(readings.get("sound_end")):
+        return _minutes_between(readings["sound_start"], readings["sound_end"])
+    times = readings.get("sound_times")
+    return times if isinstance(times, int) and not isinstance(times, bool) else None
+
+
+def _sound_hours(readings: dict[str, Any], msg_id: str, *, mode: str | None = None, start: str | None = None,
+                 end: str | None = None) -> bytes:
+    """The One RFID's sound hours, in the one message the vendor app sent (`reported`: Petlibro Local, 2026-10-09):
+    `soundSwitch` on, the aging type (1 all day, 2 custom), both times with their UTC twins, and `soundTimes`. The times
+    are sent for All day too, as the app does, and the feeder's own `audioUrl` is repeated so a custom sound survives."""
+    aging = {ALL_DAY: 1, CUSTOM_HOURS: 2}.get(mode) if mode else readings.get("sound_aging", 1)
+    start = start or readings.get("sound_start") or DEFAULT_DISPLAY_START
+    end = end or readings.get("sound_end") or DEFAULT_DISPLAY_END
+    tz = readings.get("_tz")
+    fields: dict[str, Any] = {
+        "soundSwitch": True, "soundAgingType": aging, "soundStartTime": start,
+        "soundStartTimeUtc": dockstream._to_utc(start, tz), "soundEndTime": end,
+        "soundEndTimeUtc": dockstream._to_utc(end, tz), "soundTimes": _minutes_between(start, end)}
+    if isinstance(readings.get("audio_url"), str) and readings["audio_url"]:
+        fields["audioUrl"] = readings["audio_url"]
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, **fields)
+
+
+def set_sound_mode(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Sound hours: all day, or between the start and end below."""
+    if value not in HOURS_MODES:
+        raise protocol.Refused("the sound hours are All day or Custom hours")
+    return _sound_hours(readings, msg_id, mode=str(value))
+
+
+def set_sound_start(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    if dockstream._hhmm(value) is None:
+        raise protocol.Refused("a time is HH:MM")
+    return _sound_hours(readings, msg_id, start=str(value))
+
+
+def set_sound_end(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    if dockstream._hhmm(value) is None:
+        raise protocol.Refused("a time is HH:MM")
+    return _sound_hours(readings, msg_id, end=str(value))
 
 
 def set_display_mode(value: Any, msg_id: str, readings: dict[str, Any]) -> display.Burst:
@@ -354,6 +419,10 @@ def remembered(control: str, value: Any) -> dict[str, Any]:
         return {"display_start": str(value)}
     if control == "display_end":
         return {"display_end": str(value)}
+    if control == "sound_mode":
+        return {"sound_aging": 2 if value == CUSTOM_HOURS else 1}
+    if control in ("sound_start", "sound_end"):
+        return {control: str(value)}
     shown = {"display_text": "", "display_icon": display.NO_ICON, "display_animation": display.NO_ANIMATION}
     shown[control] = str(value)
     return shown
