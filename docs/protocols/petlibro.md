@@ -216,3 +216,45 @@ an empty list is refused unless asked for, since it would erase the feeder's sch
 The sender, its receipt, the panel confirmation and the daylight-saving re-send remain in LPW-104, hardware-gated,
 and never send to a real feeder without the owner's go-ahead. Still unknown: whether the id is needed, what a feeder
 answers to a malformed item, and the Granary's behaviour (the source documents the One RFID and the Polar).
+
+## Names from two other projects (`reported`, LPW-156)
+
+Read on 2026-12-28; **facts only, no code taken**, and nothing was tested against Petlibro's cloud (LocalPaw never contacts it).
+Both are public references, and neither speaks the local MQTT protocol this document describes:
+
+- [jjjonesjr33/petlibro](https://github.com/jjjonesjr33/petlibro) (GPL-3.0, commit `132e68d`) is a Home Assistant integration
+  over Petlibro's **cloud** HTTP API; `docs/api-documentation.md` lists the fields it reads. The cloud and the device
+  messages share many names (`surplusGrain`, `barnDoorState`, `powerType`, `electricQuantity`, `lightSwitch`,
+  `screenDisplaySwitch`, `disableHardwareButton` are the same on both), but not all, so every name below is a **candidate**
+  to look for in a feeder's own reports, not something to send.
+- [Dr-Crow/plaf203](https://github.com/Dr-Crow/plaf203) (MIT, commit `f3a1633`) is a firmware dump and boot-sequence
+  exploration of the PLAF203 camera feeder. It has **no protocol knowledge we can use**: it documents a root-access method and
+  a serial command for the motor, neither of which LocalPaw will use. One fact is worth keeping: that feeder runs
+  **Tuya's IPC stack** (`start_tuya_ipc.sh`, a Tuya config), which matters for the Tuya work, not for this one.
+
+### Fields the first project reads that LocalPaw does not yet know
+
+| Field (cloud) | Meaning there | What it could give us | Local equivalent |
+|---|---|---|---|
+| `barnDoorError` | door obstruction (bool) | the door-jam reading without waiting for `ERROR_EVENT` 2032 | not seen locally; look in a feeder's attribute report |
+| `exceptionMessage` | text such as `Rotor stuck`, `Calibration error` | a named feeder fault | not seen locally; `ERROR_EVENT` carries only a code |
+| `runningState` | `IDLE` or `RUNNING` | whether the feeder is dispensing | we use `GRAIN_OUTPUT_EVENT` steps |
+| `batteryState` | `low`, `normal` | a low-battery flag from the feeder itself | not seen locally; ours is `electricQuantity` at 20% or under |
+| `powerState` | `USING`, `CHARGING`, `CHARGED` | charge state | not seen locally; `powerType` only |
+| `unitType` | the app's unit: 1 cup, 2 oz, 3 g, 4 mL | the owner's food or water unit | ours is chosen in LocalPaw (ADR-0017) |
+| `childLockSwitch` | child lock | a lock on the Luma litter box and others | not seen locally |
+| `enableLowBatteryNotice`, `enablePowerChangeNotice`, `enableReGrainNotice` | the app's alert switches | nothing: they steer the app's push notices, not the device | not applicable |
+| `todayFeedingTimes`, `todayFeedingQuantity`, `todayEatingTimes` | day totals | none: LocalPaw counts from its own history | not applicable |
+| `useWaterType` 0 constant, 1 intermittent, 2 **sensed**; `useWaterInterval`, `useWaterDuration`, `sensingWaterDuration` | the fountain's flow mode | a third mode, **sensed**, which our Flow mode select does not offer | `waterStopSwitch`, already read |
+
+### Models the first project lists that LocalPaw does not support
+
+| Model | Notes there | State here |
+|---|---|---|
+| **Granary 2 Vision (PLAF205)** | camera feeder with a free-feeding ("Smart Feed") mode (`feedingMode` `FREE` or `PLAN`), `bowlMode` single or dual, left and right bowl weights in grams, `portionToGramRatio`, `autoFeedMaxWeight`, radar and human detection | not supported; no serial prefix known |
+| **Space Smart Feeder** | its own feeder class | not supported; no serial prefix or product code known |
+| **Luma Smart Litter Box (PLLB001)** | the product code is on its class | not supported; Petlibro Local has a Luma module too |
+| Dockstream 2 Smart Fountain, Dockstream (2.5 L), RFID fountain, Cordless | | supported (PLWF106, PLWF105, PLWF305, PLWF116) |
+
+Nothing here is a device command: the cloud's settings calls (`updateFeedingMode`, `waterModeSetting`, `manualFeedNow`)
+do not map onto local messages, and no local message name for them is known.

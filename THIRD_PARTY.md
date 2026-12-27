@@ -15,6 +15,13 @@ code and wording are its own; only protocol facts (frame layout, command numbers
 and each is credited where it is used. If code from them is ever copied, its licence text moves into this file
 first.
 
+## Other Petlibro references (facts only, no code copied)
+
+[jjjonesjr33/petlibro](https://github.com/jjjonesjr33/petlibro) (GPL-3.0, commit `132e68d`) and
+[Dr-Crow/plaf203](https://github.com/Dr-Crow/plaf203) (MIT, commit `f3a1633`) were read for field names and models
+(LPW-156, `docs/protocols/petlibro.md`). Nothing from either is in the code, so no licence text travels with it; if any is
+ever taken, its licence moves into this file first.
+
 ## petlibro-local (Petlibro support)
 
 - Project: https://github.com/smcneece/petlibro-local
