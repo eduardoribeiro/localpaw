@@ -30,6 +30,11 @@ first.
   `DISPLAY_MATRIX_SERVICE` message shape from `addon/app/devices.py`, repackaged with the pixel data unchanged (LPW-107).
   `display_library.py` follows its `storage.py` icon and animation library (limits and shapes), and the display
   hours in `feeder.py` follow its `_send_feeder_hours` (the message shape the vendor app was captured sending).
+- Also followed: Run schedules and Skip next feeding (`plans.py`, `runtime.py`; LPW-206) follow its `schedules_paused`
+  (a paused feeder is sent an empty plan while the stored plan is kept; `storage.py`, `devices.py::send_feeding_plans`)
+  and its per-plan `skipEndTime` (the end of the skipped run's local day, the vendor app's own rule;
+  `ha_mqtt.py::plan_skip_end_ms`), with LocalPaw's own checks added (a stored plan is required, a refused change is
+  undone, a repeated skip skips nothing more).
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and

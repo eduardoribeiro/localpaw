@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, migration, protocol
+from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, migration, plans, protocol
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -126,6 +126,35 @@ async def api_petlibro_plan_send(request: web.Request) -> web.Response:
         return web.json_response(await runtime.send_plan(str(body.get("serial") or "").strip()))
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
+
+
+async def api_petlibro_schedules(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/schedules` pauses or resumes a feeder's schedules, or skips a meal's next run.
+
+    `{serial, paused: bool}` sends the feeder an EMPTY plan (pause) or the stored plan again (resume); the stored meals
+    are never changed. `{serial, skip: bool, meal?: index}` skips the next run of one meal (the next one due when `meal`
+    is left out) or, with `skip: false`, takes the skip away (every meal's, or just `meal`'s). Both need a stored plan
+    and a feeder that answers; a refusal leaves everything as it was. Returns the command's receipt.
+    """
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None or ("paused" in body) == ("skip" in body):
+        return web.json_response({"error": "expected {serial, paused} or {serial, skip, meal?}"}, status=400)
+    serial = str(body.get("serial") or "").strip()
+    flag = body.get("paused", body.get("skip"))
+    meal = body.get("meal")
+    if not isinstance(flag, bool) or (meal is not None and (isinstance(meal, bool) or not isinstance(meal, int))):
+        return web.json_response({"error": "paused and skip are true or false, meal is a whole number"}, status=400)
+    try:
+        if "paused" in body:
+            return web.json_response(await runtime.set_paused(serial, flag))
+        return web.json_response(await runtime.set_skip(serial, flag, meal))
+    except (ValueError, plans.PlanError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except OSError as exc:
+        return web.json_response({"error": f"the plan could not be saved: {exc}"}, status=500)
 
 
 async def api_petlibro_cancel(request: web.Request) -> web.Response:

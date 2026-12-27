@@ -312,8 +312,12 @@ class PetlibroRuntime:
                 readings["last_drink_by"] = pet["name"]
             if serial in self.portions:
                 readings["feed_portions"] = self.portions[serial]
-            if (meals := self.plans.get(serial)) is not None and (nxt := plans.next_meal(meals, self.tz, now)):
-                readings["next_meal_at"] = nxt[0]
+            if (meals := self.plans.get(serial)) is not None:
+                paused = self.plans.is_paused(serial)
+                readings["schedules_on"] = not paused
+                readings["skip_next"] = any(m.enabled and m.skip_end_ms and m.skip_end_ms > now * 1000 for m in meals)
+                if not paused and (nxt := plans.next_meal(meals, self.tz, now)):
+                    readings["next_meal_at"] = nxt[0]
             out.append({
                 "serial": serial, "model": (st.model if st else "") or protocol.model_for_serial(serial) or "",
                 "enrolled": self.policy.is_enrolled(serial),
@@ -368,6 +372,13 @@ class PetlibroRuntime:
             return await self._maintenance(serial, control, on)
         if control in ("feed_portions", "feed_press", "send_plan_press"):
             return await self._feeding(serial, control, on)
+        if control in ("run_schedules", "skip_next"):
+            try:
+                if control == "run_schedules":
+                    return await self.set_paused(serial, not on)
+                return await self.set_skip(serial, bool(on))
+            except (ValueError, plans.PlanError) as exc:
+                return {"state": "rejected", "detail": str(exc), "control": control, "serial": serial}
         return (await self.service.command(serial, control, on)).to_dict()
 
     async def _feeding(self, serial: str, control: str, value: Any) -> dict[str, Any]:
@@ -475,13 +486,18 @@ class PetlibroRuntime:
         meals = self.plans.get(serial)
         if meals is None or not self.plans.is_sent(serial):
             return None
+        if self.plans.is_paused(serial):
+            return []  # the feeder holds an empty plan, so no meal is due and none can be skipped by a clock change
         return [(at, plans.plan_id_of(meals, meal) or 0) for at, meal in plans.occurrences(meals, self.tz, start, end)]
 
     def _plan_wire(self, serial: str) -> list[dict[str, Any]] | None:
-        """The stored plan as the feeder takes it, or None when none is stored or it has no enabled meal."""
+        """The stored plan as the feeder takes it, or None when none is stored or it has no enabled meal. While the
+        schedules are paused it is an EMPTY list: the stored meals are kept here and the feeder runs none of them."""
         meals = self.plans.get(serial)
         if not meals:
             return None
+        if self.plans.is_paused(serial):
+            return []
         now = time.time()
         return plans.wire_items(meals, self.tz, datetime.fromtimestamp(now, self.tz).date(), int(now * 1000)) or None
 
@@ -495,7 +511,78 @@ class PetlibroRuntime:
         items = self._plan_wire(serial)
         if items is None:
             raise ValueError("no plan with an enabled meal is stored for this feeder")
-        return (await self.service.send_plan(serial, items)).to_dict()
+        return (await self.service.send_plan(serial, items, allow_empty=not items)).to_dict()
+
+    async def _push_plan(self, serial: str, undo: Any) -> dict[str, Any]:
+        """Send the stored plan after a pause or a skip changed it. The feeder is the only evidence of what it runs, so
+        a refusal (silent, busy, broker down) or a failure puts the change back with `undo()`: what Home Assistant shows
+        is then what the feeder holds, never a pause it did not hear."""
+        receipt = await self.send_plan(serial)
+        if receipt.get("state") in ("rejected", "failed"):
+            undo()
+        return receipt
+
+    def _stored_plan(self, serial: str) -> list[plans.Meal]:
+        if not self.enabled:
+            raise ValueError("Petlibro is not turned on (petlibro_enabled)")
+        if not self.policy.is_enrolled(serial):
+            raise ValueError("that device is not enrolled")
+        meals = self.plans.get(serial)
+        if not meals or not any(m.enabled for m in meals):
+            raise ValueError("store a feeding plan with an enabled meal first: pausing erases the feeder's own plan, and "
+                             "only a plan kept here can be sent back")
+        return meals
+
+    async def set_paused(self, serial: str, paused: bool) -> dict[str, Any]:
+        """Pause or resume a feeder's schedules: LocalPaw sends the feeder an empty plan, or the stored one again. The
+        stored plan is never changed. Needs a stored plan (see `_stored_plan`); the change stands only if the feeder
+        takes it. Returns the receipt."""
+        self._stored_plan(serial)
+        if self.plans.is_paused(serial) == paused:
+            return {"state": "applied", "detail": f"the schedules were already {'paused' if paused else 'running'}",
+                    "serial": serial}
+        self.plans.set_paused(serial, paused)
+        return await self._push_plan(serial, lambda: self.plans.set_paused(serial, not paused))
+
+    async def set_skip(self, serial: str, skip: bool, index: int | None = None) -> dict[str, Any]:
+        """Skip the next run of a meal (`index` in the stored order; the next meal due when None), or take every skip
+        away. A skip is the end of that run's local day, as the vendor app sets it; the feeder drops it itself once
+        it is past. Refused while the schedules are paused. Returns the receipt."""
+        meals = self._stored_plan(serial)
+        if self.plans.is_paused(serial):
+            raise ValueError("the schedules are paused: resume them first")
+        now = time.time()
+        before = list(meals)
+        if skip:
+            if index is None:
+                if any(m.skip_end_ms and m.skip_end_ms > now * 1000 for m in meals):
+                    # "Skip next" while a run is already skipped must not skip the meal after it: a command sent twice
+                    # (a retried switch, two automations) would otherwise lose two meals.
+                    return {"state": "applied", "detail": "a run is already skipped", "serial": serial}
+                nxt = plans.next_meal(meals, self.tz, now)
+                if nxt is None:
+                    raise ValueError("no meal is due to skip")
+                index = meals.index(nxt[1])
+            if not 0 <= index < len(meals) or not meals[index].enabled:
+                raise ValueError("that meal is not in the plan, or is switched off")
+            if meals[index].skip_end_ms and meals[index].skip_end_ms > now * 1000:
+                return {"state": "applied", "detail": "that meal's next run is already skipped", "serial": serial}
+            end = plans.skip_end_ms(meals[index], self.tz, now)
+            if end is None:
+                raise ValueError("that meal has no upcoming run")
+            self.plans.set_skip(serial, index, end)
+        else:
+            active = [i for i, m in enumerate(meals) if m.skip_end_ms is not None and (index is None or i == index)]
+            if not active:
+                return {"state": "applied", "detail": "nothing was skipped", "serial": serial}
+            for i in active:
+                self.plans.set_skip(serial, i, None)
+
+        def undo() -> None:
+            for i, m in enumerate(before):
+                if self.plans.get(serial)[i].skip_end_ms != m.skip_end_ms:  # type: ignore[index]
+                    self.plans.set_skip(serial, i, m.skip_end_ms)
+        return await self._push_plan(serial, undo)
 
     def plan(self, serial: str, now: float | None = None) -> dict[str, Any]:
         """A feeder's stored plan, its next meal in the local zone, and the fact that it is not on the device."""
@@ -504,8 +591,9 @@ class PetlibroRuntime:
         if not self.policy.is_enrolled(serial):
             raise ValueError("that device is not enrolled")
         meals = self.plans.get(serial)
-        nxt = plans.next_meal(meals, self.tz, time.time() if now is None else now) if meals else None
-        return {"serial": serial, "timezone": self.tz_label, "stored": meals is not None,
+        paused = self.plans.is_paused(serial)
+        nxt = plans.next_meal(meals, self.tz, time.time() if now is None else now) if meals and not paused else None
+        return {"serial": serial, "timezone": self.tz_label, "stored": meals is not None, "paused": paused,
                 "meals": [m.as_dict() for m in meals or []], "on_device": self.plans.is_sent(serial),
                 "next_meal_at": nxt[0] if nxt else None, "next_meal_portions": nxt[1].portions if nxt else None,
                 "note": ("The feeder acknowledged this plan; it is what it runs." if self.plans.is_sent(serial) else
