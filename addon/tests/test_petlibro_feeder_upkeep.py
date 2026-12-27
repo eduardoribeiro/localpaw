@@ -18,7 +18,7 @@ def _store(tmp_path):
 
 def test_defaults_and_nothing_counted_until_one_is_recorded(tmp_path):
     f = _store(tmp_path).feeder_figures("S", NOW)
-    assert f == {"desiccant_interval_days": 14, "bowl_interval_days": 7, "housing_interval_days": 30}
+    assert f == {"desiccant_interval_days": 14, "bowl_interval_days": 7, "housing_interval_days": 30, "food_interval_days": 14}
 
 
 def test_days_round_up_and_due_starts_inside_the_warning_window(tmp_path):

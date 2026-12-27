@@ -38,7 +38,9 @@ FILTER_SOON_DAYS = 3
 
 
 #: A feeder's upkeep items: name -> (default interval in days, days of warning before it runs out).
-FEEDER_ITEMS: dict[str, tuple[int, int]] = {"desiccant": (14, 3), "bowl": (7, 1), "housing": (30, 3)}
+#: `food` is the calendar backup for the hopper sensor, which is not always right (`surplusGrain`): the days since the
+#: owner last filled the tank, due the day the interval is up (Petlibro Local's `food_refill_due`, 14 days).
+FEEDER_ITEMS: dict[str, tuple[int, int]] = {"desiccant": (14, 3), "bowl": (7, 1), "housing": (30, 3), "food": (14, 0)}
 #: The models that have them: the One RFID, the Granary and the Granary camera feeder (which behaves like it).
 FEEDER_UPKEEP_MODELS = frozenset({"PLAF301", "PLAF103", "PLAF203"})
 
