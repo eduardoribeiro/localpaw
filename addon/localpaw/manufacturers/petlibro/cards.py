@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from localpaw.manufacturers.petlibro import families, plans, protocol
+from localpaw.manufacturers.petlibro import families, ha, plans, protocol
 
 #: The model code to the product's name, as far as the reference names it.
 NAMES = {
@@ -86,6 +86,7 @@ def card(dev: dict[str, Any]) -> dict[str, Any]:
                      "rssi": dev.get("rssi"), "readings": readings, "history_id": dev.get("history_id"), "enrolled": dev.get("enrolled", False),
                      # How many portions Feed Now may ask for; 0 when the model has no known range (no button).
                      "feed_limit": plans.PORTION_LIMITS.get(model, 0),
+                     "entities": ha.panel_entities({**dev, "model": model}),
                      "settings": mine, "image_variants": image_variants(model),
                      "last_feed": amount(readings.get("last_feed_portions"), mine.get("grams_per_portion")),
                      "feed_portions": amount(readings.get("feed_portions"), mine.get("grams_per_portion"))},

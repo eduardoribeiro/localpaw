@@ -35,18 +35,19 @@ def test_a_petlibro_card_has_its_own_key_and_a_drawer_panel_with_forget():
     assert "!ds.length && !plCards.length" in d, "a Petlibro-only install still shows its devices"
 
 
-def test_the_drawer_has_pump_and_light_switches_that_follow_what_the_fountain_reports():
+def test_the_drawer_is_built_from_the_entities_the_server_lists_and_never_sends_to_an_offline_device():
     d = js("devices.js")
-    assert "plControlsBlock" in d and 'onChange(\'petlibro-switch\'' in d
-    assert "PL_CONTROLS" in d and "reading: 'pump_on'" in d and "reading: 'light_on'" in d
-    assert "typeof readings[k.reading] === 'boolean'" in d, "a control only for a reading the device has sent"
-    assert "c.category !== 'fountain'" in d, "feeders get no fountain controls"
-    assert "disabled: !c.online" in d, "nothing is sent to an offline device"
+    assert "(c.petlibro || {}).entities" in d, "the same table Home Assistant is announced from (LPW-210)"
+    assert "plControlsBlock" in d and "onChange('petlibro-entity-switch'" in d
+    assert "e.writable" in d, "a sensor is never given a control"
+    assert "const dis = c.online ? '' : ' disabled'" in d and "disabled: !c.online" in d
+    assert "PL_CONTROLS" not in d, "no private list of controls to drift from Home Assistant"
 
 
 def test_a_command_goes_through_the_api_and_its_receipt_is_followed_by_the_shared_receipts():
     d = js("devices.js")
-    assert "api('petlibro/command'" in d and "watchReceipt(serial, control, r)" in d
+    assert "api('petlibro/entity'" in d and "watchReceipt(serial, key, r)" in d
+    assert "api('petlibro/command'" in d, "Feed now keeps its own path"
     e = js("entities.js")
     assert "api('commands/' + encodeURIComponent(mine))" in e
     for state in ("sent", "acknowledged", "confirmed", "failed", "rejected", "unknown"):
@@ -56,7 +57,7 @@ def test_a_command_goes_through_the_api_and_its_receipt_is_followed_by_the_share
 
 def test_stopping_the_pump_asks_first_and_turning_it_on_does_not():
     d = js("devices.js")
-    assert "control === 'pump' &&" in d and "!on &&" in d and "Stop the pump?" in d
+    assert "key === 'pump_on' &&" in d and "!on &&" in d and "Stop the pump?" in d
 
 
 def test_settings_has_a_petlibro_proxy_card_that_warns_before_it_sends_anything():

@@ -204,6 +204,49 @@ ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": 
 OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 
 
+def parse_control(control: str, word: str) -> Any:
+    """The value a control's own parser takes from `word` (the payload Home Assistant sends: ON/OFF, a mode name, a
+    number, PRESS), or None for anything it does not accept. A control that moves something physical is not
+    reachable this way (it has its own press button), exactly as from a topic."""
+    if control in ACTIONS:
+        return ACTIONS[control](word)
+    if (local := maintenance.LOCAL_CONTROLS.get(control)) is not None:
+        return local(word)
+    spec = families.control_named(control)
+    return None if spec is None or spec.actuator else spec.parse(word)
+
+
+def control_for(key: str) -> str:
+    """The control name an entity key is written through; "" for a read-only entity."""
+    return CONTROL_OF.get(key) or WRITABLE.get(key) or BUTTONS.get(key) or ""
+
+
+def panel_entities(dev: dict[str, Any]) -> list[dict[str, Any]]:
+    """The entities of a device with their current values, for the panel: the same table and the same state document
+    Home Assistant is announced from, so the two cannot list different things. An entity with no value yet is left
+    out (a button is always ready). `writable` says whether `POST /api/petlibro/entity` accepts it."""
+    state = state_document(dev)
+    out = []
+    for key, (component, name, config) in entities_for(dev.get("model", "")).items():
+        if key not in state:
+            continue
+        item: dict[str, Any] = {"key": key, "component": component, "name": name, "value": state[key],
+                                "writable": bool(control_for(key)), "category": config.get("entity_category", ""),
+                                "device_class": config.get("device_class", ""),
+                                "unit": config.get("unit_of_measurement", "")}
+        for field in ("min", "max", "step", "options"):
+            if field in config:
+                item[field] = config[field]
+        if key == "feed_portions":
+            item["max"] = plans.PORTION_LIMITS.get(dev.get("model", ""), item.get("max", 12))
+        if key == "display_icon":
+            item["options"] = [*item["options"], *dev.get("display_icons", [])]
+        if key == "display_animation":
+            item["options"] = [*item["options"], *dev.get("display_animations", [])]
+        out.append(item)
+    return out
+
+
 def entities_for(model: str) -> dict[str, Entity]:
     """The entity table of a model's family (the fountain's for a model nobody has described, the shape every
     device had before there were families)."""
