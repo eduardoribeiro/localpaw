@@ -156,6 +156,7 @@ async function loadDevices() {
     if (!panel.open) continue;
     if (!typingIn(panel)) paintBody(panel, plBody(c));
     loadPlHistory(c);
+    loadPlPets(c);
   }
   for (const a of ACCESSORIES) {
     const panel = document.querySelector(
@@ -224,6 +225,7 @@ onToggle('pl-panel', el => {
   if (!c) return;
   paintBody(el, plBody(c));
   loadPlHistory(c);
+  loadPlPets(c);
 });
 onToggle('acc-panel', el => {
   const id = Number(el.dataset.id);
@@ -393,6 +395,46 @@ function plHistoryHtml(c) {
     .join('')}</tbody></table></div>
     <p class="sub" style="margin-top:12px">Changes only, newest first. Missing history is not proof the device was idle.</p>`;
 }
+// Who drank at an RFID fountain (LPW-103): each tag seen, with the pet that owns it when there is one. Fetched at most
+// once a minute and kept, like the history, because the body is repainted on every refresh.
+const PL_PETS = { at: 0, data: null, error: '' };
+const plHasTags = c => {
+  const r = (c.petlibro || {}).readings || {};
+  return c.category === 'fountain' && !!(r.last_drink_tag || r.last_drink_by);
+};
+function plPetsHtml(c) {
+  if (PL_PETS.error) return `<p class="sub">Unavailable: ${esc(PL_PETS.error)}</p>`;
+  if (!PL_PETS.data) return '<p class="sub">Loading…</p>';
+  const f = (PL_PETS.data.fountains || []).find(x => x.serial === String(c.id));
+  if (!f || !f.tags.length)
+    return '<p class="sub">No drink with a tag at the bowl has been seen yet.</p>';
+  const rows = f.tags
+    .map(t => {
+      const who = t.pet
+        ? esc(t.pet.name)
+        : `<span class="mut">Not assigned</span> <code>${esc(t.tag)}</code>`;
+      const days = (t.history || []).map(d => d.drinks).join(' · ');
+      const last = t.last_drink_at
+        ? `${esc(fmtWhen(t.last_drink_at))}${t.last_drink_ml ? ` · ${esc(Math.round(t.last_drink_ml * 10) / 10)} mL` : ''}${t.last_drink_s ? ` · ${esc(Math.round(t.last_drink_s))} s` : ''}`
+        : '—';
+      return `<tr><td>${who}</td><td>${esc(t.drinks_today)}</td><td>${esc(t.water_today_ml)} mL</td><td>${last}</td><td class="mut">${esc(days)}</td></tr>`;
+    })
+    .join('');
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pet</th><th>Drinks today</th><th>Water today</th><th>Last drink</th><th>Drinks, last 7 days</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="sub" style="margin-top:12px">A drink with no tag at the bowl is not listed here. Give a tag to a pet in its profile to name it.</p>`;
+}
+async function loadPlPets(c) {
+  if (!plHasTags(c) || Date.now() - PL_PETS.at < 60000) return;
+  PL_PETS.at = Date.now();
+  const r = await api('petlibro/pets');
+  PL_PETS.error = r && r.error ? r.error : '';
+  PL_PETS.data = r && !r.error ? r : PL_PETS.data;
+  const slot = document.querySelector(
+    '.plpanel[data-id="' + CSS.escape(String(c.id)) + '"] .pl-pets',
+  );
+  if (slot) slot.innerHTML = plPetsHtml(c);
+}
+
 async function loadPlHistory(c) {
   const id = (c.petlibro || {}).history_id;
   const key = String(c.id);
@@ -461,6 +503,7 @@ function plBody(c) {
     ${plActionsBlock(c)}
     ${state}
     ${block(id, 'Identity', `<dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}
+    ${plHasTags(c) ? block(id, 'Who drank', `<div class="pl-pets">${plPetsHtml(c)}</div>`) : ''}
     ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
     <!--tab:settings-->${plControlsBlock(c)}
     <!--tab:advanced-->${advancedBanner()}
@@ -669,6 +712,7 @@ onAction('drawer-tab', el => {
       if (c) {
         paintBody(panel, plBody(c));
         loadPlHistory(c);
+        loadPlPets(c);
       }
     } else paintPanelBody(Number(panel.dataset.id));
   };

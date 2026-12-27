@@ -105,6 +105,8 @@ class DrinkLog:
         }
         if rows:
             out["last_drink_at"], out["last_drink_ml"] = rows[-1][0], rows[-1][1]
+            if rows[-1][2] > 0:  # 0 is "the device did not say", not an instant drink
+                out["last_drink_s"] = rows[-1][2]
         return out
 
     def by_tag(self, serial: str, tz: tzinfo, now: float, days: int = 7) -> dict[str, dict[str, Any]]:
@@ -115,11 +117,12 @@ class DrinkLog:
         for row in self._drinks.get(serial, []):
             if len(row) < 4:
                 continue
-            entry = out.setdefault(row[3], {"last_drink_at": 0.0, "last_drink_ml": 0.0, "history": [
+            entry = out.setdefault(row[3], {"last_drink_at": 0.0, "last_drink_ml": 0.0, "last_drink_s": None, "history": [
                 {"day": datetime.fromtimestamp(start, tz).date().isoformat(), "drinks": 0, "ml": 0.0}
                 for (start, _), _ in bounds]})
             if row[0] >= entry["last_drink_at"]:
                 entry["last_drink_at"], entry["last_drink_ml"] = row[0], row[1]
+                entry["last_drink_s"] = row[2] if row[2] > 0 else None
             for slot, ((start, end), _) in zip(entry["history"], bounds, strict=True):
                 if start <= row[0] < end:
                     slot["drinks"] += 1
