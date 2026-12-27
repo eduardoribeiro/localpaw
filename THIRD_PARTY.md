@@ -37,6 +37,10 @@ ever taken, its licence moves into this file first.
   `DISPLAY_MATRIX_SERVICE` message shape from `addon/app/devices.py`, repackaged with the pixel data unchanged (LPW-107).
   `display_library.py` follows its `storage.py` icon and animation library (limits and shapes), and the display
   hours in `feeder.py` follow its `_send_feeder_hours` (the message shape the vendor app was captured sending).
+- Also followed: custom feed sounds (`audio.py`, `feeder.py::set_feed_sound`; LPW-218) follow its `main.py` audio flow:
+  the name rule, the size cap, refusing playlist-style heads, converting with ffmpeg to AAC in ADTS at 44100 Hz stereo,
+  serving the file from a plain-HTTP address, and pushing `audioUrl` with `enableAudio`. The listener is the device API
+  rather than a separate port.
 - Also followed: sound hours (`feeder.py::_sound_hours`; LPW-106) follow its `_send_feeder_hours` in `devices.py` for the
   `sound` prefix (the message shape and the unwrapped `soundTimes` the vendor app was captured sending), and the
   display messages repeat `soundTimes` as its `_set_display_switch` does.

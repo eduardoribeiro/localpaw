@@ -60,6 +60,7 @@ from localpaw.http.handlers.stubs import (
     handle_sound_get,
     handle_attire_over,
 )
+from localpaw.http.handlers.petlibro_audio import handle_petlibro_audio
 from localpaw.patchers.common import STAGE_DIR
 from localpaw.utils.paths import UnsafePathError, safe_join
 
@@ -148,6 +149,7 @@ def create_app(registry: DeviceRegistry, config: dict) -> web.Application:
 
     app.router.add_route("*", "/patcher/download/{device_id}/{filename}", handle_patcher_download)
     app.router.add_route("*", "/faces/{filename}", handle_faces)
+    app.router.add_route("GET", "/petlibro-audio/{filename}", handle_petlibro_audio)
     app.router.add_route("*", "/", handle_index)
     app.router.add_route("*", "/{path:.*}", handle_catchall)
 
