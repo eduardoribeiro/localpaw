@@ -61,13 +61,13 @@ AIR_MODELS = frozenset({"PLAF108"})
 #: has only its light, sent with its schedule hours (`_air_light`).
 CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "display_icon", "display_animation",
                                      "display_mode", "display_start", "display_end",
-                                     "sound_mode", "sound_start", "sound_end"}),
+                                     "sound_mode", "sound_start", "sound_end", "feed_sound"}),
                "PLAF108": frozenset({"indicator_light"}),
-               "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock"}),
-               "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock"})}
+               "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock", "feed_sound"}),
+               "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock", "feed_sound"})}
 ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock", "display_text", "display_icon",
                           "display_animation", "display_mode", "display_start", "display_end",
-                          "sound_mode", "sound_start", "sound_end"})
+                          "sound_mode", "sound_start", "sound_end", "feed_sound"})
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -293,6 +293,18 @@ def set_indicator_light(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes
     return _granary(readings, msg_id, lightSwitch=bool(on))
 
 
+def set_feed_sound(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """The sound a feeder plays when it dispenses: `value` is the address it fetches (a stored sound's, see
+    `audio.url_for`), or empty to go back to its own sound. A One RFID takes the two fields; a Granary takes its
+    settings bundle, with them in it."""
+    url = "" if value is None else value
+    if not isinstance(url, str) or len(url) > 255 or (url and not url.startswith("http://")):
+        raise protocol.Refused("a feed sound is a plain http address, or empty for the feeder's own sound")
+    if readings.get("_model") in GRANARY_MODELS:
+        return _granary(readings, msg_id, audioUrl=url, enableAudio=bool(url))
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, audioUrl=url, enableAudio=bool(url))
+
+
 def set_buttons_lock(on: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
     """A Granary's Buttons Lock (`disableHardwareButton`), in its settings bundle."""
     if readings.get("_model") in AIR_MODELS:
@@ -445,6 +457,8 @@ def remembered(control: str, value: Any) -> dict[str, Any]:
         return {"display_start": str(value)}
     if control == "display_end":
         return {"display_end": str(value)}
+    if control == "feed_sound":
+        return {"audio_url": str(value or ""), "enable_audio": bool(value)}
     if control == "sound_mode":
         return {"sound_aging": 2 if value == CUSTOM_HOURS else 1}
     if control in ("sound_start", "sound_end"):

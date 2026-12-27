@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    conditions, device_settings, display_library, drinks, families, history, maintenance, migration, plans, protocol,
+    audio, conditions, device_settings, display_library, drinks, families, history, maintenance, migration, plans, protocol,
     water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
@@ -74,6 +74,10 @@ class PetlibroRuntime:
                  command_log: Any = None, store: Any = None) -> None:
         self.enabled = enabled
         self.port = port
+        #: Where custom feed sounds are stored, and the plain-HTTP address of the device API a feeder fetches them from
+        #: (`audio.base_of(api_url)`, set when the server is wired). Empty until then: nothing can be pushed.
+        self.data_dir = data_dir
+        self.audio_base = ""
         self.policy = Policy(f"{data_dir}/petlibro.json")
         #: Feeding plans the owner keeps here. Stored and shown only: nothing sends one to a feeder yet.
         self.plans = plans.PlanStore(f"{data_dir}/petlibro_plans.json")
@@ -310,6 +314,9 @@ class PetlibroRuntime:
                 readings.update(self.maintenance.feeder_figures(serial, now))
             if (pet := self.pet_tags.get(str(readings.get("last_drink_tag") or ""))) is not None:
                 readings["last_drink_by"] = pet["name"]
+            if readings.get("audio_url"):  # the address stays here; the panel gets only which stored sound it is
+                readings["feed_sound"] = audio.name_of(str(readings["audio_url"]))
+                readings["has_custom_sound"] = True
             if serial in self.portions:
                 readings["feed_portions"] = self.portions[serial]
             if (meals := self.plans.get(serial)) is not None:
@@ -380,6 +387,34 @@ class PetlibroRuntime:
             except (ValueError, plans.PlanError) as exc:
                 return {"state": "rejected", "detail": str(exc), "control": control, "serial": serial}
         return (await self.service.command(serial, control, on)).to_dict()
+
+    def sounds(self) -> dict[str, Any]:
+        """`GET /api/petlibro/sounds`: the stored feed sounds, and whether a feeder could fetch one."""
+        return {"sounds": audio.listing(self.data_dir), "serving": bool(self.audio_base)}
+
+    async def add_sound(self, name: str, data: bytes) -> dict[str, Any]:
+        """Convert and store an upload. Raises `audio.AudioError` (shown to the owner) when it cannot be used."""
+        return await audio.save(self.data_dir, name, data)
+
+    def remove_sound(self, name: str) -> bool:
+        return audio.delete(self.data_dir, name)
+
+    async def push_sound(self, serial: str, name: str) -> dict[str, Any]:
+        """Tell a feeder to play the stored sound `name`, or its own when `name` is empty. Rejected, not raised, for
+        anything that is wrong (no such sound, no address, not a feeder that has this), like every other control."""
+        def answer(detail: str) -> dict[str, Any]:
+            return {"state": "rejected", "detail": detail, "control": "feed_sound", "serial": serial}
+
+        if name:
+            try:
+                if not os.path.isfile(audio.file_path(self.data_dir, name)):
+                    return answer("there is no stored sound by that name")
+                url = audio.url_for(self.audio_base, name)
+            except audio.AudioError as exc:
+                return answer(str(exc))
+        else:
+            url = ""
+        return await self.command(serial, "feed_sound", url)
 
     async def _feeding(self, serial: str, control: str, value: Any) -> dict[str, Any]:
         """The Home Assistant feeding controls. `feed_portions` only remembers the number chosen (nothing is sent);

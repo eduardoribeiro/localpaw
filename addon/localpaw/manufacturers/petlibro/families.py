@@ -185,6 +185,8 @@ FEEDER = Family(
                                        _parse_hhmm, remember=feeder.remembered),
               "display_end": Control("x-petlibro.display-hours-end", "display_end", feeder.set_display_end, _parse_hhmm,
                                      remember=feeder.remembered),
+              "feed_sound": Control("x-petlibro.feed-sound", "audio_url", feeder.set_feed_sound, str,
+                                   remember=feeder.remembered),
               "sound_mode": Control("x-petlibro.sound-hours", "sound_mode", feeder.set_sound_mode, _parse_hours_mode,
                                     remember=feeder.remembered),
               "sound_start": Control("x-petlibro.sound-hours-start", "sound_start", feeder.set_sound_start, _parse_hhmm,
