@@ -128,3 +128,12 @@ def test_the_plan_editor_checks_a_meal_before_asking_and_escapes_what_it_shows()
     assert "MAX_MEALS = 24" in p
     assert "limitOf(c)" in p, "the portions a meal may carry are the model's own range"
     assert "api('petlibro/schedules'" in p and "skip: true, meal:" in p, "a single meal's next run can be skipped"
+
+
+def test_the_petlibro_drawer_has_its_own_timeline_tab_that_says_it_is_as_reported():
+    t, d = js("petlibro-timeline.js"), js("devices.js")
+    assert "'petlibro/timeline?serial='" in t
+    assert "plTimelineHtml(c)" in d and "timelineBody ?? timelineTab(id)" in d, "the shared timeline is not mounted"
+    assert "AS THE\n// DEVICE REPORTED THEM" in t or "Nothing here is a count" in t
+    assert "esc(e.pet)" in t and "esc(e.tag)" in t and ".map(esc)" in t, "names, tags and sources are escaped"
+    assert "Date.UTC" in t, "day arithmetic does not depend on the browser's zone"

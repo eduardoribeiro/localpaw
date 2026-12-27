@@ -5611,3 +5611,37 @@ body.hidehb #logView .l[data-hb='1'] {
 #tab-provision .banner {
   margin: 14px 0;
 }
+
+/* A Petlibro device's Timeline tab (LPW-221): one row per drink or dispense, newest first. */
+.pltl {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.pltl-row {
+  display: grid;
+  grid-template-columns: 8rem 3.5rem 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--lp-line);
+}
+.pltl-t {
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-text-2);
+}
+.pltl-k {
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .pltl-row {
+    grid-template-columns: 6.5rem 3rem 1fr;
+    gap: 8px;
+  }
+}
+.pl-timeline .tl-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}

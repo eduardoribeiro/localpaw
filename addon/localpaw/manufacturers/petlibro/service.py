@@ -115,6 +115,8 @@ class Service:
         #: Called with (serial, drink) when a fountain's water reports add up to a finished drink (`water_cap.Tracker`).
         #: It must not block or raise; a failure is logged and never reaches the device.
         self.on_drink: Callable[[str, dict[str, Any]], None] | None = None
+        #: Told of every dispense a feeder reports, decoded (`feeds.FeedLog.record`), with whatever it ended as.
+        self.on_feed: Callable[[str, dict[str, Any]], None] | None = None
         #: One tracker per fountain that sends `WATER_CAP_EVENT`, so a device that never does has none.
         self.trackers: dict[str, water_cap.Tracker] = {}
         self._pending: dict[str, _Pending] = {}
@@ -482,6 +484,11 @@ class Service:
             if cmd == "WATER_CAP_EVENT":
                 tag_changed = self._drinks(st, msg)
             fresh = family.events[cmd](msg)
+            if self.on_feed is not None and cmd in ("GRAIN_OUTPUT_EVENT", "WET_GRAIN_OUTPUT_EVENT"):
+                try:
+                    self.on_feed(st.serial, dict(fresh))
+                except Exception:
+                    log.exception("Petlibro %s: recording a dispense failed", st.serial)
             completed = fresh.pop("feed_completed", False)
             if completed:
                 st.readings["last_fed_at"] = self._clock()  # our clock: the device's may be wrong (LPW-110)

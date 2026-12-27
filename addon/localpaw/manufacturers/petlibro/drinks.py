@@ -109,6 +109,11 @@ class DrinkLog:
                 out["last_drink_s"] = rows[-1][2]
         return out
 
+    def between(self, serial: str, start: float, end: float) -> list[dict[str, Any]]:
+        """The drinks in `[start, end)`, newest first, as plain data (`tag` only when the fountain said whose)."""
+        return [{"ts": r[0], "ml": r[1], "seconds": r[2] or None, "tag": r[3] if len(r) == 4 else None}
+                for r in reversed(self._drinks.get(serial, [])) if start <= r[0] < end]
+
     def by_tag(self, serial: str, tz: tzinfo, now: float, days: int = 7) -> dict[str, dict[str, Any]]:
         """Per tag seen at this fountain: today's drinks and water, the last drink, and the last `days` days (today
         last) as `{day, drinks, ml}`. Drinks with no tag are not in it."""
