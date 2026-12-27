@@ -53,15 +53,15 @@ THEIR_ENTITIES: dict[str, tuple[str, str | dict[str, str] | None]] = {
 #: Their device fields that are secrets or settings of another system: never read into the report.
 NOT_CARRIED = ("mqtt_user", "mqtt_pass", "notifications", "notify_bell", "notify_email", "notify_email_address",
                "notify_mobile", "notify_mobile_service", "notify_push", "low_water_grams", "empty_weight_grams",
-               "min_drink_grams", "battery_low_pct", "min_eating_secs", "food_refill_interval_days",
-               "last_food_refill_ts", "display_hours_mode", "sound_hours_mode", "calibrated_grams_per_portion",
+               "min_drink_grams", "battery_low_pct", "min_eating_secs", "display_hours_mode", "sound_hours_mode", "calibrated_grams_per_portion",
                "feed_unit", "schedules_paused", "image_url")
 #: Upkeep: their field -> (our item, kind). Dates are milliseconds there, seconds here.
 _FILTER = {"filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
            "last_cleaned_ts": "last_cleaned"}
 _ITEMS = {"desiccant": ("desiccant_life_days", "last_desiccant_ts"),
           "bowl": ("bowl_cleaning_interval_days", "last_bowl_cleaned_ts"),
-          "housing": ("housing_cleaning_interval_days", "last_housing_cleaned_ts")}
+          "housing": ("housing_cleaning_interval_days", "last_housing_cleaned_ts"),
+          "food": ("food_refill_interval_days", "last_food_refill_ts")}
 
 
 class MigrationError(ValueError):

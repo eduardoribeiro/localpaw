@@ -27,14 +27,18 @@ _SIGNAL: dict[str, Entity] = {
                                    "entity_category": "diagnostic", "state_class": "measurement"}),
 }
 _UPKEEP = (("desiccant", "Desiccant", "mdi:air-filter"), ("bowl", "Bowl cleaning", "mdi:bowl-outline"),
+           ("food", "Food refill", "mdi:food-variant"),
            ("housing", "Housing cleaning", "mdi:spray-bottle"))
 _UPKEEP_DONE = (("desiccant", "Desiccant replaced", "mdi:air-filter"), ("bowl", "Bowl cleaned", "mdi:bowl-outline"),
+                ("food", "Food tank filled", "mdi:food-variant"),
                 ("housing", "Housing cleaned", "mdi:spray-bottle"))
 _FEEDER: dict[str, Entity] = {
     "battery_percent": ("sensor", "Battery", {"device_class": "battery", "unit_of_measurement": "%",
                                                "state_class": "measurement"}),
     "low_food": ("binary_sensor", "Low food", {"device_class": "problem", "icon": "mdi:food-off-outline"}),
     "door_open": ("binary_sensor", "Food door", {"device_class": "door"}),
+    "door_jammed": ("binary_sensor", "Food door jammed", {"device_class": "problem", "icon": "mdi:door-closed-lock"}),
+    "battery_low": ("binary_sensor", "Backup battery low", {"device_class": "battery"}),
     "on_ac_power": ("binary_sensor", "On AC power", {"device_class": "plug", "entity_category": "diagnostic"}),
     "on_battery": ("binary_sensor", "On battery power", {"device_class": "problem", "icon": "mdi:battery-alert"}),
     "next_meal": ("sensor", "Next meal", {"device_class": "timestamp", "icon": "mdi:clock-start"}),
@@ -146,7 +150,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
-               "low_food", "door_open", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
+               "low_food", "door_open", "door_jammed", "battery_low", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                "display_text", "display_icon", "display_animation", "display_mode", "display_start", "display_end",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
