@@ -100,3 +100,10 @@ def test_a_petlibro_drawer_lists_its_kept_readings_from_the_shared_history():
 def test_the_history_page_offers_petlibro_devices_under_their_history_id():
     h = js("device-history.js")
     assert "c.kind === 'petlibro'" in h and "c.petlibro.history_id" in h
+
+
+def test_a_fountain_with_a_tag_shows_who_drank_from_the_pets_endpoint_at_most_once_a_minute():
+    d = js("devices.js")
+    assert "api('petlibro/pets')" in d and "'Who drank'" in d and "plHasTags(c)" in d
+    assert "Date.now() - PL_PETS.at < 60000" in d, "the body repaints on every refresh"
+    assert "esc(t.pet.name)" in d and "esc(t.tag)" in d, "names and tags are escaped, never injected"

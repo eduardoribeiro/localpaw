@@ -132,3 +132,20 @@ async def test_the_api_lists_who_drank_and_answers_when_petlibro_is_off(tmp_path
     off.router.add_get("/api/petlibro/pets", api_petlibro_pets)
     async with TestClient(TestServer(off)) as c:
         assert (await c.get("/api/petlibro/pets")).status == 200
+
+
+def test_how_long_the_last_drink_took_is_kept_only_when_the_device_said(tmp_path):
+    log = drinks.DrinkLog()
+    log.record("S", 30, 7, NOW - 60, "A")
+    assert log.figures("S", timezone.utc, NOW)["last_drink_s"] == 7.0
+    assert log.by_tag("S", timezone.utc, NOW)["A"]["last_drink_s"] == 7.0
+    log.record("S", 20, 0, NOW - 30, "A")
+    assert "last_drink_s" not in log.figures("S", timezone.utc, NOW), "0 is 'not said', never an instant drink"
+    assert log.by_tag("S", timezone.utc, NOW)["A"]["last_drink_s"] is None
+
+
+def test_the_duration_is_a_home_assistant_sensor_with_a_unit():
+    from localpaw.manufacturers.petlibro import ha as plha
+    assert plha.entities_for("PLWF305")["last_drink_s"][2]["unit_of_measurement"] == "s"
+    dev = {"serial": "S", "model": "PLWF305", "readings": {"water_grams": 1, "last_drink_s": 6.0}}
+    assert plha.state_document(dev)["last_drink_s"] == 6.0
