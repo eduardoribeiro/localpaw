@@ -217,10 +217,11 @@ class Service:
             st.readings.update(spec.remember(spec.key, on))
         return receipt
 
-    async def send_plan(self, serial: str, items: list[dict[str, Any]]) -> CommandReceipt:
+    async def send_plan(self, serial: str, items: list[dict[str, Any]], *, allow_empty: bool = False) -> CommandReceipt:
         """Replace a feeder's whole plan with `items` (`plans.wire_items`; `reported`, unseen on a feeder). Always
         returns a receipt. Refused unless the feeder is connected and heard from in the last five minutes, and an
-        empty plan is never sent (it would erase the feeder's schedule). The device's `code` 0 reply is its evidence."""
+        empty plan is refused unless `allow_empty` (it erases the feeder's schedule: only pausing the schedules asks for
+        it, and only for a plan LocalPaw holds and can send again). The device's `code` 0 reply is its evidence."""
         now = self._clock()
         st = self.devices.get(serial)
         family = families.family_of(st.model) if st else None
@@ -243,7 +244,7 @@ class Service:
             return refuse("LocalPaw's Petlibro broker is not connected")
         msg_id = self._msg_id()
         try:
-            topic, body = protocol.topic(st.model, serial, "service", SUB), feeder.plan_message(items, msg_id)
+            topic, body = protocol.topic(st.model, serial, "service", SUB), feeder.plan_message(items, msg_id, allow_empty=allow_empty)
             self._debug_out(topic, body)
             await self._publish(topic, body)
         except protocol.Refused as exc:
@@ -458,9 +459,10 @@ class Service:
             return self._attributes(st, msg), []
         if cmd == "GET_FEEDING_PLAN_EVENT":
             # The feeder asks for its plan (on boot or reconnect). It is answered only from a plan the owner stored
-            # here; with none, nothing is said and the feeder keeps the plan it already holds.
+            # here; with none, nothing is said and the feeder keeps the plan it already holds. A plan whose schedules
+            # are paused is answered with an empty list: that is the pause, and it must survive the feeder's reboot.
             items = self.plan_wire(st.serial) if self.plan_wire is not None else None
-            if not items:
+            if items is None:
                 return False, []
             log.info("Petlibro %s asked for its feeding plan: answering with %d entries", st.serial, len(items))
             return False, [(sub, protocol.message("GET_FEEDING_PLAN_EVENT", msg_id=msg.get("msgId"), code=0,

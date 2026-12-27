@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any
 
@@ -40,9 +40,19 @@ class Meal:
     days: tuple[int, ...]   # local weekdays, Monday 0 .. Sunday 6
     portions: int
     enabled: bool = True
+    #: Epoch milliseconds before which this meal does not run (the vendor app's per-plan `skipEndTime`, observed by
+    #: Petlibro Local): "skip the next feeding" is the end of that run's local day. None when nothing is skipped.
+    skip_end_ms: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"at": self.at, "days": list(self.days), "portions": self.portions, "enabled": self.enabled}
+        out: dict[str, Any] = {"at": self.at, "days": list(self.days), "portions": self.portions, "enabled": self.enabled}
+        if self.skip_end_ms is not None:
+            out["skip_end_ms"] = self.skip_end_ms
+        return out
+
+    def skipped_at(self, moment_s: float) -> bool:
+        """True when a run at `moment_s` falls before the end of the skip, so it does not happen."""
+        return self.skip_end_ms is not None and moment_s * 1000 < self.skip_end_ms
 
 
 def parse_meals(model: str, raw: Any) -> list[Meal]:
@@ -73,7 +83,10 @@ def parse_meals(model: str, raw: Any) -> list[Meal]:
         enabled = item.get("enabled", True)
         if not isinstance(enabled, bool):
             raise PlanError(f"meal {i}: enabled must be true or false")
-        meals.append(Meal(at, tuple(sorted(set(days))), portions, enabled))
+        skip = item.get("skip_end_ms")
+        if skip is not None and (isinstance(skip, bool) or not isinstance(skip, int) or skip < 0):
+            raise PlanError(f"meal {i}: skip_end_ms is epoch milliseconds")
+        meals.append(Meal(at, tuple(sorted(set(days))), portions, enabled, skip))
     return sorted(meals, key=lambda m: (m.at, m.days))
 
 
@@ -94,7 +107,7 @@ def occurrences(meals: list[Meal], tz: tzinfo, start_s: float, end_s: float) -> 
         for meal in meals:
             if meal.enabled and day.weekday() in meal.days:
                 moment = _local_dt(day, meal.at, tz).timestamp()
-                if start_s <= moment <= end_s:
+                if start_s <= moment <= end_s and not meal.skipped_at(moment):
                     out.append((moment, meal))
         day += timedelta(days=1)
     return sorted(out, key=lambda x: x[0])
@@ -104,6 +117,17 @@ def next_meal(meals: list[Meal], tz: tzinfo, now_s: float) -> tuple[float, Meal]
     """The next enabled meal after `now_s`, looking a week and a day ahead; None when there is none."""
     found = occurrences(meals, tz, now_s + 0.001, now_s + 8 * 86400)
     return found[0] if found else None
+
+
+def skip_end_ms(meal: Meal, tz: tzinfo, now_s: float) -> int | None:
+    """The `skipEndTime` that skips this meal's next run: the end of that run's LOCAL day, as the vendor app sets it
+    (observed by Petlibro Local). The day is cut at local midnight, never `+ 86400`. None when the meal never runs."""
+    when = [m for m, _ in occurrences([Meal(meal.at, meal.days, meal.portions, meal.enabled)], tz, now_s + 0.001,
+                                      now_s + 8 * 86400)]
+    if not when:
+        return None
+    day = datetime.fromtimestamp(when[0], tz).date() + timedelta(days=1)
+    return int(_local_dt(day, "00:00", tz).timestamp() * 1000)
 
 
 def utc_form(meal: Meal, tz: tzinfo, reference: date) -> list[tuple[str, tuple[int, ...]]]:
@@ -134,7 +158,8 @@ def plan_id_of(meals: list[Meal], meal: Meal) -> int | None:
 def wire_items(meals: list[Meal], tz: tzinfo, reference: date, sync_ms: int) -> list[dict[str, Any]]:
     """The meals as `FEEDING_PLAN_SERVICE` items (`reported`, never seen by LocalPaw on a feeder): enabled meals only,
     `executionTime` in UTC, `repeatDay` the **UTC** weekdays as 1 (Monday) to 7 (Sunday) (ours are 0 to 6),
-    `grainNum` the portions, `enableAudio` off with `audioTimes` 1, `syncTime` in milliseconds, sorted by time.
+    `grainNum` the portions, `enableAudio` off with `audioTimes` 1, `syncTime` in milliseconds, and `skipEndTime` while a
+    skip is still ahead (one already past is left out), sorted by time.
 
     A week that crosses a daylight-saving change gives one meal two items (two UTC times), each with its own id.
     """
@@ -143,7 +168,8 @@ def wire_items(meals: list[Meal], tz: tzinfo, reference: date, sync_ms: int) -> 
         for part, (at, days) in enumerate(utc_form(meal, tz, reference)):
             items.append({"planId": PLAN_ID_BASE + index * 10 + part, "executionTime": at,
                           "repeatDay": [d + 1 for d in days], "enableAudio": False, "audioTimes": 1,
-                          "grainNum": meal.portions, "syncTime": sync_ms})
+                          "grainNum": meal.portions, "syncTime": sync_ms,
+                          **({"skipEndTime": meal.skip_end_ms} if meal.skip_end_ms and meal.skip_end_ms > sync_ms else {})})
     return sorted(items, key=lambda item: (item["executionTime"], item["planId"]))
 
 
@@ -156,6 +182,8 @@ class PlanStore:
         #: What was last acknowledged by each feeder, as a digest of the plan: the plan is on the device only while
         #: this still equals the stored plan's digest, so any edit makes it unknown again until it is re-sent.
         self._sent: dict[str, str] = {}
+        #: Feeders whose schedules the owner paused: the feeder is sent an EMPTY plan while the stored one is kept.
+        self._paused: set[str] = set()
         self._load()
 
     def _load(self) -> None:
@@ -166,16 +194,20 @@ class PlanStore:
                 data = json.load(f)
             for serial, meals in (data.get("plans") or {}).items():
                 self._plans[str(serial)] = [
-                    Meal(m["at"], tuple(m["days"]), int(m["portions"]), bool(m.get("enabled", True))) for m in meals]
+                    Meal(m["at"], tuple(m["days"]), int(m["portions"]), bool(m.get("enabled", True)),
+                         int(m["skip_end_ms"]) if m.get("skip_end_ms") is not None else None) for m in meals]
             sent = data.get("sent")
             self._sent = {str(k): str(v) for k, v in sent.items()} if isinstance(sent, dict) else {}
+            paused = data.get("paused")
+            self._paused = {str(x) for x in paused} if isinstance(paused, list) else set()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             log.warning("Petlibro feeding plans at %s could not be read (%s); starting with none", self._path, exc)
             self._plans = {}
 
     def _save(self) -> None:
         atomic_write_text(self._path, json.dumps(
-            {"plans": {s: [m.as_dict() for m in ms] for s, ms in self._plans.items()}, "sent": self._sent}, indent=1))
+            {"plans": {s: [m.as_dict() for m in ms] for s, ms in self._plans.items()}, "sent": self._sent,
+             "paused": sorted(self._paused)}, indent=1))
 
     def get(self, serial: str) -> list[Meal] | None:
         """The stored plan, or None if none was ever stored (an empty plan is a plan: it says no meals)."""
@@ -196,19 +228,48 @@ class PlanStore:
 
     def forget(self, serial: str) -> None:
         self._sent.pop(serial, None)
-        if self._plans.pop(serial, None) is not None:
+        was_paused = serial in self._paused
+        self._paused.discard(serial)
+        if self._plans.pop(serial, None) is not None or was_paused:
             self._save()
 
-    @staticmethod
-    def _digest(meals: list[Meal]) -> str:
-        return json.dumps([m.as_dict() for m in meals], sort_keys=True)
+    def is_paused(self, serial: str) -> bool:
+        return serial in self._paused
+
+    def set_paused(self, serial: str, paused: bool) -> None:
+        """Pause or resume a feeder's schedules. The stored meals are never touched; if the flag cannot be written it is
+        put back and the error raised."""
+        before = set(self._paused)
+        (self._paused.add if paused else self._paused.discard)(serial)
+        try:
+            self._save()
+        except OSError:
+            self._paused = before
+            raise
+
+    def set_skip(self, serial: str, index: int, end_ms: int | None) -> None:
+        """Set (or clear, with None) the skip of the meal at `index` in the stored order; rolled back if not writable."""
+        meals = self._plans.get(serial)
+        if meals is None or not 0 <= index < len(meals):
+            raise PlanError("there is no such meal in the stored plan")
+        before = list(meals)
+        meals[index] = replace(meals[index], skip_end_ms=end_ms)
+        try:
+            self._save()
+        except OSError:
+            self._plans[serial] = before
+            raise
+
+    def _digest(self, serial: str, meals: list[Meal]) -> str:
+        """What the feeder was told: the meals with their skips, and whether the schedules are paused."""
+        return json.dumps({"meals": [m.as_dict() for m in meals], "paused": serial in self._paused}, sort_keys=True)
 
     def mark_sent(self, serial: str) -> None:
         """The feeder acknowledged the stored plan: from now on it is what the feeder holds."""
         meals = self._plans.get(serial)
         if meals is None:
             return
-        self._sent[serial] = self._digest(meals)
+        self._sent[serial] = self._digest(serial, meals)
         try:
             self._save()
         except OSError as exc:
@@ -217,4 +278,4 @@ class PlanStore:
     def is_sent(self, serial: str) -> bool:
         """True only if the plan now stored is exactly the one the feeder last acknowledged."""
         meals = self._plans.get(serial)
-        return meals is not None and self._sent.get(serial) == self._digest(meals)
+        return meals is not None and self._sent.get(serial) == self._digest(serial, meals)
