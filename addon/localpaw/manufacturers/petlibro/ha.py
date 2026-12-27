@@ -72,6 +72,12 @@ _FEEDER: dict[str, Entity] = {
                                                 "icon": "mdi:emoticon-outline"}),
     "display_animation": ("select", "Display animation", {"options": [display.NO_ANIMATION, *display.ANIMATION_NAMES],
                                                           "icon": "mdi:movie-open-outline"}),
+    "sound_mode": ("select", "Sound hours", {"options": list(feeder.HOURS_MODES), "entity_category": "config",
+                                             "icon": "mdi:volume-medium"}),
+    "sound_start": ("text", "Sound on time", {"entity_category": "config", "min": 5, "max": 5,
+                                               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "icon": "mdi:weather-sunset-up"}),
+    "sound_end": ("text", "Sound off time", {"entity_category": "config", "min": 5, "max": 5,
+                                              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "icon": "mdi:weather-sunset-down"}),
     "buttons_locked": ("switch", "Buttons lock", {"icon": "mdi:lock", "entity_category": "config"}),
     # Upkeep (the One RFID and the Granary): kept here, see `maintenance.FEEDER_ITEMS`.
     **{f"{item}_days": ("sensor", f"{label} days remaining",
@@ -156,6 +162,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                "last_feed_plate", "battery_percent",
                "low_food", "door_open", "door_jammed", "battery_low", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                "display_text", "display_icon", "display_animation", "display_mode", "display_start", "display_end",
+               "sound_mode", "sound_start", "sound_end",
                "schedules_on", "skip_next",
                *[f"{i}_{k}" for i in maintenance.FEEDER_ITEMS for k in ("days", "due", "interval_days")]),
 }
@@ -167,7 +174,8 @@ CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_
 #: Entities that are written to and are not switches: states key -> control name (the same word).
 WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text": "display_text", "display_icon": "display_icon",
             "display_animation": "display_animation", "display_mode": "display_mode", "display_start": "display_start",
-            "display_end": "display_end", "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+            "display_end": "display_end", "sound_mode": "sound_mode", "sound_start": "sound_start", "sound_end": "sound_end",
+            "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
@@ -230,6 +238,10 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out["display_mode"] = feeder.CUSTOM_HOURS if readings.get("display_aging") == 2 else feeder.ALL_DAY
         out["display_start"] = readings.get("display_start") or feeder.DEFAULT_DISPLAY_START
         out["display_end"] = readings.get("display_end") or feeder.DEFAULT_DISPLAY_END
+    if readings and "sound_mode" in feeder.CONTROLS_OF.get(dev.get("model", ""), ()):  # shown from the first report
+        out["sound_mode"] = feeder.CUSTOM_HOURS if readings.get("sound_aging") == 2 else feeder.ALL_DAY
+        out["sound_start"] = readings.get("sound_start") or feeder.DEFAULT_DISPLAY_START
+        out["sound_end"] = readings.get("sound_end") or feeder.DEFAULT_DISPLAY_END
     if readings and dev.get("model") in maintenance.FEEDER_UPKEEP_MODELS:
         out.update({f"mark_{i}": "ready" for i in maintenance.FEEDER_ITEMS})
     if "flow_mode" in readings:  # the minutes are entities as soon as the mode is known, with no value until reported
