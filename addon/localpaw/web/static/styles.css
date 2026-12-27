@@ -2798,6 +2798,46 @@ body.drawer-open {
   left: 50%;
   transform: translateX(-50%);
 }
+.brand-name {
+  display: none;
+}
+/* On a phone the three brand tiles would each be about 90px wide, so the logo
+   is squeezed and the tag has nowhere to go. A tile becomes a full-width row:
+   logo, name, then the tag on the right. */
+@media (max-width: 768px) {
+  .brandgrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .brand-tile {
+    aspect-ratio: auto;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 10px 14px 10px 10px;
+    min-height: 64px;
+    text-align: left;
+  }
+  .brand-logo-box {
+    flex: none;
+    width: 52px;
+    height: 52px;
+  }
+  .brand-logo-box b {
+    display: none;
+  }
+  .brand-name {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .brand-tile .tag {
+    position: static;
+    transform: none;
+    flex: none;
+  }
+}
 .wiz-how {
   margin: 0 0 12px;
 }
