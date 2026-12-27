@@ -55,6 +55,8 @@ PetKit device ──HTTP───► LocalPaw ──MQTT discovery──► Home
 | `petlibro_enabled` | `false` | **Experimental.** Run a second, separate MQTT broker for Petlibro devices. See *Petlibro devices*. |
 | `petlibro_port` | `18830` | The port of that broker inside the add-on. Map the same number under Network. It must not be one LocalPaw already uses (1883, 443, 80, 9000, 8099, 8554): if it is, Petlibro is not started and the log says why, so PetKit is never disturbed. |
 | `petlibro_timezone` | *(empty)* | The IANA time zone (for example `Europe/Lisbon`) Petlibro devices set their clocks to. Empty uses Home Assistant's own time zone (read from the Supervisor), then the container's `TZ`, then UTC. The log names which one was used. |
+| `petlibro_use_ha_broker` | `false` | **Existing-broker mode.** The Petlibro devices already reach the broker Home Assistant uses (Mosquitto): LocalPaw joins it as a client instead of running its own. No port to map, no router redirect. See *Joining a broker you already run*. |
+| `petlibro_broker_host` | *(empty)* | The same, for any other broker you run. Empty means LocalPaw runs its own. With `petlibro_broker_port` (1883), `petlibro_broker_username`, `petlibro_broker_password` and `petlibro_broker_tls`. |
 | `ble_proxy_password` | *(empty)* | Only for an old proxy that uses an API password instead of an encryption key. |
 | `ble_proxy_listen` | `false` | Let LocalPaw listen for advertisements on the proxy. **Turn on only for a proxy Home Assistant does not use.** An ESPHome proxy answers one client, the one that last asked it to listen, and Home Assistant is that client on every proxy it uses: listening takes the proxy from Home Assistant and drops its Bluetooth connections, and a connection LocalPaw opens through a proxy Home Assistant holds is answered to Home Assistant, so it times out. Off, LocalPaw connects without listening and cannot scan (add the accessory by its address). |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
@@ -318,6 +320,17 @@ What works now: connecting (including the MQTT 3.1 hello the Cordless sends), an
 start event, showing what it reports on the Devices page, and Home Assistant entities (water, battery, low water, filter date, signal, and the pump and light as switches,
 which work on the Dockstream 2 Cordless; each switch leaves a receipt under *Commands*). What does not: history, a proxy to Petlibro's cloud, and every model
 other than the Dockstream 2 family (checked on a Dockstream 2 Cordless only). Please report what your device does, with the log.
+
+### Joining a broker you already run
+
+If your Petlibro devices already reach a broker you run (Mosquitto, usually, with the DNS override or router rule you set up for another tool), LocalPaw does not need its own. Set `petlibro_enabled: true` and either `petlibro_use_ha_broker: true` (Home Assistant's broker, with the login LocalPaw already has) or `petlibro_broker_host` and its login. Then nothing changes for the devices, there is no port to map or redirect, and LocalPaw never touches the broker's own settings, so it never restarts one a device is connected to.
+
+Two things differ from LocalPaw's own broker:
+
+- **The broker, not LocalPaw, decides who may connect**, so LocalPaw listens only to devices you enrol: in *Add a device*, give it the serial number, and LocalPaw listens to that serial for a short time, then keeps it. A message from any other serial is ignored. The login LocalPaw uses must be allowed to read `dl/#` and publish to the devices' `dl/…/sub` topics.
+- **No device login is learned**, so Petlibro proxy mode (which signs in to the cloud as the device) is not available for a device enrolled this way.
+
+The `petlibro_port` option and its mapping are not used in this mode. With TLS on, the broker's certificate is not verified.
 
 ### The redirect on a UniFi gateway
 

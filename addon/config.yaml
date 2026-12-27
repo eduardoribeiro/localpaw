@@ -117,6 +117,15 @@ options:
   petlibro_enabled: false
   petlibro_port: 18830
   petlibro_timezone: ""
+  # Existing-broker mode: if the devices already reach a broker of yours (Mosquitto, say), LocalPaw can join it as a client
+  # instead of running its own: no port to map and no router redirect. `petlibro_use_ha_broker` uses the broker Home Assistant
+  # gave LocalPaw; `petlibro_broker_host` (with port, user, password, tls) names any other. With neither, LocalPaw runs its own.
+  petlibro_use_ha_broker: false
+  petlibro_broker_host: ""
+  petlibro_broker_port: 1883
+  petlibro_broker_username: ""
+  petlibro_broker_password: ""
+  petlibro_broker_tls: false
   # NOTE: proxy mode and payload capture are deliberately NOT options here.
   # Both are debugging switches you flip while watching a device, so they live
   # in the panel's Setup -> Settings and persist to
@@ -149,5 +158,11 @@ schema:
   petlibro_enabled: bool?
   petlibro_port: port?
   petlibro_timezone: str?
+  petlibro_use_ha_broker: bool?
+  petlibro_broker_host: str?
+  petlibro_broker_port: port?
+  petlibro_broker_username: str?
+  petlibro_broker_password: password?
+  petlibro_broker_tls: bool?
 startup: application
 boot: auto

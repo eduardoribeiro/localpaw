@@ -153,6 +153,11 @@ class Service:
         st.online, st.last_seen = True, self._clock()
         return st
 
+    @property
+    def connected(self) -> bool:
+        """Whether the broker link is up (a command can go out)."""
+        return self._publish is not None
+
     def attach_publisher(self, publish: Callable[[str, bytes], Awaitable[None]] | None) -> None:
         """The broker connection `run` holds (None while it is down), so a command can go out."""
         self._publish = publish
@@ -574,20 +579,35 @@ class Service:
             st.readings.update(family.derive({**st.readings, "_model": st.model}))
 
 
-async def run(service: Service, host: str, port: int, policy: Policy) -> None:
-    """Connect to the Petlibro broker as the internal client and serve until cancelled; reconnect on loss."""
+async def run(service: Service, host: str, port: int, policy: Policy, *, username: str | None = None,
+              password: str | None = None, tls: bool = False, admit: Callable[[str], bool] | None = None) -> None:
+    """Connect to a Petlibro broker and serve until cancelled; reconnect on loss.
+
+    With no `username` this is LocalPaw's own broker and the internal client. With one, it is the owner's broker
+    (existing-broker mode, ADR-0013 decision 4): the same subscriptions and the same adapter, and `admit(serial)`
+    decides which devices are listened to, because that broker, not ours, authenticated them.
+    """
     import aiomqtt  # noqa: PLC0415 - only needed when Petlibro is in use
 
+    external = username is not None
+    context = None
+    if tls:
+        import ssl  # noqa: PLC0415
+        context = ssl.create_default_context()
+        context.check_hostname = False  # a broker on the owner's network, usually with a certificate of their own
+        context.verify_mode = ssl.CERT_NONE
     while True:
         try:
-            async with aiomqtt.Client(host, port, identifier=INTERNAL_CLIENT_ID, username=INTERNAL_USER,
-                                      password=policy.internal_password) as client:
+            async with aiomqtt.Client(host, port, identifier=INTERNAL_CLIENT_ID,
+                                      username=(username or None) if external else INTERNAL_USER,
+                                      password=(password or None) if external else policy.internal_password,
+                                      tls_context=context) as client:
                 await client.subscribe("dl/+/+/device/+/post")
                 service.attach_publisher(client.publish)
                 poller = asyncio.create_task(_poll(service, client))
                 try:
                     async for message in client.messages:
-                        await _serve_one(service, client, message)
+                        await _serve_one(service, client, message, admit)
                 finally:
                     service.attach_publisher(None)
                     poller.cancel()
@@ -599,10 +619,15 @@ async def run(service: Service, host: str, port: int, policy: Policy) -> None:
             await asyncio.sleep(2)
 
 
-async def _serve_one(service: Service, client: Any, message: Any) -> None:
+async def _serve_one(service: Service, client: Any, message: Any,
+                     admit: Callable[[str], bool] | None = None) -> None:
     """One device message: answer it. A failure here (a bad message, a callback that raised) is logged and
     skipped; it never ends the service."""
     try:
+        if admit is not None:  # existing-broker mode: topic is dl/<model>/<serial>/device/<n>/post
+            parts = str(message.topic).split("/")
+            if len(parts) < 3 or not admit(parts[2]):
+                return
         if service.mirror is not None:
             service.mirror(str(message.topic), bytes(message.payload or b""))
         for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
