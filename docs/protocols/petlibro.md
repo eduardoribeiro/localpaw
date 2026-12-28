@@ -208,7 +208,10 @@ facts only, no code taken), which sends it to a **One RFID, firmware 3.0.72**. L
 - **Daylight saving.** The device holds a fixed UTC time, so the plan must be re-sent when the zone's offset changes;
   the source shifts times and, on a fall back, sets `skipEndTime` once so a meal inside the repeated hour is not
   served twice. LocalPaw does not send plans yet.
-- **Polar** uses a different command (`WET_GRAIN_FEEDING_PLAN_SERVICE`, one plan per feed) and is not covered here.
+- **Polar** uses a different command (`WET_GRAIN_FEEDING_PLAN_SERVICE`, one plan per feed) and is not covered here. Its
+  controls (LPW-109) are documented in `manufacturers/petlibro/polar.py`: serve a plate (the manual plan, id 666666666,
+  with a duration that is 1 until the owner has picked the unit), stop, open or close the lid, move the plate. Ported
+  from Petlibro Local, `reported` and not run on a Polar by either project's maintainer.
 
 Built in LocalPaw but **not sent**: `plans.wire_items` (the stored plan to these items, with UTC times and 1 to 7
 weekdays, one meal becoming two items in a week that crosses a clock change) and `feeder.plan_message` (the envelope;

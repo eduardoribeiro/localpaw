@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    audio, conditions, device_settings, display_library, drinks, families, feeds, history, maintenance, migration, plans, protocol,
+    audio, conditions, device_settings, display_library, drinks, families, feeds, history, maintenance, migration, plans, polar, protocol,
     water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
@@ -114,6 +114,7 @@ class PetlibroRuntime:
         self.device_settings = device_settings.DeviceSettings(f"{data_dir}/petlibro_devices.json")
         self.display_library = display_library.DisplayLibrary(f"{data_dir}/petlibro_display.json")
         self.service.display_library = self.display_library
+        self.service.settings_of = self.device_settings.get
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -435,6 +436,8 @@ class PetlibroRuntime:
             raise ValueError("that device is not enrolled")
         if control in maintenance.LOCAL_CONTROLS:
             return await self._maintenance(serial, control, on)
+        if control in polar.ALIASES or control in ("polar_unit", "polar_duration"):
+            return await self._polar(serial, control, on)
         if control in ("feed_portions", "feed_press", "send_plan_press"):
             return await self._feeding(serial, control, on)
         if control in ("run_schedules", "skip_next"):
@@ -473,6 +476,25 @@ class PetlibroRuntime:
         else:
             url = ""
         return await self.command(serial, "feed_sound", url)
+
+    async def _polar(self, serial: str, control: str, value: Any) -> dict[str, Any]:
+        """The Polar's serve, stop, lid and plate buttons (sent through the same path as every control, so they keep its
+        rules: never retried, one in flight) and its two local settings, the duration's unit and length (kept here,
+        nothing is sent). Rejected, not raised, for a device that is not a Polar."""
+        def answer(state: str, detail: str) -> dict[str, Any]:
+            return {"state": state, "detail": detail, "control": control, "serial": serial}
+
+        if (protocol.model_for_serial(serial) or "") != polar.MODEL:
+            return answer("rejected", "only a Polar has these controls")
+        if control in ("polar_unit", "polar_duration"):
+            key = "polar_duration_unit" if control == "polar_unit" else "polar_serve_duration"
+            try:
+                self.device_settings.update(serial, {key: value})
+            except (ValueError, device_settings.SettingsError) as exc:
+                return answer("rejected", str(exc))
+            return answer("applied", "kept here; nothing is sent to the feeder")
+        name, argument = polar.ALIASES[control]
+        return (await self.service.command(serial, name, argument)).to_dict()
 
     async def _feeding(self, serial: str, control: str, value: Any) -> dict[str, Any]:
         """The Home Assistant feeding controls. `feed_portions` only remembers the number chosen (nothing is sent);
