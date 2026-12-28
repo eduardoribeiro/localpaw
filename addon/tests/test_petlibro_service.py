@@ -867,3 +867,17 @@ async def test_a_plan_the_feeder_has_not_acknowledged_keeps_the_correction_held(
     svc.planned_feeds = lambda serial, a, b: None
     assert await svc.handle(*beat(-300, FEEDER, FEEDER_MODEL)) == []
     assert "schedule is not known" in svc.devices[FEEDER].clock_note
+
+
+async def test_smart_flow_is_sent_to_the_cordless_with_the_bundle_and_refused_to_every_other_fountain():
+    svc, sent, _ = await _online_service()  # the default test fountain is not a cordless
+    await _report(svc, useWaterType=0)
+    refused = await svc.command(SERIAL, "flow_mode", "smart")
+    assert refused.state.value == "rejected" and "Cordless" in refused.detail and sent == []
+    svc2, sent2, _ = await _online_service()
+    await _report(svc2, useWaterType=0)
+    svc2.devices[SERIAL].model = "PLWF116"
+    assert (await svc2.command(SERIAL, "flow_mode", "smart")).state.value == "sent"
+    assert (sent2[-1][1]["useWaterType"], sent2[-1][1]["useWaterDuration"], sent2[-1][1]["useWaterInterval"]) == (2, 15, 15)
+    await _report(svc2, useWaterType=2)
+    assert svc2.devices[SERIAL].readings["flow_mode"] == "smart"
