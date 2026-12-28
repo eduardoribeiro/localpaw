@@ -149,21 +149,43 @@ def set_light(on: bool, msg_id: str) -> bytes:
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, lightSwitch=1 if on else 0)
 
 
-def set_flow_mode(mode: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
-    """Continuous flow, or the intermittent mode (`reported`, unverified on a device).
+#: What Petlibro Local fills in for a minute count the fountain never reported (`_FLOW_DEFAULTS`, run on real devices).
+DEFAULT_FLOW_MINUTES = 15
 
-    Intermittent is sent with its on and off minutes in the same message, taken from what the device last reported,
-    so it never starts an intermittent cycle on minutes nobody chose; when either is unknown it is refused and the
-    minutes are set first."""
+
+def _flow_bundle(readings: dict[str, Any], msg_id: str, *, mode: str | None = None, on: int | None = None,
+                 off: int | None = None) -> bytes:
+    """A flow write: `useWaterType`, `useWaterDuration` and `useWaterInterval` TOGETHER, whichever one is being changed.
+
+    A Dockstream 2 (PLWF106, firmware 0.0.17) acknowledges a write that carries only one of the three with code 0 and
+    keeps its old flow mode; it applies a change only when all three arrive in one message (`reported`: Petlibro Local
+    issue #42, a real capture). The two that are not being changed are repeated from what the fountain last reported.
+
+    A fountain that never reported its minutes while it ran continuous gets Petlibro Local's 15 for the one nobody set,
+    but only while it stays continuous (the minutes mean nothing there). Switching INTO intermittent, or changing the
+    minutes of one already running it, never sends a count nobody chose: that write is refused until they are known.
+    """
+    code = FLOW_MODES.get(mode) if mode is not None else FLOW_MODES.get(readings.get("flow_mode"))
+    if code is None:
+        raise Refused("the fountain has not reported its flow mode yet; try again after its next report")
+    on = readings.get("flow_on_min") if on is None else on
+    off = readings.get("flow_off_min") if off is None else off
+    if code == 0:
+        on = DEFAULT_FLOW_MINUTES if not isinstance(on, int) else on
+        off = DEFAULT_FLOW_MINUTES if not isinstance(off, int) else off
+    elif not isinstance(on, int) or not isinstance(off, int):
+        raise Refused("set the on and off minutes first: the fountain has not reported them")
+    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterType=code, useWaterDuration=on,
+                            useWaterInterval=off)
+
+
+def set_flow_mode(mode: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
+    """Continuous flow, or the intermittent mode (`reported`), always with the on and off minutes in the same message."""
     if not isinstance(mode, str) or mode not in FLOW_MODES:
         raise Refused("the flow mode is continuous or intermittent")
-    if mode == "continuous":
-        return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterType=0)
-    on, off = readings.get("flow_on_min"), readings.get("flow_off_min")
-    if not isinstance(on, int) or not isinstance(off, int):
-        raise Refused("set the on and off minutes first: the fountain has not reported them")
-    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterType=1, useWaterDuration=on,
-                            useWaterInterval=off)
+    if mode == "continuous":  # a fountain that never reported its minutes is still put back to continuous
+        return _flow_bundle({**readings, "flow_mode": "continuous"}, msg_id, mode="continuous")
+    return _flow_bundle(readings, msg_id, mode=mode)
 
 
 def _minutes(value: Any) -> int:
@@ -174,13 +196,13 @@ def _minutes(value: Any) -> int:
 
 
 def set_flow_on_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
-    """How long the pump runs in the intermittent mode, in minutes."""
-    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterDuration=_minutes(value))
+    """How long the pump runs in the intermittent mode, in minutes (sent with the mode and the rest minutes)."""
+    return _flow_bundle(readings, msg_id, on=_minutes(value))
 
 
 def set_flow_off_minutes(value: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
-    """How long the pump rests in the intermittent mode, in minutes."""
-    return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, useWaterInterval=_minutes(value))
+    """How long the pump rests in the intermittent mode, in minutes (sent with the mode and the run minutes)."""
+    return _flow_bundle(readings, msg_id, off=_minutes(value))
 
 
 def set_filter_due(due_ms: Any, msg_id: str, readings: dict[str, Any]) -> bytes:

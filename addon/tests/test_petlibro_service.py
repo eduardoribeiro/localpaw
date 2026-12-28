@@ -538,17 +538,26 @@ async def test_the_flow_mode_and_its_minutes_are_read_from_a_report():
     assert svc.devices[SERIAL].readings["flow_mode"] == "intermittent", "an unknown type is ignored, not guessed at"
 
 
-async def test_continuous_flow_is_one_attribute_and_is_confirmed_by_the_report():
+async def test_continuous_flow_carries_the_minutes_too_and_is_confirmed_by_the_report():
+    """A Dockstream 2 only applies a flow change when all three fields arrive together (Petlibro Local, issue #42)."""
     svc, sent, _ = await _online_service()
     await _report(svc, useWaterType=1, useWaterDuration=15, useWaterInterval=30)
     receipt = await svc.command(SERIAL, "flow_mode", "continuous")
-    assert receipt.state.value == "sent" and sent[-1][1]["useWaterType"] == 0
-    assert {"useWaterDuration", "useWaterInterval"}.isdisjoint(sent[-1][1])
+    assert receipt.state.value == "sent"
+    assert {k: sent[-1][1][k] for k in ("useWaterType", "useWaterDuration", "useWaterInterval")} == {
+        "useWaterType": 0, "useWaterDuration": 15, "useWaterInterval": 30}
     msg_id = sent[-1][1]["msgId"]
     await svc.handle(t("service"), body(cmd="ATTR_SET_SERVICE", msgId=msg_id, code=0))
     assert receipt.state.value == "acknowledged"
     await _report(svc, useWaterType=0)
     assert receipt.state.value == "confirmed"
+
+
+async def test_continuous_flow_for_a_fountain_that_never_reported_its_minutes_uses_the_apps_default():
+    svc, sent, _ = await _online_service()
+    await _report(svc, useWaterType=1)
+    assert (await svc.command(SERIAL, "flow_mode", "continuous")).state.value == "sent"
+    assert (sent[-1][1]["useWaterType"], sent[-1][1]["useWaterDuration"], sent[-1][1]["useWaterInterval"]) == (0, 15, 15)
 
 
 async def test_intermittent_flow_carries_the_minutes_the_fountain_reported_and_is_refused_without_them():
@@ -565,17 +574,34 @@ async def test_intermittent_flow_carries_the_minutes_the_fountain_reported_and_i
 
 async def test_minutes_are_whole_numbers_in_range_and_a_wrong_kind_of_report_does_not_confirm():
     svc, sent, _ = await _online_service()
+    await _report(svc, useWaterType=1, useWaterDuration=10, useWaterInterval=20)
     for bad in (0, -5, 1441, 2.5, True, "10", None):
         assert (await svc.command(SERIAL, "flow_on_min", bad)).state.value == "rejected", bad
     assert sent == []
     receipt = await svc.command(SERIAL, "flow_on_min", 12)
-    assert receipt.state.value == "sent" and sent[-1][1]["useWaterDuration"] == 12
+    assert receipt.state.value == "sent"
+    assert {k: sent[-1][1][k] for k in ("useWaterType", "useWaterDuration", "useWaterInterval")} == {
+        "useWaterType": 1, "useWaterDuration": 12, "useWaterInterval": 20}, "the mode and the rest minutes travel with it"
     await _report(svc, useWaterDuration=13)
     assert receipt.state.value == "sent", "another value is not evidence"
     await _report(svc, useWaterDuration=12)
     assert receipt.state.value == "confirmed"
     off = await svc.command(SERIAL, "flow_off_min", 5)
-    assert sent[-1][1]["useWaterInterval"] == 5 and off.state.value == "sent"
+    assert off.state.value == "sent"
+    assert (sent[-1][1]["useWaterType"], sent[-1][1]["useWaterDuration"], sent[-1][1]["useWaterInterval"]) == (1, 12, 5)
+
+
+async def test_a_minutes_write_needs_the_mode_and_never_invents_minutes_for_an_intermittent_fountain():
+    svc, sent, _ = await _online_service()
+    for control in ("flow_on_min", "flow_off_min"):
+        refused = await svc.command(SERIAL, control, 12)
+        assert refused.state.value == "rejected" and "flow mode" in refused.detail, control
+    await _report(svc, useWaterType=1)  # running intermittent with minutes nobody reported: a count would be invented
+    assert (await svc.command(SERIAL, "flow_on_min", 12)).state.value == "rejected"
+    assert sent == []
+    await _report(svc, useWaterType=0)  # continuous: the minutes mean nothing yet, so the app's 15 fills the other one
+    assert (await svc.command(SERIAL, "flow_on_min", 12)).state.value == "sent"
+    assert (sent[-1][1]["useWaterType"], sent[-1][1]["useWaterDuration"], sent[-1][1]["useWaterInterval"]) == (0, 12, 15)
 
 
 async def test_a_mode_that_is_not_a_mode_is_refused():
