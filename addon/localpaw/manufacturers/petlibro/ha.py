@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, families, feeder, maintenance, plans
+from localpaw.manufacturers.petlibro import display, families, feeder, maintenance, plans, polar
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,18 @@ _FEEDER: dict[str, Entity] = {
     "feed_portions": ("number", "Feed portions", {"min": 1, "max": 12, "step": 1, "mode": "box",
                                                    "entity_category": "config", "icon": "mdi:food-drumstick"}),
     "feed_now": ("button", "Feed now", {"icon": "mdi:food-drumstick"}),
+    # The Polar (early beta, LPW-109): plates and a lid, no portions. Every one is a deliberate press; see `polar.py`.
+    "polar_serve_1": ("button", "Serve plate 1", {"icon": "mdi:numeric-1-box"}),
+    "polar_serve_2": ("button", "Serve plate 2", {"icon": "mdi:numeric-2-box"}),
+    "polar_serve_3": ("button", "Serve plate 3", {"icon": "mdi:numeric-3-box"}),
+    "polar_stop": ("button", "Stop feed", {"icon": "mdi:stop-circle-outline"}),
+    "polar_open": ("button", "Open lid", {"icon": "mdi:door-open"}),
+    "polar_close": ("button", "Close lid", {"icon": "mdi:door-closed"}),
+    "polar_plate": ("select", "Plate position", {"options": ["1", "2", "3", "unknown"], "icon": "mdi:rotate-3d-variant"}),
+    "polar_unit": ("select", "Serve duration unit", {"options": ["not set", "seconds", "minutes"],
+                                                     "entity_category": "config", "icon": "mdi:timer-cog-outline"}),
+    "polar_duration": ("number", "Serve duration", {"min": 1, "max": 600, "step": 1, "mode": "box",
+                                                    "entity_category": "config", "icon": "mdi:timer-outline"}),
     "send_plan": ("button", "Send feeding plan", {"entity_category": "config", "icon": "mdi:calendar-sync"}),
     # Both need a plan stored here, so they appear once there is one: pausing sends the feeder an empty plan, and only
     # a plan LocalPaw holds can be sent back.
@@ -173,16 +185,20 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
 CONTROL_OF = {"pump_on": "pump", "light_on": "light", "light_scheduled": "light_schedule",
               "buttons_locked": "buttons_lock", "display_on": "display", "indicator_on": "indicator_light",
               "schedules_on": "run_schedules", "skip_next": "skip_next"}
+POLAR_ENTITIES = frozenset({"polar_serve_1", "polar_serve_2", "polar_serve_3", "polar_stop", "polar_open", "polar_close",
+                            "polar_plate", "polar_unit", "polar_duration"})
 #: Entities that are written to and are not switches: states key -> control name (the same word).
 WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text": "display_text", "display_icon": "display_icon",
             "display_animation": "display_animation", "display_mode": "display_mode", "display_start": "display_start",
             "display_end": "display_end", "sound_mode": "sound_mode", "sound_start": "sound_start", "sound_end": "sound_end",
             "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
+            "polar_plate": "polar_plate", "polar_unit": "polar_unit", "polar_duration": "polar_duration",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
 BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter", "feed_now": "feed_press",
            "send_plan": "send_plan_press",
+           **{key: key for key in ("polar_serve_1", "polar_serve_2", "polar_serve_3", "polar_stop", "polar_open", "polar_close")},
            **{f"mark_{i}": f"mark_{i}" for i in maintenance.FEEDER_ITEMS}}
 
 
@@ -200,8 +216,22 @@ def _portions(word: str) -> Any:
 
 #: Feeding controls: control name -> parser of the payload. `feed_press` is the only way to feed from Home Assistant:
 #: it dispenses the portions last chosen, once per press, and is never retried or queued (see `Runtime.command`).
+def _unit(word: str) -> Any:
+    return word.strip() if word.strip() in ("not set", "seconds", "minutes") else None
+
+
+def _duration(word: str) -> Any:
+    try:
+        number = float(word.strip())
+    except ValueError:
+        return None
+    return int(number) if 1 <= number <= 600 and number == int(number) else None
+
+
 ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": _press,
-           "run_schedules": _on_off, "skip_next": _on_off}
+           "run_schedules": _on_off, "skip_next": _on_off,
+           **{name: _press for name in polar.ALIASES}, "polar_plate": polar.parse_plate,
+           "polar_unit": _unit, "polar_duration": _duration}
 #: Where 3.10.0 announced these two as read-only sensors; their retained configs are cleared once.
 OLD_BINARY_SENSORS = ("pump_on", "light_on", "light_scheduled")
 
@@ -256,6 +286,8 @@ def entities_for(model: str) -> dict[str, Entity]:
     table = FAMILY_ENTITIES.get(family.name if family else "fountain", FOUNTAIN_ENTITIES)
     lacking = family.unsupported.get(model, ()) if family else ()
     gone = {key for key, name in {**CONTROL_OF, **WRITABLE}.items() if name in lacking}
+    if model != polar.MODEL:  # the Polar's plates and lid are its own
+        gone |= POLAR_ENTITIES
     return {k: v for k, v in table.items() if k not in gone}
 
 
@@ -276,6 +308,13 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
     if readings and family is not None and family.category == "feeder" and dev.get("model") in plans.PORTION_LIMITS:
         out.update({"feed_now": "ready", "send_plan": "ready"})  # a model with no portion range (the Polar) gets none
         out.setdefault("feed_portions", readings.get("feed_portions", 1))
+    if readings and dev.get("model") == polar.MODEL:  # the buttons are ready from the first report; the rest say what is known
+        mine = dev.get("settings") or {}
+        out.update({key: "ready" for key in ("polar_serve_1", "polar_serve_2", "polar_serve_3", "polar_stop",
+                                             "polar_open", "polar_close")})
+        out["polar_plate"] = str(readings["polar_plate"]) if readings.get("polar_plate") in polar.PLATES else "unknown"
+        out["polar_unit"] = mine.get("polar_duration_unit") or "not set"
+        out["polar_duration"] = mine.get("polar_serve_duration")
     if readings and "display_text" in feeder.CONTROLS_OF.get(dev.get("model", ""), ()):  # shown from the first report
         out.setdefault("display_text", "")
         out.setdefault("display_icon", display.NO_ICON)

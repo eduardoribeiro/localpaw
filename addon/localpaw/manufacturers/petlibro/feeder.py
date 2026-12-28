@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, dockstream, plans, protocol
+from localpaw.manufacturers.petlibro import display, dockstream, plans, polar, protocol
 from localpaw.utils.coerce import to_int
 
 #: What `type` means in a dispense event (`reported`).
@@ -63,11 +63,12 @@ CONTROLS_OF = {"PLAF301": frozenset({"volume", "display", "display_text", "displ
                                      "display_mode", "display_start", "display_end",
                                      "sound_mode", "sound_start", "sound_end", "feed_sound"}),
                "PLAF108": frozenset({"indicator_light"}),
+               "PLAF109": polar.CONTROLS,
                "PLAF103": frozenset({"volume", "indicator_light", "buttons_lock", "feed_sound"}),
                "PLAF203": frozenset({"volume", "indicator_light", "buttons_lock", "feed_sound"})}
 ALL_CONTROLS = frozenset({"volume", "display", "indicator_light", "buttons_lock", "display_text", "display_icon",
                           "display_animation", "display_mode", "display_start", "display_end",
-                          "sound_mode", "sound_start", "sound_end", "feed_sound"})
+                          "sound_mode", "sound_start", "sound_end", "feed_sound"}) | polar.CONTROLS
 
 
 def decode_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -170,6 +171,7 @@ def decode_wet_grain_output(event: dict[str, Any]) -> dict[str, Any]:
         out["last_feed_result"] = "OK" if ok else "Failed"
         if not ok:
             out["last_feed_error"] = error
+    out.update(polar.after_feed_event(step, finished))
     return out
 
 

@@ -22,13 +22,19 @@ def wet(**kw):
     return t("event"), body(cmd="WET_GRAIN_OUTPUT_EVENT", msgId="w1", execStep="OPEN_DOOR", **kw)
 
 
+def _read(event):
+    """What a feed report says, without the guard `polar_busy_until` it also sets (a clock time: see test_petlibro_polar_controls)."""
+    got = feeder.decode_wet_grain_output(event)
+    got.pop("polar_busy_until", None)
+    return got
+
+
 def test_a_polar_feed_report_gives_the_step_the_plate_and_the_outcome():
-    assert feeder.decode_wet_grain_output({"execStep": "GRAIN_THAW"}) == {"feed_step": "GRAIN_THAW"}
-    assert feeder.decode_wet_grain_output({"execStep": "OPEN_DOOR", "plate": 2}) == {
-        "feed_step": "OPEN_DOOR", "last_feed_plate": 2}
-    done = feeder.decode_wet_grain_output({"execStep": "OPEN_DOOR", "finished": True, "plate": 3})
+    assert _read({"execStep": "GRAIN_THAW"}) == {"feed_step": "GRAIN_THAW"}
+    assert _read({"execStep": "OPEN_DOOR", "plate": 2}) == {"feed_step": "OPEN_DOOR", "last_feed_plate": 2}
+    done = _read({"execStep": "OPEN_DOOR", "finished": True, "plate": 3})
     assert done == {"feed_step": "finished", "last_feed_plate": 3, "feed_completed": True, "last_feed_result": "OK"}
-    assert feeder.decode_wet_grain_output({"execStep": "GRAIN_END"})["feed_completed"] is True
+    assert _read({"execStep": "GRAIN_END"})["feed_completed"] is True
     failed = feeder.decode_wet_grain_output({"finished": True, "errorCode": 7})
     assert failed["last_feed_result"] == "Failed" and failed["feed_completed"] is False and failed["last_feed_error"] == 7
 
@@ -36,7 +42,7 @@ def test_a_polar_feed_report_gives_the_step_the_plate_and_the_outcome():
 def test_a_plate_outside_one_to_three_and_a_step_nobody_saw_are_left_out():
     for plate in (0, 4, -1, True, "2", 2.0):
         assert "last_feed_plate" not in feeder.decode_wet_grain_output({"plate": plate})
-    assert feeder.decode_wet_grain_output({"execStep": "SELF_DESTRUCT"}) == {"feed_step": "running"}
+    assert _read({"execStep": "SELF_DESTRUCT"}) == {"feed_step": "running"}
 
 
 async def test_a_finished_feed_is_acknowledged_once_and_recorded_with_our_own_clock():

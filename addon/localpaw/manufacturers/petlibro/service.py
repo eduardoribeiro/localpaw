@@ -117,6 +117,8 @@ class Service:
         self.on_drink: Callable[[str, dict[str, Any]], None] | None = None
         #: Told of every dispense a feeder reports, decoded (`feeds.FeedLog.record`), with whatever it ended as.
         self.on_feed: Callable[[str, dict[str, Any]], None] | None = None
+        #: What the owner stored for a device (`DeviceSettings.get`); a control's builder may read it as `_settings`.
+        self.settings_of: Callable[[str], dict[str, Any]] | None = None
         #: One tracker per fountain that sends `WATER_CAP_EVENT`, so a device that never does has none.
         self.trackers: dict[str, water_cap.Tracker] = {}
         self._pending: dict[str, _Pending] = {}
@@ -206,7 +208,8 @@ class Service:
         try:
             out_topic = protocol.topic(st.model, serial, "service", SUB)
             built = spec.build(on, msg_id, {**st.readings, "_model": st.model, "_tz": self._tz,
-                                            "_library": self.display_library})
+                                            "_library": self.display_library,
+                                            "_settings": self.settings_of(serial) if self.settings_of else {}})
             bodies, gap = (built.bodies, built.gap) if isinstance(built, display.Burst) else ((built,), 0.0)
             for index, out_body in enumerate(bodies):  # a long text or an animation is several messages, one msgId
                 if index:

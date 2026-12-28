@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, dockstream, feeder, protocol
+from localpaw.manufacturers.petlibro import display, dockstream, feeder, polar, protocol
 
 Decoder = Callable[[dict[str, Any]], dict[str, Any]]
 Builder = Callable[[Any, str, dict[str, Any]], bytes | display.Burst]
@@ -185,6 +185,14 @@ FEEDER = Family(
                                        _parse_hhmm, remember=feeder.remembered),
               "display_end": Control("x-petlibro.display-hours-end", "display_end", feeder.set_display_end, _parse_hhmm,
                                      remember=feeder.remembered),
+              "polar_serve": Control("x-petlibro.polar-serve", "polar_busy_serve", polar.serve, lambda t: polar.parse_plate(t),
+                                     actuator=True, remember=polar.remembered),
+              "polar_stop": Control("x-petlibro.polar-stop", "polar_busy_stop", polar.stop, lambda t: True,
+                                    remember=polar.remembered),
+              "polar_door": Control("x-petlibro.polar-door", "polar_door", polar.door,
+                                    lambda t: t.strip() if t.strip() in ("open", "close") else None, actuator=True),
+              "polar_plate": Control("x-petlibro.polar-plate", "polar_plate", polar.move_plate, polar.parse_plate,
+                                     actuator=True, remember=polar.remembered),
               "feed_sound": Control("x-petlibro.feed-sound", "audio_url", feeder.set_feed_sound, str,
                                    remember=feeder.remembered),
               "sound_mode": Control("x-petlibro.sound-hours", "sound_mode", feeder.set_sound_mode, _parse_hours_mode,

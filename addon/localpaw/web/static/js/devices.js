@@ -558,6 +558,16 @@ onChange('petlibro-entity-switch', async el => {
   if (!(await plSetEntity(id, key, on))) el.checked = !on;
 });
 onChange('petlibro-entity-select', async el => {
+  if (
+    el.dataset.key === 'polar_plate' &&
+    !confirm('Move the plate to position ' + el.value + '? Stay near the feeder.')
+  ) {
+    el.selectedIndex = Math.max(
+      0,
+      [...el.options].findIndex(o => o.defaultSelected),
+    );
+    return;
+  }
   await plSetEntity(el.dataset.id, el.dataset.key, el.value);
 });
 onAction('petlibro-entity-set', async el => {
@@ -572,6 +582,22 @@ onAction('petlibro-entity-set', async el => {
 onAction('petlibro-entity-press', async el => {
   const { serial, key } = el.dataset;
   if (key === 'reset_filter' && !confirm('Reset the filter? Do this only after fitting a new one.'))
+    return;
+  // The Polar's plates and lid move real parts (early beta): each press is confirmed, and Stop never is.
+  const polarAsk = {
+    polar_serve_1: 'Serve plate 1',
+    polar_serve_2: 'Serve plate 2',
+    polar_serve_3: 'Serve plate 3',
+    polar_open: 'Open the lid',
+    polar_close: 'Close the lid',
+  }[key];
+  if (
+    polarAsk &&
+    !confirm(
+      polarAsk +
+        '? Stay near the feeder: it is an early beta and nothing has been run on a real Polar by LocalPaw.',
+    )
+  )
     return;
   await plSetEntity(serial, key, true);
 });
