@@ -44,6 +44,9 @@ ever taken, its licence moves into this file first.
 - Also followed: the Polar's controls (`polar.py`; LPW-109) port its `polar_control.py`: the feed-now plan (manual plan id,
   local time, `feedNowState`), the stop, lid and plate messages, the plate range of 1 to 3, one feed at a time, spaced plate
   moves, and the test duration used until a unit is chosen. It marks them early beta; so do we.
+- Also followed: the fountain's flow writes (`dockstream.py::_flow_bundle`; LPW-225) follow its `_bundle_flow_settings`
+  (issue #42): `useWaterType`, `useWaterDuration` and `useWaterInterval` always travel together, and 15 minutes fills a
+  count nobody reported. Unlike it, an intermittent fountain with no reported minutes is refused rather than sent 15.
 - Also followed: sound hours (`feeder.py::_sound_hours`; LPW-106) follow its `_send_feeder_hours` in `devices.py` for the
   `sound` prefix (the message shape and the unwrapped `soundTimes` the vendor app was captured sending), and the
   display messages repeat `soundTimes` as its `_set_display_switch` does.
