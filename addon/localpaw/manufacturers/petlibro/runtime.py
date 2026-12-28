@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    audio, conditions, device_settings, display_library, drinks, families, feeds, history, maintenance, migration, plans, polar, protocol,
+    audio, conditions, device_settings, display_library, drinks, families, feeds, history, luma, maintenance, migration, plans, polar, protocol,
     water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
@@ -104,6 +104,9 @@ class PetlibroRuntime:
         self.feeds = feeds.FeedLog(f"{data_dir}/petlibro_feeds.json")
         self.service.on_feed = self._feed
         self.service.on_drink = self._drink
+        #: The visits a Luma finished, so `visits_today` can be summed (LPW-219). Status only; never a count of record.
+        self.visits = luma.VisitLog(f"{data_dir}/petlibro_visits.json")
+        self.service.on_litter = self._litter
         #: The plan a feeder holds is known only once it acknowledged the one stored here (LPW-110), so a clock
         #: correction can tell which meals a jump would skip or repeat.
         self.service.planned_feeds = self._planned_feeds
@@ -177,6 +180,15 @@ class PetlibroRuntime:
         pet = self.pet_tags.get(tag) if tag else None
         self._file(serial, st.model if st else "", history.drink_event(drink, tag, now), now,
                    pet_id=pet.get("id") if pet else None)
+
+    def _litter(self, serial: str, event: dict[str, Any]) -> None:
+        now = time.time()
+        if event.get("type") == "litter_visit":
+            self.visits.record(serial, now)
+        row = history.litter_event(event, now)
+        if row is not None:
+            st = self.service.devices.get(serial)
+            self._file(serial, st.model if st else luma.MODEL, row, now)
 
     def _file(self, serial: str, model: str, row: dict[str, Any], now: float, pet_id: Any = None) -> None:
         """Write one report to the shared history without blocking the broker: a task, kept so it is not collected."""
@@ -359,6 +371,8 @@ class PetlibroRuntime:
             st: DeviceState | None = self.service.devices.get(serial)
             seen = st.last_seen if st else 0.0
             readings = dict(st.readings) if st else {}
+            if self.visits.known(serial):
+                readings.update(self.visits.figures(serial, self.tz, now))
             if serial in self.service.trackers or self.drinks.known(serial):
                 readings.update(self.drinks.figures(serial, self.tz, now))  # figures roll over at local midnight
             if st is not None and (family := families.family_of(protocol.model_for_serial(serial))) is not None \
@@ -448,10 +462,10 @@ class PetlibroRuntime:
                 "enrolment": self.policy.enrolment(), "devices": self.devices() if self.enabled else [],
                 "proxy": self.upstream.settings.view()}
 
-    def enrol(self, serial: str, seconds: float) -> dict[str, Any]:
+    def enrol(self, serial: str, seconds: float, model: str = "") -> dict[str, Any]:
         if not self.enabled:
             raise ValueError("Petlibro is not turned on (petlibro_enabled)")
-        granted = self.policy.open_enrolment(serial, seconds)
+        granted = self.policy.open_enrolment(serial, seconds, model)
         return {"ok": True, "seconds": granted, "enrolment": self.policy.enrolment()}
 
     async def command(self, serial: str, control: str, on: Any) -> dict[str, Any]:

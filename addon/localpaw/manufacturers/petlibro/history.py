@@ -155,6 +155,26 @@ def drink_event(drink: dict[str, Any], tag: str | None, now: float) -> dict[str,
     return {"uid": f"drink:{int(now * 1000)}", "event_type": "drink", "event_kind": "drinking", "content": content}
 
 
+def litter_event(event: dict[str, Any], now: float) -> dict[str, Any] | None:
+    """The shared-history row for one Luma visit or cleaning (`luma.Tracker`), or None for anything else. Graded
+    `reported`: the device's own words, never a count. The device's clock stamps `ts`; receipt time stays `now`."""
+    kind = event.get("type")
+    if kind not in ("litter_visit", "litter_clean"):
+        return None
+    content: dict[str, Any] = {"grade": GRADE}
+    for key in ("duration_secs", "weight_grams"):
+        value = event.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            content[key] = value
+    findings = event.get("findings")
+    if isinstance(findings, list):
+        content["findings"] = [str(f)[:32] for f in findings[:6]]
+    ts = event.get("ts")
+    uid = f"{kind}:{int(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else int(now * 1000)}"
+    return {"uid": uid, "event_type": kind, "event_kind": "toilet" if kind == "litter_visit" else "cleaning",
+            "content": content}
+
+
 async def record_event(store: Any, ids: IdStore, serial: str, model: str, row: dict[str, Any], now: float,
                        source: str = "mqtt", pet_id: int | None = None) -> None:
     """Hand one report to the shared store. A history failure never reaches the device."""

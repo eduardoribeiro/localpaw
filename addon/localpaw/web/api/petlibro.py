@@ -48,7 +48,7 @@ async def api_petlibro_enrol(request: web.Request) -> web.Response:
     serial = str(body.get("serial") or "").strip()
     seconds = to_float(body.get("seconds"), DEFAULT_ENROL_SECONDS) or DEFAULT_ENROL_SECONDS
     try:
-        return web.json_response(runtime.enrol(serial, seconds))
+        return web.json_response(runtime.enrol(serial, seconds, str(body.get("model") or "").strip()))
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 

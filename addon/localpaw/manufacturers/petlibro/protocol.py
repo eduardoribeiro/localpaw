@@ -28,6 +28,13 @@ MODELS: dict[str, str] = {
 #: either belongs to it. The list is fixed and short: a topic is still limited to the client's own serial.
 ALSO_SPEAKS: dict[str, tuple[str, ...]] = {"WF01": ("PLWF105",)}
 FOUNTAIN_MODELS = frozenset({"PLWF106", "PLWF116", "PLWF305", "PLWF105"})
+#: The Luma litter box (early beta, LPW-219). Nobody has published its serial prefix, so the OWNER says which of their
+#: devices is one when they enrol it (`register_model`); the topic model is `PLLB001` either way.
+LITTERBOX_MODELS = frozenset({"PLLB001"})
+#: Models an enrolment may be told about (a serial whose prefix says nothing).
+PICKABLE_MODELS = LITTERBOX_MODELS
+#: serial -> model, for the enrolled devices whose prefix says nothing. Filled from the policy at start and at enrolment.
+_PICKED: dict[str, str] = {}
 FEEDER_MODELS = frozenset({"PLAF301", "PLAF103", "PLAF109", "PLAF203", "PLAF108"})
 
 CHANNELS = frozenset({"heart", "event", "service", "ntp", "config", "system", "ota"})
@@ -41,16 +48,28 @@ class Refused(ValueError):
     """A write that must not be sent, with the reason in words (any family's builders raise it)."""
 
 
+def register_model(serial: str, model: str) -> None:
+    """Say that `serial` is a `model` the prefix cannot tell (only a `PICKABLE_MODELS` one: nothing else may be claimed)."""
+    if model not in PICKABLE_MODELS:
+        raise ValueError("that model cannot be chosen by hand")
+    _PICKED[(serial or "").strip()] = model
+
+
+def forget_model(serial: str) -> None:
+    _PICKED.pop((serial or "").strip(), None)
+
+
 def model_for_serial(serial: str) -> str | None:
-    """The MQTT model for a serial number, from its four-character prefix; None if unknown."""
-    return MODELS.get((serial or "").strip().upper()[:4])
+    """The MQTT model for a serial number: the one its owner chose at enrolment, else from its four-character
+    prefix; None if unknown."""
+    return _PICKED.get((serial or "").strip()) or MODELS.get((serial or "").strip().upper()[:4])
 
 
 def models_for_serial(serial: str) -> tuple[str, ...]:
     """Every model code a serial's topics may carry: the one `model_for_serial` gives, then any it also speaks."""
     prefix = (serial or "").strip().upper()[:4]
-    primary = MODELS.get(prefix)
-    return () if primary is None else (primary, *ALSO_SPEAKS.get(prefix, ()))
+    primary = model_for_serial(serial)
+    return () if primary is None else (primary, *(ALSO_SPEAKS.get(prefix, ()) if primary == MODELS.get(prefix) else ()))
 
 
 @dataclass(frozen=True)
@@ -97,7 +116,7 @@ def message(cmd: str, *, msg_id: str | None = None, ts: int | None = None, **fie
     return json.dumps(body, separators=(",", ":")).encode()
 
 
-_SECRET_KEY = ("ssid", "pwd", "pass", "token", "secret", "key", "auth", "url", "mac")
+_SECRET_KEY = ("ssid", "pwd", "pass", "token", "secret", "key", "auth", "url", "mac", "bucket", "camera", "p2p", "credential")
 
 
 def redact(msg: Any) -> Any:

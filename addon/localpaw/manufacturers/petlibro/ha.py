@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, families, feeder, maintenance, plans, polar
+from localpaw.manufacturers.petlibro import display, families, feeder, luma, maintenance, plans, polar
 
 log = logging.getLogger(__name__)
 
@@ -160,10 +160,39 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
                                              "icon": "mdi:air-filter"}),
     **_CLOCK, **_SIGNAL,
 }
+# The Luma litter box (early beta, status only, LPW-219). Nothing here can be written: there is no control.
+_LITTERBOX: dict[str, Entity] = {
+    "activity": ("sensor", "Activity", {"device_class": "enum", "options": list(luma.ACTIVITIES),
+                                        "icon": "mdi:state-machine"}),
+    "cat_inside": ("binary_sensor", "Cat inside", {"device_class": "occupancy", "icon": "mdi:cat"}),
+    # It flickers several times a second while something is in front of it, so Home Assistant waits before switching off.
+    "cat_nearby": ("binary_sensor", "Cat nearby", {"device_class": "motion", "off_delay": 5}),
+    "door_open": ("binary_sensor", "Door", {"device_class": "door"}),
+    "auto_clean_waiting": ("binary_sensor", "Auto clean waiting", {"icon": "mdi:timer-sand"}),
+    "cleaning_interrupted": ("binary_sensor", "Cleaning interrupted", {"device_class": "problem"}),
+    "waste_bin_full": ("binary_sensor", "Waste bin full", {"device_class": "problem", "icon": "mdi:delete-alert"}),
+    "waste_bin_missing": ("binary_sensor", "Waste bin missing", {"device_class": "problem", "icon": "mdi:delete-off"}),
+    "litter_low": ("binary_sensor", "Litter low", {"device_class": "problem", "icon": "mdi:grain"}),
+    "fault": ("binary_sensor", "Fault", {"device_class": "problem"}),
+    "filter_due_soon": ("binary_sensor", "Filter due soon", {"device_class": "problem", "icon": "mdi:air-filter"}),
+    "last_visit": ("sensor", "Last visit", {"device_class": "timestamp", "icon": "mdi:cat"}),
+    "last_visit_duration": ("sensor", "Last visit duration", {"device_class": "duration", "unit_of_measurement": "s",
+                                                              "state_class": "measurement"}),
+    "last_visit_weight": ("sensor", "Last visit weight", {"device_class": "weight", "unit_of_measurement": "kg",
+                                                          "state_class": "measurement",
+                                                          "suggested_display_precision": 2}),
+    "last_visit_findings": ("sensor", "Last visit findings", {"icon": "mdi:clipboard-text-search-outline"}),
+    "visits_today": ("sensor", "Visits today", {"state_class": "total_increasing", "icon": "mdi:counter"}),
+    "last_clean": ("sensor", "Last cleaning", {"device_class": "timestamp", "icon": "mdi:broom"}),
+    "filter_days": ("sensor", "Filter days remaining", {"unit_of_measurement": "d", "state_class": "measurement",
+                                                         "entity_category": "diagnostic", "icon": "mdi:air-filter"}),
+    **_SIGNAL,
+}
 #: Family name -> its entities. A family with none still gets the clock offset and the signal.
 FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
     "fountain": FOUNTAIN_ENTITIES,
     "feeder": {**_FEEDER, **_CLOCK, **_SIGNAL},
+    "litterbox": _LITTERBOX,
 }
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
 FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
@@ -172,6 +201,9 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
                  "cleaning_interval_days", "pump_on", "light_on", "low_water",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
+    "litterbox": ("activity", "cat_inside", "cat_nearby", "door_open", "auto_clean_waiting", "cleaning_interrupted",
+                  "waste_bin_full", "waste_bin_missing", "litter_low", "fault", "filter_due_soon", "filter_days",
+                  "last_visit_duration", "last_visit_weight", "visits_today"),
     "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
                "low_food", "door_open", "door_jammed", "battery_low", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
@@ -335,6 +367,14 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
             out["filter_due"] = datetime.fromtimestamp(readings["filter_due_ms"] / 1000, timezone.utc).isoformat()
         except (OverflowError, OSError, ValueError):
             pass
+    for source, key in (("last_visit_at", "last_visit"), ("last_clean_at", "last_clean")):
+        if isinstance(readings.get(source), (int, float)) and not isinstance(readings[source], bool):
+            try:
+                out[key] = datetime.fromtimestamp(readings[source], timezone.utc).isoformat()
+            except (OverflowError, OSError, ValueError):
+                pass
+    if isinstance(readings.get("last_visit_findings"), list):
+        out["last_visit_findings"] = ", ".join(str(f) for f in readings["last_visit_findings"]) or "none"
     if isinstance(readings.get("last_fed_at"), (int, float)) and not isinstance(readings["last_fed_at"], bool):
         try:
             out["last_fed"] = datetime.fromtimestamp(readings["last_fed_at"], timezone.utc).isoformat()

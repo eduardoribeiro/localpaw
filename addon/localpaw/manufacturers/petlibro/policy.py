@@ -41,6 +41,7 @@ class Policy:
         self._clock = clock
         self._devices: dict[str, dict[str, str]] = {}
         self._window: tuple[str, float] | None = None  # (serial, deadline)
+        self._window_model = ""  # the model the owner named for a serial whose prefix says nothing, while its window is open
         #: Fresh at every start: the internal service reads it from here, never from disk.
         self.internal_password = secrets.token_urlsafe(24)
         self._load()
@@ -55,7 +56,11 @@ class Policy:
             for serial, cred in devices.items():
                 if isinstance(cred, dict) and isinstance(cred.get("username"), str) \
                         and isinstance(cred.get("password"), str):
-                    self._devices[str(serial)] = {"username": cred["username"], "password": cred["password"]}
+                    entry = {"username": cred["username"], "password": cred["password"]}
+                    if cred.get("model") in protocol.PICKABLE_MODELS:  # a device the prefix cannot place
+                        entry["model"] = cred["model"]
+                        protocol.register_model(str(serial), cred["model"])
+                    self._devices[str(serial)] = entry
 
     def _save(self) -> None:
         if self._path:
@@ -77,24 +82,38 @@ class Policy:
 
     def forget(self, serial: str) -> bool:
         """Remove a device and its learned credentials. The only way a credential ever changes."""
-        if self._devices.pop(serial, None) is None:
+        gone = self._devices.pop(serial, None)
+        if gone is None:
             return False
+        if gone.get("model"):
+            protocol.forget_model(serial)
         self._save()
         return True
 
     # ---- the enrolment window ----------------------------------------------------------------------------
-    def open_enrolment(self, serial: str, seconds: float = DEFAULT_ENROL_SECONDS) -> float:
+    def open_enrolment(self, serial: str, seconds: float = DEFAULT_ENROL_SECONDS, model: str = "") -> float:
         """Allow `serial`, and only it, to enrol for `seconds` (capped). Returns the seconds granted.
 
         Refused for an unknown model or a serial that is already enrolled (forget it first), so a window
-        can never be used to replace a working device's credentials.
+        can never be used to replace a working device's credentials. A serial whose prefix says nothing (the Luma)
+        enrols only when the owner names its `model`, one of `protocol.PICKABLE_MODELS`.
         """
         serial = (serial or "").strip()
-        if protocol.model_for_serial(serial) is None:
-            raise ValueError("that serial number does not belong to a known Petlibro model")
         if serial in self._devices:
             raise ValueError("that device is already enrolled; forget it first to enrol it again")
+        if model:
+            if model not in protocol.PICKABLE_MODELS:
+                raise ValueError("that model cannot be chosen by hand")
+            if protocol.MODELS.get(serial.upper()[:4]) not in (None, model):
+                raise ValueError("that serial number already belongs to another Petlibro model")
+        elif protocol.model_for_serial(serial) is None:
+            raise ValueError("that serial number does not belong to a known Petlibro model; "
+                             "if it is a Luma litter box, say so")
         granted = min(max(float(seconds), 1.0), MAX_ENROL_SECONDS)
+        self.close_enrolment()
+        if model:
+            protocol.register_model(serial, model)  # so its first CONNECT is recognised; undone if the window lapses
+            self._window_model = model
         self._window = (serial, self._clock() + granted)
         log.info("Petlibro enrolment open for %s for %.0f s", serial, granted)
         return granted
@@ -108,21 +127,25 @@ class Policy:
         window = self.enrolment()
         if protocol.model_for_serial(serial) is None or not (window["open"] and window["serial"] == serial):
             return False
-        self._devices[serial] = {"username": "", "password": ""}
+        self._devices[serial] = {"username": "", "password": "", **({"model": self._window_model} if self._window_model else {})}
         self._save()
         self.close_enrolment()
         log.info("Enrolled Petlibro device %s (existing broker)", serial)
         return True
 
     def close_enrolment(self) -> None:
+        """Close the window. A model the owner named for a serial that did not enrol is forgotten again."""
+        if self._window is not None and self._window_model and self._window[0] not in self._devices:
+            protocol.forget_model(self._window[0])
         self._window = None
+        self._window_model = ""
 
     def enrolment(self) -> dict[str, Any]:
         """`{open, serial, seconds_left}`: what the panel shows. Never contains a credential."""
         if self._window and self._clock() < self._window[1]:
             return {"open": True, "serial": self._window[0],
                     "seconds_left": round(self._window[1] - self._clock(), 1)}
-        self._window = None
+        self.close_enrolment()
         return {"open": False, "serial": "", "seconds_left": 0.0}
 
     # ---- authentication -----------------------------------------------------------------------------------
@@ -145,7 +168,8 @@ class Policy:
             return ok, "" if ok else "credentials do not match the enrolled device"
         window = self.enrolment()
         if window["open"] and window["serial"] == client_id:
-            self._devices[client_id] = {"username": username, "password": password}
+            self._devices[client_id] = {"username": username, "password": password,
+                                        **({"model": self._window_model} if self._window_model else {})}
             self._save()
             self.close_enrolment()
             log.info("Enrolled Petlibro device %s", client_id)

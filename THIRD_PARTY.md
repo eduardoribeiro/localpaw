@@ -55,6 +55,10 @@ ever taken, its licence moves into this file first.
   and its per-plan `skipEndTime` (the end of the skipped run's local day, the vendor app's own rule;
   `ha_mqtt.py::plan_skip_end_ms`), with LocalPaw's own checks added (a stored plan is required, a refused change is
   undone, a repeated skip skips nothing more).
+- Also adapted: the Luma litter box (`luma.py`; LPW-219) is `addon/app/luma.py` (the kept fields, the activity, bin, fault and
+  filter rules, and the visit and cleaning tracker), itself built on mkshb's notes and captures
+  (https://github.com/mkshb/petlibro-mqtt, MIT, firmware 1.0.21) and the router setup in its issue #20. Status only: we
+  send it a state request, the NTP answer and the start-up ack, nothing else.
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
