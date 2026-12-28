@@ -6,8 +6,11 @@ good**, in a range PetKit never uses; forgetting a device does not release its i
 continues the same history. PetKit ids, Home Assistant ids and topics are untouched (ADR-0013, Identity).
 
 Only what a report actually carried is sampled (`Service` passes the keys of the report it just parsed, never
-the merged state, whose stale values would be re-recorded as new). Events are not projected: what a feeder
-or RFID fountain event means is `reported` at best, and nothing here turns that into a count.
+the merged state, whose stale values would be re-recorded as new). Events are not projected into counts (LPW-159): a
+dispense or a drink is filed as a report, as the device said it, at receipt time, with `grade` "reported" in its content.
+PetKit's visit and cleaning projections skip anything that is not PetKit's, so none of these becomes one. Only the
+feeders whose dispense report has been run on a real device by Petlibro Local (the One RFID and the Granary) and the
+fountains' own drink tracker are filed; the Polar, the Air and the camera Granary are not, until they have been.
 """
 from __future__ import annotations
 
@@ -115,3 +118,51 @@ async def record_readings(store: Any, ids: IdStore, serial: str, model: str,
         await store.record_readings(identity_for(serial), ids.id_for(serial), model, samples, source)
     except Exception:
         log.exception("Could not record Petlibro readings for %s", serial)
+
+
+#: Models whose `GRAIN_OUTPUT_EVENT` is a dispense report Petlibro Local has seen on real hardware.
+DISPENSE_MODELS = frozenset({"PLAF301", "PLAF103"})
+GRADE = "reported"
+
+
+def feed_event(model: str, fresh: dict[str, Any], now: float) -> dict[str, Any] | None:
+    """The shared-history row for one decoded dispense, or None for a model or a report that says nothing about it.
+
+    `event_type` is `feed_dispensed` for a feed that finished as asked, otherwise `feed_<result>` (short, failed, busy):
+    the words the device's own result gave, never a guess. Portions are what came out, `requested` what was asked."""
+    result = fresh.get("last_feed_result")
+    if model not in DISPENSE_MODELS or not isinstance(result, str) or not result:
+        return None
+    word = "dispensed" if result == "OK" else "".join(c for c in result.lower() if c.isalnum())[:16] or "unknown"
+    content = {k: fresh[k] for k in ("last_feed_portions", "last_feed_requested", "last_feed_source", "last_feed_error")
+               if fresh.get(k) is not None}
+    content = {k.removeprefix("last_feed_"): v for k, v in content.items()}
+    content.update(result=result[:16], grade=GRADE)
+    uid = f"feed:{int(now * 1000)}:{word}:{content.get('portions', '')}"
+    return {"uid": uid, "event_type": f"feed_{word}", "event_kind": "feeding", "content": content}
+
+
+def drink_event(drink: dict[str, Any], tag: str | None, now: float) -> dict[str, Any]:
+    """The shared-history row for one finished drink, as the fountain's own tracker measured it (millilitres and seconds)."""
+    content: dict[str, Any] = {"grade": GRADE}
+    grams, seconds = drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds")
+    if isinstance(grams, (int, float)) and not isinstance(grams, bool):
+        content["ml"] = round(float(grams), 1)
+    if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds > 0:
+        content["seconds"] = round(float(seconds), 1)
+    if tag:
+        content["tag"] = tag[:128]
+    return {"uid": f"drink:{int(now * 1000)}", "event_type": "drink", "event_kind": "drinking", "content": content}
+
+
+async def record_event(store: Any, ids: IdStore, serial: str, model: str, row: dict[str, Any], now: float,
+                       source: str = "mqtt", pet_id: int | None = None) -> None:
+    """Hand one report to the shared store. A history failure never reaches the device."""
+    if store is None:
+        return
+    try:
+        await store.record_history_event(identity_for(serial), ids.id_for(serial), model, uid=row["uid"],
+                                         event_type=row["event_type"], event_kind=row["event_kind"],
+                                         received_at=now, source=source, content=row["content"], pet_id=pet_id)
+    except Exception:
+        log.exception("Could not record a Petlibro event for %s", serial)

@@ -493,6 +493,25 @@ class EventStore:
                     device_type=device_type, reading_type=kind, observed_at=timestamp,
                     value=value, unit=unit, source=source, provenance=provenance))
 
+    async def record_history_event(self, identity: DeviceIdentity, device_id: int, device_type: str, *, uid: str,
+                                   event_type: str, event_kind: str, received_at: float, source: str,
+                                   content: dict[str, Any], pet_id: int | None = None) -> bool:
+        """File one report of a manufacturer other than PetKit straight into the shared history (no raw event, no episode).
+
+        `uid` is the manufacturer's own dedup key, so a repeat is a no-op. The time is receipt time, never presented as
+        occurrence. PetKit's projections skip anything not PetKit's (`episode_from_report`), so nothing here becomes a
+        visit or cleaning count. Returns whether a row was added."""
+        key = event_key(identity, uid, 0)
+        async with self._write() as session:
+            if await session.get(HistoryEvent, key) is not None:
+                return False
+            session.add(HistoryEvent(
+                key=key, manufacturer=identity.manufacturer, native_id=identity.native_id, device_id=device_id,
+                device_type=device_type, event_uid=uid, event_type=event_type, event_kind=event_kind,
+                occurred_at=None, received_at=received_at, time_source="receipt", source=source,
+                pet_id=pet_id, content_json=json.dumps(content, separators=(",", ":"))))
+        return True
+
     async def query_history(self, kind: str, *, device_id: int | None = None,
                             start: float | None = None, end: float | None = None,
                             record_type: str | None = None, limit: int = 100,
