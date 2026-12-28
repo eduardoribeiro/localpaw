@@ -102,7 +102,7 @@ class PetlibroRuntime:
         self.drinks = drinks.DrinkLog(f"{data_dir}/petlibro_drinks.json")
         #: The dispenses a feeder reported, as it reported them, for the panel's Timeline (LPW-221). Never counted.
         self.feeds = feeds.FeedLog(f"{data_dir}/petlibro_feeds.json")
-        self.service.on_feed = lambda serial, fresh: self.feeds.record(serial, fresh, time.time())
+        self.service.on_feed = self._feed
         self.service.on_drink = self._drink
         #: The plan a feeder holds is known only once it acknowledged the one stored here (LPW-110), so a clock
         #: correction can tell which meals a jump would skip or repeat.
@@ -115,6 +115,7 @@ class PetlibroRuntime:
         self.display_library = display_library.DisplayLibrary(f"{data_dir}/petlibro_display.json")
         self.service.display_library = self.display_library
         self.service.settings_of = self.device_settings.get
+        self._history_tasks: set[asyncio.Task[None]] = set()
         #: Proxy mode (LPW-13): off until the panel turns it on, and it only mirrors and records.
         self.upstream = UpstreamRelay(data_dir, self.policy)
         self.service.mirror = self.upstream.mirror
@@ -157,9 +158,34 @@ class PetlibroRuntime:
             found.extend(conditions.conditions(dev))
         self.notifier.observe(found)
 
+    def _feed(self, serial: str, fresh: dict[str, Any]) -> None:
+        """A decoded dispense: kept in the Timeline's log, and (for a model whose report has run on real hardware) filed in
+        the shared history. Only the first sighting of one dispense is filed (`FeedLog` drops a repeat)."""
+        now = time.time()
+        if not self.feeds.record(serial, fresh, now):
+            return
+        st = self.service.devices.get(serial)
+        row = history.feed_event(st.model if st else protocol.model_for_serial(serial) or "", fresh, now)
+        if row is not None:
+            self._file(serial, st.model if st else "", row, now)
+
     def _drink(self, serial: str, drink: dict[str, Any]) -> None:
-        self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), time.time(),
-                           water_cap.best_tag(drink))
+        now, tag = time.time(), water_cap.best_tag(drink)
+        if not self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), now, tag):
+            return
+        st = self.service.devices.get(serial)
+        pet = self.pet_tags.get(tag) if tag else None
+        self._file(serial, st.model if st else "", history.drink_event(drink, tag, now), now,
+                   pet_id=pet.get("id") if pet else None)
+
+    def _file(self, serial: str, model: str, row: dict[str, Any], now: float, pet_id: Any = None) -> None:
+        """Write one report to the shared history without blocking the broker: a task, kept so it is not collected."""
+        if self.store is None:
+            return
+        task = asyncio.get_running_loop().create_task(history.record_event(
+            self.store, self.history_ids, serial, model, row, now, pet_id=pet_id if isinstance(pet_id, int) else None))
+        self._history_tasks.add(task)
+        task.add_done_callback(self._history_tasks.discard)
 
     def attach_pets(self, registry: Any) -> None:
         """Know the pets (LocalPaw's own, with their photos and profiles) so a tag can be named. A pet owns a tag by
