@@ -52,8 +52,7 @@ THEIR_ENTITIES: dict[str, tuple[str, str | dict[str, str] | None]] = {
 }
 #: Their device fields that are secrets or settings of another system: never read into the report.
 NOT_CARRIED = ("mqtt_user", "mqtt_pass", "notifications", "notify_bell", "notify_email", "notify_email_address",
-               "notify_mobile", "notify_mobile_service", "notify_push", "low_water_grams", "empty_weight_grams",
-               "min_drink_grams", "battery_low_pct", "min_eating_secs", "display_hours_mode", "sound_hours_mode", "calibrated_grams_per_portion",
+               "notify_mobile", "notify_mobile_service", "notify_push", "battery_low_pct", "min_eating_secs", "display_hours_mode", "sound_hours_mode", "calibrated_grams_per_portion",
                "feed_unit", "schedules_paused", "image_url")
 #: Upkeep: their field -> (our item, kind). Dates are milliseconds there, seconds here.
 _FILTER = {"filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
@@ -220,8 +219,13 @@ def report(export: Export, *, tz: tzinfo, today: date, known_pets: list[dict[str
     return {"devices": devices, "pets": pets, "timezone": export.timezone}
 
 
+#: Their fountain figures, carried into the device settings (LPW-228): kept grams, never sent.
+_FIGURES = ("empty_weight_grams", "low_water_grams", "min_drink_grams")
+
+
 def apply(export: Export, serials: list[str], *, tz: tzinfo, today: date, plan_store: plans.PlanStore,
-          upkeep: maintenance.MaintenanceStore, overwrite_plans: bool = False) -> dict[str, Any]:
+          upkeep: maintenance.MaintenanceStore, overwrite_plans: bool = False,
+          settings: Any = None) -> dict[str, Any]:
     """Write the plans and upkeep of `serials` into LocalPaw's stores. A plan that already exists here is kept unless
     `overwrite_plans`; an empty converted plan is never written (it would say the feeder has no meals). Returns what was
     done per serial. Never raises for one device's bad data: that device is reported and the rest go on."""
@@ -247,6 +251,15 @@ def apply(export: Export, serials: list[str], *, tz: tzinfo, today: date, plan_s
         family = families.family_of(model)
         try:
             if family is not None and family.category == "fountain":
+                if settings is not None:
+                    for key in _FIGURES:
+                        if dev.get(key) in (None, "", 0):
+                            continue
+                        try:
+                            settings.update(serial, {key: dev[key]})
+                            done["upkeep"].append(key.replace("_grams", "").replace("_", " "))
+                        except ValueError:  # SettingsError is one: an out-of-range figure is skipped, the rest go on
+                            done.setdefault("skipped", []).append(key)
                 if (days := to_int(dev.get("filter_life_days"), None)) is not None:
                     upkeep.set_filter_life(serial, days)
                     done["upkeep"].append("filter life")

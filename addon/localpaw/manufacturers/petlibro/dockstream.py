@@ -92,6 +92,29 @@ NO_PUMP_MODELS = frozenset({"PLWF105"})
 EMPTY_CONTAINER_G = 600
 
 
+#: Models whose container weight Petlibro Local takes off the scale (`DEFAULT_EMPTY_WEIGHT`, measured on these two); the
+#: cordless and the RFID fountain are not measured, so nothing is taken off unless the owner says what theirs weighs.
+EMPTY_MODELS = frozenset({"PLWF105", "PLWF106"})
+
+
+def empty_weight(readings: dict[str, Any]) -> float:
+    """Grams the empty container weighs on this fountain's scale: the owner's measured figure, else the model's."""
+    own = (readings.get("_settings") or {}).get("empty_weight_grams")
+    if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0:
+        return float(own)
+    return float(EMPTY_CONTAINER_G) if readings.get("_model") in EMPTY_MODELS else 0.0
+
+
+def water_ml(readings: dict[str, Any]) -> float | None:
+    """Millilitres of water, but only once the owner has said what their empty container weighs: without it the scale
+    reading is all we have, and a guess from another owner's container would be shown as the amount of water."""
+    grams = readings.get("water_grams")
+    own = (readings.get("_settings") or {}).get("empty_weight_grams")
+    if not isinstance(grams, (int, float)) or isinstance(grams, bool) or not own:
+        return None
+    return round(max(0.0, grams - float(own)), 1)
+
+
 def low_water(readings: dict[str, Any]) -> bool | None:
     """Is the water below the device's own low level? `None` when either number is unknown (inferred, not confirmed).
 
@@ -100,9 +123,13 @@ def low_water(readings: dict[str, Any]) -> bool | None:
     container's weight is taken off the scale first. The Dockstream 2's level (1100) fits the scale as it is.
     """
     grams, level = readings.get("water_grams"), readings.get("low_water_below_g")
+    mine = (readings.get("_settings") or {}).get("low_water_grams")
+    if isinstance(grams, (int, float)) and not isinstance(grams, bool) and mine:
+        # The owner's level is grams of water alone, so the container comes off the scale first.
+        return max(0.0, grams - empty_weight(readings)) < mine
     if isinstance(grams, (int, float)) and isinstance(level, int):
         if readings.get("_model") == "PLWF105":
-            grams = max(0.0, grams - EMPTY_CONTAINER_G)
+            grams = max(0.0, grams - empty_weight(readings))
         return grams < level
     return None
 

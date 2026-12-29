@@ -75,10 +75,13 @@ class DrinkLog:
         except OSError:
             log.exception("Could not save the Petlibro drink log to %s", self._path)
 
-    def record(self, serial: str, grams: Any, seconds: Any, now: float, tag: str | None = None) -> bool:
+    def record(self, serial: str, grams: Any, seconds: Any, now: float, tag: str | None = None,
+               min_grams: float | None = None) -> bool:
         """File one finished drink, with the tag at the bowl if there was one. False when it is noise, out of range or
-        a repeat of the last one."""
-        if isinstance(grams, bool) or not isinstance(grams, (int, float)) or not MIN_DRINK_G <= grams <= MAX_DRINK_G:
+        a repeat of the last one. `min_grams` is the owner's smallest drink for this fountain (default `MIN_DRINK_G`)."""
+        floor = min_grams if isinstance(min_grams, (int, float)) and not isinstance(min_grams, bool) and min_grams > 0 \
+            else MIN_DRINK_G
+        if isinstance(grams, bool) or not isinstance(grams, (int, float)) or not floor <= grams <= MAX_DRINK_G:
             return False
         secs = float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else 0.0
         rows = self._drinks.setdefault(serial, [])

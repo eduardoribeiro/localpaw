@@ -657,11 +657,20 @@ class Service:
         self._derive(st)
         return bool(fresh)
 
-    @staticmethod
-    def _derive(st: DeviceState) -> None:
+    def _derive(self, st: DeviceState) -> None:
         family = families.family_of(st.model)
         if family is not None:
-            st.readings.update(family.derive({**st.readings, "_model": st.model}))
+            st.readings.pop("water_ml", None)  # only there while the owner has given their container's weight
+            settings = self.settings_of(st.serial) if self.settings_of else {}
+            st.readings.update(family.derive({**st.readings, "_model": st.model, "_settings": settings}))
+
+    def rederive(self, serial: str) -> bool:
+        """Work the derived readings out again (the owner changed a figure they depend on). False for an unknown device."""
+        st = self.devices.get(serial)
+        if st is None:
+            return False
+        self._derive(st)
+        return True
 
 
 async def run(service: Service, host: str, port: int, policy: Policy, *, username: str | None = None,

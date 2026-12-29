@@ -23,7 +23,11 @@ log = logging.getLogger(__name__)
 MAX_NAME = 60
 MIN_GRAMS, MAX_GRAMS = 0.5, 250.0
 _VARIANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
-_FIELDS = ("name", "room", "variant", "grams_per_portion", *polar.SETTINGS)
+#: A fountain's owner figures (LPW-228), the same three Petlibro Local keeps per device. Grams; 0 or empty clears one and
+#: the default applies again. The empty container is capped at what the scale could carry, the low-water level is grams
+#: of water alone (the container's weight is taken off first) and the smallest drink is below any real sip.
+FOUNTAIN_LIMITS = {"empty_weight_grams": (1, 1500), "low_water_grams": (1, 5000), "min_drink_grams": (1, 100)}
+_FIELDS = ("name", "room", "variant", "grams_per_portion", *FOUNTAIN_LIMITS, *polar.SETTINGS)
 
 
 class SettingsError(ValueError):
@@ -94,6 +98,16 @@ class DeviceSettings:
                 if grams is None or not MIN_GRAMS <= grams <= MAX_GRAMS:
                     raise SettingsError(f"grams per portion is a number from {MIN_GRAMS} to {MAX_GRAMS:g}")
                 clean["grams_per_portion"] = round(grams, 2)
+        for key, (low, high) in FOUNTAIN_LIMITS.items():
+            if key in changes:
+                value = changes[key]
+                if value in (None, "", 0):
+                    clean[key] = None
+                else:
+                    grams = to_float(value, None) if not isinstance(value, bool) else None
+                    if grams is None or not low <= grams <= high:
+                        raise SettingsError(f"{key.replace('_', ' ')} is a number from {low} to {high}, or 0 for the default")
+                    clean[key] = round(grams, 1)
         if polar.SETTINGS[0] in changes or polar.SETTINGS[1] in changes:
             try:  # a Polar's serve duration is checked against the unit it will be read in
                 clean.update(polar.check_settings({**changes, "_unit": self._data.get(serial, {}).get("polar_duration_unit")}))
