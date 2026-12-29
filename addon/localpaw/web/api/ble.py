@@ -282,8 +282,8 @@ def _direct_refusal(request: web.Request, ble_type: str) -> str:
     """Why this accessory cannot be reached directly, or '' if it can."""
     direct = request.app.get("direct_ble")
     if direct is None or not direct.enabled:
-        return ("no Bluetooth proxy is configured: set the proxy address (ble_proxy_host) in the "
-                "add-on's Configuration")
+        return ("no way to reach Bluetooth directly is configured: turn on \"Use Home Assistant's Bluetooth\" "
+                "(ble_homeassistant), or set a proxy address (ble_proxy_host), in the add-on's Configuration")
     if ble_type == "k3":
         return "a K3 spray is linked from its litter box and cannot be reached directly"
     return ""
