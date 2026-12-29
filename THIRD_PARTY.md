@@ -61,6 +61,10 @@ ever taken, its licence moves into this file first.
   filter rules, and the visit and cleaning tracker), itself built on mkshb's notes and captures
   (https://github.com/mkshb/petlibro-mqtt, MIT, firmware 1.0.21) and the router setup in its issue #20. Status only: we
   send it a state request, the NTP answer and the start-up ack, nothing else.
+- Also followed: a fountain's owner figures (`device_settings.py`, `dockstream.py`, `drinks.py`; LPW-228) follow its
+  per-device `empty_weight_grams`, `low_water_grams` and `min_drink_grams` and its `water_level.py` (the empty container's
+  weight comes off the scale before water or a low-water level is read, 600 g on the two measured Dockstreams), kept as
+  settings that are never sent. Unlike it, nothing is taken off a model nobody has measured unless the owner says so.
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and

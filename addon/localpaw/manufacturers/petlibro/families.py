@@ -89,8 +89,12 @@ class Family:
 
 
 def _derive_fountain(readings: dict[str, Any]) -> dict[str, Any]:
-    low = dockstream.low_water(readings)
-    return {} if low is None else {"low_water": low}
+    out: dict[str, Any] = {}
+    if (low := dockstream.low_water(readings)) is not None:
+        out["low_water"] = low
+    if (water := dockstream.water_ml(readings)) is not None:
+        out["water_ml"] = water
+    return out
 
 
 FOUNTAIN = Family(
