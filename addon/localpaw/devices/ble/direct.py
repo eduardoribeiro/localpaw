@@ -125,6 +125,15 @@ class DirectBLE:
     def enabled(self) -> bool:
         return self._backend is not None
 
+    async def set_backend(self, backend: BleBackend | None) -> None:
+        """Swap the way Bluetooth is reached while running (the panel saved new settings). Failures start afresh."""
+        old, self._backend = self._backend, backend
+        self._next_try.clear()
+        self._failures.clear()
+        self.last.clear()
+        if old is not None:
+            await old.close()
+
     async def status(self) -> dict[str, Any]:
         if self._backend is None:
             return {"configured": False, "connected": False,

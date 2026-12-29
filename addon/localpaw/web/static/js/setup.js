@@ -68,6 +68,7 @@ async function loadSetup(section) {
   // device count, which is the only thing Setup actually needs to say.
   const ret = await api('retention');
   const pl = await api('petlibro/proxy').catch(() => ({ enabled: false }));
+  const ble = SECTION === 'connection' ? await api('ble/settings').catch(() => ({})) : {};
   const st = SECTION === 'storage' ? await api('storage').catch(() => ({})) : {};
   const v = document.getElementById('setupView');
   const rd = ret.retention || {};
@@ -120,6 +121,7 @@ async function loadSetup(section) {
       `${setRow('Entities in Home Assistant', 'Whether this app’s entities are reaching Home Assistant right now. This is its connection to HA’s broker, not the one your devices use.', haBadge)}
        ${setRow('Devices known', 'Counted from the devices that have connected at least once.', `<b>${esc(i.device_count ?? 0)}</b>`)}`,
     )}
+    ${bleBlock(ble)}
     ${block(
       'conn',
       'About this install',
@@ -169,6 +171,62 @@ async function loadSetup(section) {
     ] || connCard;
   if (SECTION === 'proxy' && (BRAND === 'petkit' || !pl.enabled)) loadBlocked();
 }
+// How LocalPaw reaches Bluetooth accessories. The add-on's options are the starting values and what is saved here
+// wins, so either place works. Secrets are never sent back: the field is blank and a placeholder says one is set.
+function bleBlock(b) {
+  const s = b.settings;
+  if (!s) return '';
+  const st = b.status || {};
+  const badge = st.connected
+    ? statusBadge('ok', 'Reachable' + (st.name ? ': ' + st.name : ''))
+    : st.configured
+      ? statusBadge('failed', 'Not reachable')
+      : statusBadge('offline', 'Not set up');
+  const txt = (id, val, ph = '', type = 'text') =>
+    `<input type="${type}" id="${id}" value="${esc(val ?? '')}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false">`;
+  const chk = (id, on) =>
+    `<span class="sw"><input type="checkbox" id="${id}"${on ? ' checked' : ''} aria-label="${id}"><span class="sl"></span></span>`;
+  const secret = (id, isSet) => txt(id, '', isSet ? 'set, leave blank to keep' : '', 'password');
+  return block(
+    'conn',
+    'Bluetooth',
+    `${setRow('Status', st.error ? esc(st.error) : 'Whether LocalPaw can reach a Bluetooth route right now.', badge)}
+     ${setRow('Use Home Assistant’s Bluetooth', 'Reach accessories through Home Assistant’s own adapters and proxies, which works on a proxy Home Assistant already uses. Needs the LocalPaw Bluetooth integration (HACS).', chk('ble_homeassistant', s.ble_homeassistant))}
+     ${setRow('Home Assistant URL', s.running_as_addon ? 'Not needed: the add-on signs in by itself.' : 'Only when LocalPaw is not the add-on, for example http://homeassistant.local:8123.', txt('ble_ha_url', s.ble_ha_url, 'http://homeassistant.local:8123'))}
+     ${setRow('Home Assistant access token', s.running_as_addon ? 'Not needed as the add-on.' : 'A long-lived access token of an administrator. Never shown again.', secret('ble_ha_token', s.ble_ha_token_set))}
+     ${setRow('Bluetooth proxy address', 'An ESPHome proxy (bluetooth_proxy: active: true) that Home Assistant does not use. Leave empty for none.', txt('ble_proxy_host', s.ble_proxy_host, '192.168.0.80'))}
+     ${setRow('Proxy port', 'Usually 6053.', `<input type="number" class="inp-num" id="ble_proxy_port" value="${esc(s.ble_proxy_port)}" min="1" max="65535">`)}
+     ${setRow('Proxy encryption key', 'The api: encryption: key: of the proxy.', secret('ble_proxy_key', s.ble_proxy_key_set))}
+     ${setRow('Proxy password', 'Only for an old proxy that uses a password.', secret('ble_proxy_password', s.ble_proxy_password_set))}
+     ${setRow('Proxy only LocalPaw uses', 'Let LocalPaw listen on the proxy (needed to scan). Turn on only for a proxy Home Assistant does not use: listening takes it from Home Assistant.', chk('ble_proxy_listen', s.ble_proxy_listen))}
+     <div class="blk-foot"><button type="button" class="act primary" data-action="save-ble">Save and apply</button></div>`,
+    {
+      sub: 'Applies at once, no restart. These are also the add-on’s Bluetooth options; what you save here wins.',
+    },
+  );
+}
+onAction('save-ble', async el => {
+  const val = id => document.getElementById(id);
+  const body = {
+    ble_homeassistant: val('ble_homeassistant').checked,
+    ble_ha_url: val('ble_ha_url').value,
+    ble_ha_token: val('ble_ha_token').value,
+    ble_proxy_host: val('ble_proxy_host').value,
+    ble_proxy_port: Number(val('ble_proxy_port').value),
+    ble_proxy_key: val('ble_proxy_key').value,
+    ble_proxy_password: val('ble_proxy_password').value,
+    ble_proxy_listen: val('ble_proxy_listen').checked,
+  };
+  el.disabled = true;
+  const r = await api('ble/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  el.disabled = false;
+  toast(r.error ? 'Error: ' + r.error : 'Bluetooth settings applied');
+  loadSetup();
+});
 const PL_MODE_WARNING = {
   off: ['Off', 'LocalPaw stops talking to Petlibro’s cloud. Devices keep working locally.'],
   observe: [

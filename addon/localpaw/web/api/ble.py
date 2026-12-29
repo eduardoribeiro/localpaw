@@ -22,6 +22,7 @@ from localpaw.devices.ble import (
 from localpaw.devices.base import Refused
 from localpaw.devices.ble.direct import guess_ble_type
 from localpaw.devices.ble.gatt import LinkError
+from localpaw.devices.ble.proxies import ProxySet
 from localpaw.devices.ble.relay_policy import (
     DIRECT_BLE_NOTE, RELAY_FULL, RELAY_READINGS_ONLY, relay_capability, write_blocked_reason,
 )
@@ -320,6 +321,34 @@ async def api_ble_proxy(request: web.Request) -> web.Response:
     if direct is None:
         return web.json_response({"configured": False, "connected": False, "error": "not available"})
     return web.json_response(await direct.status())
+
+
+async def api_ble_settings(request: web.Request) -> web.Response:
+    """How LocalPaw reaches Bluetooth. `GET` the settings; `PUT {...}` saves them and applies them at once.
+
+    The add-on options are the starting values and what is saved here wins. Secrets (the proxy key and password,
+    Home Assistant's access token) are accepted but never returned: only `<name>_set` says whether one exists.
+    A PUT answers with the settings and the live status of the new route.
+    """
+    settings = request.app.get("ble_settings")
+    direct = request.app.get("direct_ble")
+    if settings is None or direct is None:
+        return web.json_response({"error": "Bluetooth is not available"}, status=409)
+    if request.method == "PUT":
+        body = await _json_body(request)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "expected an object"}, status=400)
+        try:
+            settings.update(body)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except OSError:
+            log.exception("Could not save the Bluetooth settings")
+            return web.json_response({"error": "could not save the settings (is the data folder writable?)"},
+                                     status=500)
+        backends = settings.backends()
+        await direct.set_backend(ProxySet(backends) if backends else None)
+    return web.json_response({"settings": settings.view(), "status": await direct.status()})
 
 
 async def api_ble_proxy_scan(request: web.Request) -> web.Response:
