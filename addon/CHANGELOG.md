@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.72.0
+
+- **Bluetooth settings in the panel (LPW-231).** Setup > Connection > Bluetooth now holds the proxy address, port, key and password, the Home Assistant route and its token. Saving applies at once with no restart; the add-on's options stay the starting values and what you save wins. Secrets are never shown again. The accessory's Connection card button now reads "Read it directly" and says where to turn the route on.
+
 ## 3.71.0
 
 - **Bluetooth accessories through Home Assistant's own Bluetooth, early beta (LPW-145).** A new companion integration, LocalPaw Bluetooth (`custom_components/localpaw_ble`, installed with HACS), lets LocalPaw reach a CTW3 or W5 through the adapters and ESPHome proxies Home Assistant already uses, which LocalPaw cannot share directly. Turn on `ble_homeassistant` (the add-on now asks for Home Assistant API access; restart the Supervisor so it re-reads `config.yaml`). Not yet run on hardware. See `docs/BLUETOOTH_HOME_ASSISTANT.md`.
