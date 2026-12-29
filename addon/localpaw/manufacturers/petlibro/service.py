@@ -452,7 +452,10 @@ class Service:
         is_feeder = bool(family and family.corrects_clock(st.model))
         start, end = clock.crossed_window(offset, now)
         crossed, meals = self._crossing(st, offset, now, start, end, is_feeder)
-        verdict = clock.decide(offset, crossed, correctable=is_feeder)
+        own = (self.settings_of(st.serial) if self.settings_of else {}).get("clock_threshold_secs")
+        verdict = clock.decide(offset, crossed, correctable=is_feeder,
+                               threshold=float(own) if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0
+                               else clock.THRESHOLD_SECONDS)
         if verdict.action == "ok":
             st.clock_tries, st.clock_held_since = 0, 0.0
         if verdict.code == "feed-between" and offset < 0:

@@ -482,6 +482,8 @@ class PetlibroRuntime:
             raise ValueError("that device is not enrolled")
         if control in maintenance.LOCAL_CONTROLS:
             return await self._maintenance(serial, control, on)
+        if control == "clock_threshold":
+            return self._clock_threshold(serial, on)
         if control in FOUNTAIN_FIGURES:
             return self._fountain_figure(serial, control, on)
         if control in polar.ALIASES or control in ("polar_unit", "polar_duration"):
@@ -524,6 +526,21 @@ class PetlibroRuntime:
         else:
             url = ""
         return await self.command(serial, "feed_sound", url)
+
+    def _clock_threshold(self, serial: str, value: Any) -> dict[str, Any]:
+        """A feeder's clock threshold (LPW-224): how many seconds off its clock may be before LocalPaw sets it. Kept here;
+        nothing is sent. Rejected for a model whose clock is never set."""
+        def answer(state: str, detail: str) -> dict[str, Any]:
+            return {"state": state, "detail": detail, "control": "clock_threshold", "serial": serial}
+
+        family = families.family_of(protocol.model_for_serial(serial) or "")
+        if family is None or not family.corrects_clock(protocol.model_for_serial(serial) or ""):
+            return answer("rejected", "only a feeder whose clock LocalPaw sets has a threshold")
+        try:
+            self.device_settings.update(serial, {"clock_threshold_secs": value})
+        except (ValueError, device_settings.SettingsError) as exc:
+            return answer("rejected", str(exc))
+        return answer("applied", "kept here; nothing is sent to the feeder")
 
     def _fountain_figure(self, serial: str, control: str, value: Any) -> dict[str, Any]:
         """A fountain's owner figures (empty container, low-water level, smallest drink): kept here, nothing is sent. The

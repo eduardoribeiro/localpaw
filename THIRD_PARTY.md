@@ -65,6 +65,10 @@ ever taken, its licence moves into this file first.
   per-device `empty_weight_grams`, `low_water_grams` and `min_drink_grams` and its `water_level.py` (the empty container's
   weight comes off the scale before water or a low-water level is read, 600 g on the two measured Dockstreams), kept as
   settings that are never sent. Unlike it, nothing is taken off a model nobody has measured unless the owner says so.
+- Also followed: the clock correction threshold (`clock.py`, `device_settings.py`; LPW-224) follows its
+  `clock_correction_threshold_secs` setting (v2026.12.4, reported by maslygan: a feeder 28 s slow after a power cut stayed 28 s
+  late at every meal), with the same default of 30 s. Here it is per feeder rather than one value for all, and kept in
+  LocalPaw.
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and

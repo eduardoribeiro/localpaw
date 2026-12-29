@@ -883,6 +883,33 @@ async def test_smart_flow_is_sent_to_the_cordless_with_the_bundle_and_refused_to
     assert svc2.devices[SERIAL].readings["flow_mode"] == "smart"
 
 
+# ---- LPW-224: the clock threshold is the owner's to set, per feeder ----------------------------------------------
+
+async def test_a_feeder_28_seconds_slow_is_left_alone_by_default_and_set_once_the_owner_lowers_the_threshold():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.feeds_between = lambda *a: False
+    mine = {}
+    svc.settings_of = lambda serial: mine
+    assert await svc.handle(*beat(-28, FEEDER, FEEDER_MODEL)) == [], "under the default 30 s"
+    mine["clock_threshold_secs"] = 10
+    out = await svc.handle(*beat(-28, FEEDER, FEEDER_MODEL))
+    assert [json.loads(p)["cmd"] for _, p in out] == ["NTP"], "over the owner's 10 s, so it is set"
+
+
+async def test_a_higher_threshold_leaves_a_feeder_that_is_a_minute_off_alone():
+    svc = Service(timezone.utc, clock=lambda: NOW)
+    svc.feeds_between = lambda *a: False
+    svc.settings_of = lambda serial: {"clock_threshold_secs": 120}
+    assert await svc.handle(*beat(-90, FEEDER, FEEDER_MODEL)) == []
+    assert svc.devices[FEEDER].readings["clock_offset_s"] == -90, "the offset is still shown"
+
+
+def test_the_threshold_decision_takes_the_owners_figure_and_keeps_the_default():
+    from localpaw.manufacturers.petlibro.clock import decide
+    assert decide(40, False).action == "correct" and decide(40, False, threshold=60).action == "ok"
+    assert decide(-4, False, threshold=5).action == "ok" and decide(-5, False, threshold=5).action == "correct"
+
+
 # ---- Calibrate scale (LPW-227, early beta; the codes are inferred from one captured before-and-after pair) ----
 
 async def test_zeroing_the_scale_sends_the_documented_message_and_a_press_is_not_repeated_while_open():

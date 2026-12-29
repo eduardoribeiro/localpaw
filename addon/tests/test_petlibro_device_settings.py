@@ -120,3 +120,13 @@ def test_an_alert_names_the_device_by_the_name_the_owner_gave_it():
     named = conditions.conditions({**_dev({"name": "Kitchen feeder"}, {"low_food": True})})
     assert named and named[0].title.startswith("Kitchen feeder:")
     assert conditions.conditions(_dev({}, {"low_food": True}))[0].title.startswith("PLAF301 ")
+
+
+def test_the_clock_threshold_is_five_to_three_hundred_whole_seconds_and_zero_clears_it(tmp_path):
+    store = DeviceSettings(tmp_path / "d.json")
+    assert store.update("AF06X", {"clock_threshold_secs": "20"}) == {"clock_threshold_secs": 20}
+    for bad in (4, 301, 12.5, "soon", True):
+        with pytest.raises(SettingsError):
+            store.update("AF06X", {"clock_threshold_secs": bad})
+    assert store.get("AF06X") == {"clock_threshold_secs": 20}, "a refused write changes nothing"
+    assert store.update("AF06X", {"clock_threshold_secs": 0}) == {}

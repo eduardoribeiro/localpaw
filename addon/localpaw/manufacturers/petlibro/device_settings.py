@@ -14,7 +14,7 @@ import os
 import re
 from typing import Any
 
-from localpaw.manufacturers.petlibro import polar, protocol
+from localpaw.manufacturers.petlibro import clock, polar, protocol
 from localpaw.utils.coerce import to_float
 from localpaw.utils.jsonio import atomic_write_text
 
@@ -27,7 +27,7 @@ _VARIANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
 #: the default applies again. The empty container is capped at what the scale could carry, the low-water level is grams
 #: of water alone (the container's weight is taken off first) and the smallest drink is below any real sip.
 FOUNTAIN_LIMITS = {"empty_weight_grams": (1, 1500), "low_water_grams": (1, 5000), "min_drink_grams": (1, 100)}
-_FIELDS = ("name", "room", "variant", "grams_per_portion", *FOUNTAIN_LIMITS, *polar.SETTINGS)
+_FIELDS = ("name", "room", "variant", "grams_per_portion", *FOUNTAIN_LIMITS, "clock_threshold_secs", *polar.SETTINGS)
 
 
 class SettingsError(ValueError):
@@ -108,6 +108,16 @@ class DeviceSettings:
                     if grams is None or not low <= grams <= high:
                         raise SettingsError(f"{key.replace('_', ' ')} is a number from {low} to {high}, or 0 for the default")
                     clean[key] = round(grams, 1)
+        if "clock_threshold_secs" in changes:  # a feeder's clock is left alone under this many seconds off (LPW-224)
+            value = changes["clock_threshold_secs"]
+            if value in (None, "", 0):
+                clean["clock_threshold_secs"] = None
+            else:
+                secs = to_float(value, None) if not isinstance(value, bool) else None
+                if secs is None or not clock.MIN_THRESHOLD <= secs <= clock.MAX_THRESHOLD or secs != int(secs):
+                    raise SettingsError(f"the clock threshold is a whole number of seconds from {clock.MIN_THRESHOLD} to "
+                                        f"{clock.MAX_THRESHOLD}, or 0 for the default")
+                clean["clock_threshold_secs"] = int(secs)
         if polar.SETTINGS[0] in changes or polar.SETTINGS[1] in changes:
             try:  # a Polar's serve duration is checked against the unit it will be read in
                 clean.update(polar.check_settings({**changes, "_unit": self._data.get(serial, {}).get("polar_duration_unit")}))
