@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, display, dockstream, families, feeder, luma, protocol, water_cap
+from localpaw.manufacturers.petlibro import clock, display, dockstream, families, feeder, luma, pairing, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -142,6 +142,9 @@ class Service:
         self.display_library: Any = None
         #: Called with the serial when a feeder acknowledges a plan we sent.
         self.on_plan_acked: Callable[[str], None] | None = None
+        #: A One RFID's answer to a collar pairing step (`pairing.COMMANDS`), whichever channel it used. It only settles the
+        #: request with the same `msgId`.
+        self.on_pairing_reply: Callable[[str, dict[str, Any]], None] | None = None
 
     async def publish_raw(self, topic: str, body: bytes) -> None:
         """Publish one already-built message to a device. Only proxy mode's relay uses this, after its allowlist."""
@@ -149,6 +152,21 @@ class Service:
             raise RuntimeError("the service is not connected to its broker")
         self._debug_out(topic, body)
         await self._publish(topic, body)
+
+    async def send_to(self, serial: str, cmd: str, msg_id: str, **fields: Any) -> bool:
+        """One message to a known device's `service` topic under the caller's own `msgId` (the pairing steps, which match
+        the answer by it). False when the device is unknown or silent or the broker is down; never raises."""
+        st = self.devices.get(serial)
+        if st is None or self._publish is None:
+            return False
+        topic, body = protocol.topic(st.model, serial, "service", SUB), protocol.message(cmd, msg_id=msg_id, **fields)
+        try:
+            self._debug_out(topic, body)
+            await self._publish(topic, body)
+        except Exception:  # noqa: BLE001 - a failed publish is the caller's "could not send"
+            log.exception("Petlibro %s: could not send %s", serial, cmd)
+            return False
+        return True
 
     def _msg_id(self) -> str:
         return f"lp{next(self._ids)}"
@@ -376,6 +394,11 @@ class Service:
         if log.isEnabledFor(logging.DEBUG):
             log.debug("Petlibro <- %s %s", topic, json.dumps(protocol.redact(msg), separators=(",", ":"))[:600])
         self._note_fields(st, ref.channel, cmd, msg)
+        if isinstance(cmd, str) and cmd in pairing.COMMANDS and self.on_pairing_reply is not None:
+            try:
+                self.on_pairing_reply(st.serial, msg)
+            except Exception:  # noqa: BLE001 - a pairing fault must not stop the device being served
+                log.exception("Petlibro %s: a pairing reply could not be read", st.serial)
         out: list[Reply] = []
         changed = False
         self._fresh = set()

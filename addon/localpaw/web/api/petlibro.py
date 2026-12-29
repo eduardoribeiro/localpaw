@@ -10,7 +10,7 @@ import json
 
 from aiohttp import web
 
-from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, ha, migration, plans, protocol
+from localpaw.manufacturers.petlibro import cards, device_settings, display, display_library, families, ha, migration, pairing, plans, protocol
 from localpaw.manufacturers.petlibro.policy import DEFAULT_ENROL_SECONDS
 from localpaw.utils.coerce import to_float
 
@@ -107,6 +107,43 @@ async def api_petlibro_plan_put(request: web.Request) -> web.Response:
         return web.json_response(runtime.set_plan(str(body.get("serial") or "").strip(), body["meals"]))
     except (ValueError, OSError) as exc:
         return web.json_response({"error": str(exc)}, status=400 if isinstance(exc, ValueError) else 500)
+
+
+async def api_petlibro_pair_start(request: web.Request) -> web.Response:
+    """`POST /api/petlibro/pair {serial, pet_id?}` starts pairing the next collar held to a One RFID feeder (early beta) and
+    returns at once with the attempt (202). The feeder's other collars stop opening its lid, which the panel says first.
+    `GET /api/petlibro/pair?serial=` is the state; `POST /api/petlibro/pair/cancel {serial, attempt}` cancels it while the
+    feeder still waits for a collar."""
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"error": "Petlibro is not turned on"}, status=409)
+    if body is None:
+        return web.json_response({"error": "expected {serial, pet_id?}"}, status=400)
+    try:
+        return web.json_response(await runtime.pair_collar(str(body.get("serial") or "").strip(), body.get("pet_id")),
+                                 status=202)
+    except pairing.PairingError as exc:
+        return web.json_response({"error": str(exc)}, status=exc.status)
+
+
+async def api_petlibro_pair_status(request: web.Request) -> web.Response:
+    runtime = request.app.get("petlibro")
+    if runtime is None or not runtime.enabled:
+        return web.json_response({"state": "none"})
+    return web.json_response(runtime.pair_status(str(request.query.get("serial") or "").strip()))
+
+
+async def api_petlibro_pair_cancel(request: web.Request) -> web.Response:
+    runtime = request.app.get("petlibro")
+    body = await _body(request)
+    if runtime is None or not runtime.enabled or body is None:
+        return web.json_response({"error": "expected {serial, attempt}"}, status=400)
+    try:
+        runtime.pair_cancel(str(body.get("serial") or "").strip(), body.get("attempt"))
+    except pairing.PairingError as exc:
+        return web.json_response({"error": str(exc)}, status=exc.status)
+    return web.json_response({"ok": True})
 
 
 async def api_petlibro_plan_send(request: web.Request) -> web.Response:

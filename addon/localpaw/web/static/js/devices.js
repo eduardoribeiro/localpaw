@@ -12,6 +12,7 @@ import {
 } from './entities.js';
 import { fmtEntityValue } from './format.js';
 import { canPlan, planHtml, loadPlan } from './petlibro-plan.js';
+import { canPair, pairHtml, loadPair } from './petlibro-pair.js';
 import {
   timelineHtml as plTimelineHtml,
   loadTimeline as loadPlTimeline,
@@ -163,6 +164,7 @@ async function loadDevices() {
     loadPlHistory(c);
     loadPlPets(c);
     loadPlan(c);
+    loadPair(c);
     loadPlTimeline(c);
   }
   for (const a of ACCESSORIES) {
@@ -234,6 +236,7 @@ onToggle('pl-panel', el => {
   loadPlHistory(c);
   loadPlPets(c);
   loadPlan(c);
+  loadPair(c);
   loadPlTimeline(c);
 });
 onToggle('acc-panel', el => {
@@ -515,6 +518,7 @@ function plBody(c) {
     ${plHasTags(c) ? block(id, 'Who drank', `<div class="pl-pets">${plPetsHtml(c)}</div>`) : ''}
     ${block(id, 'History', `<div class="pl-history">${plHistoryHtml(c)}</div>`)}
     <!--tab:settings-->${canPlan(c) ? block(id, 'Feeding plan', `<div class="pl-plan">${planHtml(c)}</div>`) : ''}
+    ${canPair(c) ? block(id, 'Pair a collar', `<div class="pl-pair">${pairHtml(c)}</div>`) : ''}
     ${plControlsBlock(c)}
     <!--tab:advanced-->${advancedBanner()}
     ${raw}
@@ -758,6 +762,7 @@ onAction('drawer-tab', el => {
         loadPlHistory(c);
         loadPlPets(c);
         loadPlan(c);
+        loadPair(c);
         loadPlTimeline(c);
       }
     } else paintPanelBody(Number(panel.dataset.id));

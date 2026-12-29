@@ -280,3 +280,22 @@ a 19 s visit with a test cat and a cleaning showed up. A real cat, a full bin an
 - **Kept fields.** Only `luma.KEEP`. It also sends temporary cloud-storage keys, its Wi-Fi name and camera ids; none reaches a reading, the panel or a log.
 - **Visits and cleanings** are filed in the shared history as `litter_visit` / `litter_clean`, receipt-timed and graded `reported`. They are
   not counted as PetKit visits (the projections accept only confirmed numeric HTTP reports); `visits_today` is the Luma's own tally.
+
+## Pairing a collar to a One RFID (PLAF301), early beta (LPW-223)
+
+From Petlibro Local's collar pairing (v2026.12.4, maslygan's PR #40), run by its author on a One RFID (firmware 3.0.72, local
+broker, no cloud). The commands were captured from the Petlibro app's own pairing. `reported`; the owner of this repo has no One RFID.
+
+| Step | Message to `service/sub` | Answer |
+|------|--------------------------|--------|
+| Wait for a collar | `DISCOVERY_RFID_SERVICE` | on `service/post`, `code` 0 and `rfids: [<tag>]`, only once a collar is held to the front of the feeder (4 s after the request in the capture, 12 s in a live run). |
+| Pair it | `ADD_OR_UPDATE_RFID_SERVICE` with `rfids: [<tag>]`, its own `msgId` | on `system/post`, `code` 0. |
+| End pairing mode | `DISCOVERY_STOP_SERVICE` with the **same `msgId` as the add** | none seen. |
+
+- **One tag only.** A command with two tags left only the last one working, so a collar paired before (in the Petlibro app) stops opening
+  the lid once another is paired here. The feeder never says which tag it holds, so nothing can be read back.
+- A reply counts only for the request with the same `cmd` and `msgId`; `code` must be the integer 0; the read must be exactly one distinct
+  tag of 6 to 20 digits. STOP is sent on every way out (tried twice), and a second pairing on the same feeder waits for it.
+- A collar another pet already holds is refused before anything is paired; the tag is linked to the chosen pet (as a `petlibro` link) only
+  after the feeder confirmed, and only if the pet still exists and no other pet took the tag meanwhile.
+- `DEL_RFID_SERVICE` was seen in the capture only and is not sent: pairing a new tag already stops the old one working.

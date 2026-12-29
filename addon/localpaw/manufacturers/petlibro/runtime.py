@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from localpaw.ai.pets import clean_links
 from localpaw.manufacturers.petlibro import (
-    audio, conditions, device_settings, display_library, drinks, families, feeds, history, luma, maintenance, migration, plans, polar, protocol,
+    audio, conditions, device_settings, display_library, drinks, families, feeds, history, luma, maintenance, migration, pairing, plans, polar, protocol,
     water_cap)
 from localpaw.manufacturers.petlibro.broker import start_broker
 from localpaw.manufacturers.petlibro.frontdoor import start_frontdoor
@@ -89,6 +89,7 @@ class PetlibroRuntime:
         self.pet_registry: Any = None
         #: RFID tag -> {"id", "name"} of the pet that owns it, refreshed every tick (`refresh_pets`).
         self.pet_tags: dict[str, dict[str, Any]] = {}
+        self.pet_ids: set[int] = set()  # every pet LocalPaw has, tagged or not
         #: The portions Feed now will dispense, per feeder: what Home Assistant's number last said. Not kept across a restart.
         self.portions: dict[str, int] = {}
         # Only an enabled install asks the Supervisor anything.
@@ -111,6 +112,9 @@ class PetlibroRuntime:
         #: The visits a Luma finished, so `visits_today` can be summed (LPW-219). Status only; never a count of record.
         self.visits = luma.VisitLog(f"{data_dir}/petlibro_visits.json")
         self.service.on_litter = self._litter
+        #: Pairing a collar to a One RFID without the Petlibro app (LPW-223, early beta).
+        self.pairing = pairing.Pairing(self.service.send_to, self._link_collar, lambda tag: self.pet_tags.get(tag))
+        self.service.on_pairing_reply = self.pairing.on_reply
         #: The plan a feeder holds is known only once it acknowledged the one stored here (LPW-110), so a clock
         #: correction can tell which meals a jump would skip or repeat.
         self.service.planned_feeds = self._planned_feeds
@@ -219,6 +223,7 @@ class PetlibroRuntime:
             log.exception("Petlibro could not read the pets")
             return
         tags: dict[str, dict[str, Any]] = {}
+        self.pet_ids = {pet["id"] for pet in rows if isinstance(pet.get("id"), int)}
         for pet in rows:
             try:
                 links = json.loads(pet.get("links_json") or "[]")
@@ -252,6 +257,60 @@ class PetlibroRuntime:
                                              settings=self.device_settings)
             out["linked"] = await self._link_pet_tags(out["pets"], rows) if link_pets else []
         return out
+
+    async def pair_collar(self, serial: str, pet_id: Any = None) -> dict[str, Any]:
+        """Start pairing the next collar held to a One RFID feeder (`pairing`, early beta). Raises `pairing.PairingError`
+        (its text is safe to show) for anything that stops it: another model, a silent feeder, an unknown pet, one already
+        running. Returns at once; poll `pair_status`."""
+        if not self.enabled:
+            raise pairing.PairingError("Petlibro is not turned on")
+        if (protocol.model_for_serial(serial) or "") != pairing.MODEL or not self.policy.is_enrolled(serial):
+            raise pairing.PairingError("Collar pairing is only available on an enrolled One RFID feeder.")
+        st = self.service.devices.get(serial)
+        if st is None or not st.online or time.time() - st.last_seen > ONLINE_SECONDS:
+            raise pairing.PairingError("The feeder is offline.")
+        pid = None
+        if pet_id not in (None, "", 0):
+            await self.refresh_pets()
+            if isinstance(pet_id, bool) or not isinstance(pet_id, int) or pet_id not in self.pet_ids:
+                raise pairing.PairingError("Unknown pet.")
+            pid = pet_id
+        return self.pairing.start(serial, pid)
+
+    def pair_status(self, serial: str) -> dict[str, Any]:
+        return self.pairing.status(serial)
+
+    def pair_cancel(self, serial: str, attempt: Any) -> None:
+        self.pairing.cancel(serial, attempt)
+
+    async def _link_collar(self, pet_id: int, tag: str) -> dict[str, Any]:
+        """After the feeder confirmed: give the pet the tag as a `petlibro` link, if that is still right. The pets are read
+        again, as they may have changed while the owner held the collar to the feeder."""
+        if self.pet_registry is None:
+            return {"pet_linked": False, "pet_note": "no_registry"}
+        await self.refresh_pets()
+        rows = await self.pet_registry.all()
+        row = next((r for r in rows if r.get("id") == pet_id), None)
+        if row is None:
+            return {"pet_linked": False, "pet_note": "pet_removed"}
+        owner = self.pet_tags.get(tag)
+        if owner is not None and owner.get("id") != pet_id:
+            return {"pet_linked": False, "pet_note": "tag_taken"}
+        try:
+            links = json.loads(row.get("links_json") or "[]")
+        except (TypeError, ValueError):
+            links = []
+        links = links if isinstance(links, list) else []
+        if not any(isinstance(link, dict) and link.get("manufacturer") == "petlibro" and link.get("ref") == tag
+                   for link in links):
+            links.append({"manufacturer": "petlibro", "ref": tag, "label": "Paired from LocalPaw"})
+            try:
+                await self.pet_registry.update(pet_id, links_json=json.dumps(clean_links(links)))
+            except Exception:  # noqa: BLE001 - say it was not linked rather than that pairing failed
+                log.exception("Petlibro could not link a paired collar to a pet")
+                return {"pet_linked": False, "pet_note": "save_failed"}
+        await self.refresh_pets()
+        return {"pet_linked": self.pet_tags.get(tag, {}).get("id") == pet_id}
 
     async def _link_pet_tags(self, pets: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[str]:
         """Add each matched pet's Petlibro Local collar tag as a `petlibro` link, keeping every link it already has."""
@@ -333,6 +392,7 @@ class PetlibroRuntime:
         try:
             await run_service(self.service, "127.0.0.1", inner, self.policy)
         finally:
+            await self.pairing.close()
             ticker.cancel()
             proxy.cancel()
             await asyncio.gather(proxy, return_exceptions=True)
@@ -356,6 +416,7 @@ class PetlibroRuntime:
                               username=str(ext.get("username") or ""), password=str(ext.get("password") or ""),
                               tls=bool(ext.get("tls")), admit=self.policy.enrol_seen)
         finally:
+            await self.pairing.close()
             ticker.cancel()
             proxy.cancel()
             await asyncio.gather(proxy, return_exceptions=True)
