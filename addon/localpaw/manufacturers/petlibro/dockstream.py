@@ -179,6 +179,28 @@ def set_light(on: bool, msg_id: str) -> bytes:
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, lightSwitch=1 if on else 0)
 
 
+#: The one example of `WEIGHT_CLR_SERVICE` Petlibro Local documents (`docs/mqtt-protocol.md`), on a Dockstream 2 (PLWF106). The
+#: field is a weight in grams; a lone 3007 came back while the container was still on the scale, which is why it reads as a
+#: ceiling the scale must be under (`inferred`: no capture says so, and what the device does with another value is unknown).
+SCALE_ZERO_THRESHOLD = 550
+#: What the device answers, from one captured before-and-after pair (`inferred`): 0 accepted, 3001 working, 3003 done
+#: (the message then carries the new baseline), 3007 refused because the container is still on the scale.
+SCALE_ZERO_CODES = {0: "accepted", 3001: "zeroing", 3003: "zeroed", 3007: "container on scale"}
+
+
+def calibrate_scale(_value: Any, msg_id: str, _readings: dict[str, Any]) -> bytes:
+    """Zero the scale. Only valid with the water container taken off; the device refuses (3007) otherwise."""
+    return protocol.message("WEIGHT_CLR_SERVICE", msg_id=msg_id, threshold=SCALE_ZERO_THRESHOLD)
+
+
+def scale_reply(msg: dict[str, Any]) -> str | None:
+    """What the device's reply to a zeroing says, in the words the readings use; None for a reply with no code."""
+    code = msg.get("code")
+    if not isinstance(code, int) or isinstance(code, bool):
+        return None
+    return SCALE_ZERO_CODES.get(code) or f"refused (code {code})"
+
+
 #: What Petlibro Local fills in for a minute count the fountain never reported (`_FLOW_DEFAULTS`, run on real devices).
 DEFAULT_FLOW_MINUTES = 15
 

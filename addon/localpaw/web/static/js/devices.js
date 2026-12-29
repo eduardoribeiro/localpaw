@@ -583,6 +583,13 @@ onAction('petlibro-entity-press', async el => {
   const { serial, key } = el.dataset;
   if (key === 'reset_filter' && !confirm('Reset the filter? Do this only after fitting a new one.'))
     return;
+  if (
+    key === 'calibrate_scale' &&
+    !confirm(
+      'Take the water container off the fountain first, then zero the scale? (Early beta: with the container still on, the fountain refuses.)',
+    )
+  )
+    return;
   // The Polar's plates and lid move real parts (early beta): each press is confirmed, and Stop never is.
   const polarAsk = {
     polar_serve_1: 'Serve plate 1',

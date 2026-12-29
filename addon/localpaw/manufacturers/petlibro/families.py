@@ -117,6 +117,9 @@ FOUNTAIN = Family(
                                   _parse_switch, "switch"),
         "light_start": Control("x-petlibro.light-start", "light_start", dockstream.set_light_start, _parse_time),
         "light_end": Control("x-petlibro.light-end", "light_end", dockstream.set_light_end, _parse_time),
+        # Zeroes the scale (LPW-227, early beta): moves nothing, but one at a time, and the container must be off first.
+        "calibrate_scale": Control("x-petlibro.scale-zero", "scale_zero", dockstream.calibrate_scale, lambda t: True,
+                                   actuator=True),
         # Not a Home Assistant control (nothing can type a millisecond date): `Runtime.command("reset_filter")` computes it.
         "filter_due": Control("x-petlibro.filter-due", "filter_due_ms", dockstream.set_filter_due, lambda text: None),
     },
