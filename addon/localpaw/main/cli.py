@@ -127,6 +127,12 @@ def build_config(args: argparse.Namespace) -> Config:
         config.ble_proxy_host = os.environ.get("LOCALPAW_BLE_PROXY_HOST", "").strip()
     if not config.ble_proxy_key:
         config.ble_proxy_key = os.environ.get("LOCALPAW_BLE_PROXY_KEY", "").strip()
+    if not config.ble_homeassistant:
+        config.ble_homeassistant = os.environ.get("LOCALPAW_BLE_HOMEASSISTANT", "").strip().lower() in ("1", "true", "yes")
+    if not config.ble_ha_url:
+        config.ble_ha_url = os.environ.get("LOCALPAW_BLE_HA_URL", "").strip()
+    if not config.ble_ha_token:
+        config.ble_ha_token = os.environ.get("LOCALPAW_BLE_HA_TOKEN", "").strip()
     if not config.ble_proxy_listen:
         config.ble_proxy_listen = os.environ.get("LOCALPAW_BLE_PROXY_LISTEN", "").strip().lower() in ("1", "true", "yes")
     # Petlibro, for a standalone run: `LOCALPAW_PETLIBRO=1`, optionally `LOCALPAW_PETLIBRO_PORT` and `TZ`.

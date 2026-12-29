@@ -1,6 +1,8 @@
 # ADR-0015 — Bluetooth accessories: through Home Assistant, the LocalPaw base, or the relay
 
-Status: **proposed** (2026-12-10). Owner decision after the LPW-22 investigation. Nothing here is built yet.
+Status: **proposed** (2026-12-10). Owner decision after the LPW-22 investigation. Route B is built as an early beta
+(LPW-145, `custom_components/localpaw_ble` and `devices/ble/homeassistant.py`; see
+[BLUETOOTH_HOME_ASSISTANT.md](../BLUETOOTH_HOME_ASSISTANT.md)), not yet run on hardware. Routes A and C are not.
 Amends [ADR-0012](0012-direct-ble-transport.md): its premise that "Home Assistant is one client of [an ESPHome
 proxy], LocalPaw can be another" is wrong for a proxy both use. Tracked as epic LPW-143 (ADR: LPW-144).
 

@@ -54,6 +54,7 @@ services:
   - mqtt:want
 # Read-only Supervisor API access — used to auto-detect the host LAN IP.
 hassio_api: true
+homeassistant_api: true
 # Web panel in the HA sidebar (proxied via Ingress; internal port).
 ingress: true
 ingress_port: 8099
@@ -110,6 +111,13 @@ options:
   # More proxies, if one has too few free connection slots or cannot hear every accessory:
   # [{host: 192.168.0.81, key: "..."}]. An accessory is reached through whichever proxy hears it.
   ble_extra_proxies: []
+  # Reach Bluetooth accessories through Home Assistant's own Bluetooth (its adapters and ESPHome proxies),
+  # which works on a proxy Home Assistant uses. Needs the "LocalPaw Bluetooth" integration, installed with HACS
+  # (custom repository eduardoribeiro/localpaw, category Integration). As an add-on it signs in by itself; run
+  # standalone, give the Home Assistant URL and a long-lived access token (an administrator's).
+  ble_homeassistant: false
+  ble_ha_url: ""
+  ble_ha_token: ""
   # Petlibro devices (EXPERIMENTAL, off by default). On, LocalPaw runs a second MQTT broker for them on
   # `petlibro_port`; map that port (below) and redirect the device's port-1883 traffic to it at your router.
   # `petlibro_timezone` is an IANA name (Europe/Lisbon); empty uses Home Assistant's time zone, then TZ, then UTC.
@@ -150,6 +158,9 @@ schema:
   ble_proxy_key: password?
   ble_proxy_password: password?
   ble_proxy_listen: bool?
+  ble_homeassistant: bool?
+  ble_ha_url: str?
+  ble_ha_token: password?
   ble_extra_proxies:
     - host: str
       port: port?

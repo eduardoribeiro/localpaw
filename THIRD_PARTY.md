@@ -107,3 +107,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Home Assistant Bluetooth route (LPW-145)
+
+The `localpaw_ble` integration's connection habits (wait for a connectable advertisement, service-cache connect with
+retries, a pause after enabling notifications, one GATT-cache refresh) follow what `phldgmn/ha-petkit-ble` and
+`aavdberg/ha-petkit` (both MIT) found reliable. No code was copied; it uses Home Assistant's `bluetooth` component and
+`bleak-retry-connector`.
