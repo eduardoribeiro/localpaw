@@ -69,6 +69,10 @@ ever taken, its licence moves into this file first.
   `clock_correction_threshold_secs` setting (v2026.12.4, reported by maslygan: a feeder 28 s slow after a power cut stayed 28 s
   late at every meal), with the same default of 30 s. Here it is per feeder rather than one value for all, and kept in
   LocalPaw.
+- Also adapted: collar pairing (`pairing.py`; LPW-223) is the flow and safeguards of `_rfid_discover`, `_rfid_add`, `_rfid_run`
+  and `_rfid_close` in `addon/app/devices.py` (v2026.12.4, from maslygan's PR #40, run on a One RFID, firmware 3.0.72):
+  the discovery, one-tag add and same-`msgId` STOP, reply matching by `cmd` and `msgId`, strict `code` and tag checks, STOP on
+  every way out, one pairing per feeder, and the owner check. Repackaged without its storage or web layer.
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and
