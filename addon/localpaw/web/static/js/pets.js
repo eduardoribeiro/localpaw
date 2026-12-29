@@ -38,6 +38,26 @@ const OTHER_MAKERS = [
   ['tuya', 'Tuya'],
 ];
 
+//: What each service's link asks for. A Petlibro link is the collar's RFID tag (a tag a fountain or feeder reports is then
+//: named after this pet: "Last drink by", the timeline); the others are an id of the service's own.
+const LINK_REF = {
+  petlibro: {
+    label: 'RFID tag on the collar',
+    placeholder: 'the tag as the device reports it',
+    hint: 'Petlibro fountains and the One RFID feeder name a pet by the tag on its collar. The tag a device last saw is the "Last drink tag" sensor on its page; copy it here to name the pet.',
+  },
+  tuya: {
+    label: 'Its id for this pet',
+    placeholder: '',
+    hint: 'Tuya support is coming. A link recorded here is kept until it does.',
+  },
+  other: {
+    label: 'Its id for this pet',
+    placeholder: '',
+    hint: 'The id the other service uses for this animal.',
+  },
+};
+
 //: Which pet's drawer is open: null (closed), 'new', or a pet id.
 let SELECTED = null;
 //: Unsaved edits to that pet's profile. A reload (a photo upload, a link) re-renders the drawer, and
@@ -259,17 +279,18 @@ function linksTab(p) {
           ),
         )
         .join('')}
-      ${row(icon('devices'), 'Petlibro, Tuya and others', 'Support is coming. Links recorded here are kept until it does.', '<span class="badge">Coming soon</span>')}
+      ${row(icon('devices'), 'Tuya and others', 'Support is coming. Links recorded here are kept until it does.', '<span class="badge">Coming soon</span>')}
     </ul>
     <div class="pf-grid pf-link">
       <label class="field">Service<select id="plMaker" data-input="pet-link-maker">${OTHER_MAKERS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="__other">Other…</option></select></label>
       <label id="plOtherWrap" class="field hidden">Service name<input id="plOther" placeholder="for example whisker" autocomplete="off"></label>
-      <label class="field">Its id for this pet<input id="plRef" autocomplete="off"></label>
+      <label class="field"><span id="plRefLabel">${esc(LINK_REF[OTHER_MAKERS[0][0]].label)}</span><input id="plRef" autocomplete="off" placeholder="${esc(LINK_REF[OTHER_MAKERS[0][0]].placeholder)}"></label>
       <label class="field">Label (optional)<input id="plLabel" autocomplete="off"></label>
     </div>
+    <p id="plRefHint" class="hint">${esc(LINK_REF[OTHER_MAKERS[0][0]].hint)}</p>
     <div class="pet-actions"><button type="button" class="act" data-action="pet-link-add">Add link</button></div>`,
     {
-      sub: 'A Petlibro pet profile, a Tuya group, anything else that knows this animal by its own id.',
+      sub: 'A Petlibro collar tag, a Tuya group, anything else that knows this animal by its own id.',
     },
   );
   return petkit + services;
@@ -516,6 +537,10 @@ onAction('pet-unlink-petkit', async el => {
 });
 onInput('pet-link-maker', el => {
   document.getElementById('plOtherWrap').classList.toggle('hidden', el.value !== '__other');
+  const ask = LINK_REF[el.value === '__other' ? 'other' : el.value] || LINK_REF.other;
+  document.getElementById('plRefLabel').textContent = ask.label;
+  document.getElementById('plRef').placeholder = ask.placeholder;
+  document.getElementById('plRefHint').textContent = ask.hint;
 });
 onAction('pet-link-add', async () => {
   const p = CACHE.pets.find(x => x.id === SELECTED);
