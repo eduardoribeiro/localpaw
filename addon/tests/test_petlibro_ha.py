@@ -285,3 +285,18 @@ async def test_smart_is_offered_only_to_the_cordless_or_a_fountain_already_in_it
                                   ("PLWF106", {"flow_mode": "smart"}, ["continuous", "intermittent", "smart"]),
                                   ("PLWF116", {}, ["continuous", "intermittent", "smart"])):
         assert plha.flow_options({"model": model, "readings": readings}) == want, (model, readings)
+
+
+def test_a_feeder_has_a_clock_threshold_number_that_shows_zero_for_the_default_and_a_polar_has_none():
+    feeder = {"serial": "AF06ABC1234BD0001", "model": "PLAF301", "online": True, "readings": {"clock_offset_s": 2},
+              "settings": {"clock_threshold_secs": 12}}
+    keys = {e["key"]: e for e in plha.panel_entities(feeder)}
+    assert keys["clock_threshold_secs"]["component"] == "number" and keys["clock_threshold_secs"]["value"] == 12
+    assert keys["clock_threshold_secs"]["writable"]
+    assert plha.state_document({**feeder, "settings": {}})["clock_threshold_secs"] == 0
+    polar = {**feeder, "serial": "AF05ABC1234BD0001", "model": "PLAF109"}
+    assert "clock_threshold_secs" not in plha.entities_for("PLAF109") and "clock_threshold_secs" not in {
+        e["key"] for e in plha.panel_entities(polar)}
+    assert plha.parse_control("clock_threshold", "30") == 30 and plha.parse_control("clock_threshold", "0") == 0
+    for bad in ("4", "301", "x", "12.5"):
+        assert plha.parse_control("clock_threshold", bad) is None

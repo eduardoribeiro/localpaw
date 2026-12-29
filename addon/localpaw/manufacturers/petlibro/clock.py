@@ -11,8 +11,10 @@ import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
-#: An offset under this is network and rounding, not a drifted clock.
+#: An offset under this is network and rounding, not a drifted clock. The owner may set it per feeder, from `MIN_THRESHOLD`
+#: to `MAX_THRESHOLD` (LPW-224): a feeder 28 s slow after a power cut stayed 28 s late at every meal while this was fixed.
 THRESHOLD_SECONDS = 30.0
+MIN_THRESHOLD, MAX_THRESHOLD = 5, 300
 #: A meal this close to the stretch a jump crosses counts as inside it.
 MARGIN_SECONDS = 60.0
 #: A device is not corrected twice within this, whatever its next report says.
@@ -41,11 +43,13 @@ class Decision:
     code: str = ""
 
 
-def decide(offset: float, feeds_crossed: bool | None, *, correctable: bool = True) -> Decision:
+def decide(offset: float, feeds_crossed: bool | None, *, correctable: bool = True,
+           threshold: float = THRESHOLD_SECONDS) -> Decision:
     """What to do about `offset`. `feeds_crossed` is whether a scheduled feed lies between the device's clock and
     the true time (margin included): True holds, None (no schedule known) holds too, because a jump that cannot
-    be shown safe is not made. `correctable` is False for a device LocalPaw only observes."""
-    if abs(offset) < THRESHOLD_SECONDS:
+    be shown safe is not made. `correctable` is False for a device LocalPaw only observes. `threshold` is the offset below
+    which nothing is done (the owner's figure, else `THRESHOLD_SECONDS`)."""
+    if abs(offset) < threshold:
         return Decision("ok", "")
     how = f"{abs(offset):.0f} s {'ahead' if offset > 0 else 'behind'}"
     if not correctable:

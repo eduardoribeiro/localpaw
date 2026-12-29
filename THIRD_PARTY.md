@@ -61,6 +61,10 @@ ever taken, its licence moves into this file first.
   filter rules, and the visit and cleaning tracker), itself built on mkshb's notes and captures
   (https://github.com/mkshb/petlibro-mqtt, MIT, firmware 1.0.21) and the router setup in its issue #20. Status only: we
   send it a state request, the NTP answer and the start-up ack, nothing else.
+- Also followed: the clock correction threshold (`clock.py`, `device_settings.py`; LPW-224) follows its
+  `clock_correction_threshold_secs` setting (v2026.12.4, reported by maslygan: a feeder 28 s slow after a power cut stayed 28 s
+  late at every meal), with the same default of 30 s. Here it is per feeder rather than one value for all, and kept in
+  LocalPaw.
 - Also read, not copied: `addon/app/storage.py`'s data file (`petlibro_local.json`) and its entity keys, by
   `addon/localpaw/manufacturers/petlibro/migration.py`, to import a user's plans and upkeep (LPW-113).
 - Used for: the Petlibro MQTT protocol notes in `docs/protocols/petlibro.md` (rewritten in our own words and

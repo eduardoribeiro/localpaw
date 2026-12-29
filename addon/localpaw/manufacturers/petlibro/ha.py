@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, dockstream, families, feeder, luma, maintenance, plans, polar
+from localpaw.manufacturers.petlibro import clock, display, dockstream, families, feeder, luma, maintenance, plans, polar
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +21,13 @@ Entity = tuple[str, str, dict[str, Any]]
 _CLOCK: dict[str, Entity] = {
     "clock_offset_s": ("sensor", "Clock offset", {"unit_of_measurement": "s", "entity_category": "diagnostic",
                                                   "state_class": "measurement", "icon": "mdi:clock-outline"}),
+}
+#: A feeder's own clock threshold (LPW-224): kept here, never sent; 0 means the default of 30 s.
+_CLOCK_SETTING: dict[str, Entity] = {
+    "clock_threshold_secs": ("number", "Clock correction threshold", {"min": 0, "max": 300, "step": 1, "mode": "box",
+                                                                      "unit_of_measurement": "s",
+                                                                      "entity_category": "config",
+                                                                      "icon": "mdi:clock-alert-outline"}),
 }
 _SIGNAL: dict[str, Entity] = {
     "rssi": ("sensor", "Signal", {"device_class": "signal_strength", "unit_of_measurement": "dBm",
@@ -191,7 +198,7 @@ _LITTERBOX: dict[str, Entity] = {
 #: Family name -> its entities. A family with none still gets the clock offset and the signal.
 FAMILY_ENTITIES: dict[str, dict[str, Entity]] = {
     "fountain": FOUNTAIN_ENTITIES,
-    "feeder": {**_FEEDER, **_CLOCK, **_SIGNAL},
+    "feeder": {**_FEEDER, **_CLOCK, **_CLOCK_SETTING, **_SIGNAL},
     "litterbox": _LITTERBOX,
 }
 #: Readings copied into the state document as they are, per family (the rest are derived in `state_document`).
@@ -204,7 +211,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "litterbox": ("activity", "cat_inside", "cat_nearby", "door_open", "auto_clean_waiting", "cleaning_interrupted",
                   "waste_bin_full", "waste_bin_missing", "litter_low", "fault", "filter_due_soon", "filter_days",
                   "last_visit_duration", "last_visit_weight", "visits_today"),
-    "feeder": ("clock_offset_s", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
+    "feeder": ("clock_offset_s", "clock_threshold_secs", "feed_portions", "last_feed_portions", "last_feed_result", "last_feed_source", "feed_step",
                "last_feed_plate", "battery_percent",
                "low_food", "door_open", "door_jammed", "battery_low", "on_ac_power", "on_battery", "volume", "indicator_on", "display_on", "buttons_locked",
                "display_text", "display_icon", "display_animation", "display_mode", "display_start", "display_end",
@@ -225,6 +232,7 @@ WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text"
             "display_end": "display_end", "sound_mode": "sound_mode", "sound_start": "sound_start", "sound_end": "sound_end",
             "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "polar_plate": "polar_plate", "polar_unit": "polar_unit", "polar_duration": "polar_duration",
+            "clock_threshold_secs": "clock_threshold",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
@@ -252,6 +260,16 @@ def _unit(word: str) -> Any:
     return word.strip() if word.strip() in ("not set", "seconds", "minutes") else None
 
 
+def _threshold(word: str) -> Any:
+    """Whole seconds from 5 to 300, or 0 for the default (what clears the setting)."""
+    try:
+        number = float(word.strip())
+    except ValueError:
+        return None
+    ok = number == 0 or clock.MIN_THRESHOLD <= number <= clock.MAX_THRESHOLD
+    return int(number) if ok and number == int(number) else None
+
+
 def _duration(word: str) -> Any:
     try:
         number = float(word.strip())
@@ -260,7 +278,7 @@ def _duration(word: str) -> Any:
     return int(number) if 1 <= number <= 600 and number == int(number) else None
 
 
-ACTIONS = {"feed_portions": _portions, "feed_press": _press, "send_plan_press": _press,
+ACTIONS = {"clock_threshold": _threshold, "feed_portions": _portions, "feed_press": _press, "send_plan_press": _press,
            "run_schedules": _on_off, "skip_next": _on_off,
            **{name: _press for name in polar.ALIASES}, "polar_plate": polar.parse_plate,
            "polar_unit": _unit, "polar_duration": _duration}
@@ -331,6 +349,8 @@ def entities_for(model: str) -> dict[str, Entity]:
     gone = {key for key, name in {**CONTROL_OF, **WRITABLE}.items() if name in lacking}
     if model != polar.MODEL:  # the Polar's plates and lid are its own
         gone |= POLAR_ENTITIES
+    if family is not None and not family.corrects_clock(model):  # a clock nobody sets has no threshold to choose
+        gone.add("clock_threshold_secs")
     return {k: v for k, v in table.items() if k not in gone}
 
 
@@ -348,6 +368,8 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
         out.update({key: "ready" for key in ("mark_cleaned", "reset_filter")})  # no state of their own, but announced from the first report
+    if readings and family is not None and family.corrects_clock(dev.get("model", "")):
+        out["clock_threshold_secs"] = (dev.get("settings") or {}).get("clock_threshold_secs") or 0
     if readings and family is not None and family.category == "feeder" and dev.get("model") in plans.PORTION_LIMITS:
         out.update({"feed_now": "ready", "send_plan": "ready"})  # a model with no portion range (the Polar) gets none
         out.setdefault("feed_portions", readings.get("feed_portions", 1))
