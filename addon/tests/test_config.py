@@ -245,6 +245,9 @@ def test_every_live_key_round_trips_through_the_overrides_file():
         "capture": True,
         "log_level": "DEBUG",
         "offline_timeout": 600,
+        "mqtt_strict_auth": True,
+        "api_url": "http://192.168.0.20/6/",
+        "bucket_endpoint": "https://192.168.0.20:9000",
     }
     assert set(non_default) == set(PANEL_LIVE_KEYS)
 

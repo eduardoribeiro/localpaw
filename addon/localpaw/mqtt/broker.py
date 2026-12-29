@@ -18,7 +18,7 @@ import logging
 import os
 import socket
 import ssl
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from amqtt.broker import Broker, BrokerConfig
 from amqtt.contexts import ListenerConfig
@@ -314,3 +314,18 @@ def delivery_view(broker, product_key: str, device_name: str) -> dict:
         "filters": sorted(filters),
         "sessions": [{"client_id": c, "state": s} for c, s in sessions.items()],
     }
+
+
+def set_strict_auth(broker: Any, strict: bool) -> bool:
+    """Turn signature enforcement on or off on a RUNNING broker. False when there is no auth plugin to ask.
+
+    The plugin reads the flag on every connection, so a change counts for the next CONNECT; a device that
+    is already connected is not dropped (LPW-232).
+    """
+    plugins = getattr(getattr(broker, "plugins_manager", None), "_plugins", None) or []
+    for wrapper in plugins:
+        obj = wrapper.plugin_object if hasattr(wrapper, "plugin_object") else wrapper
+        if isinstance(obj, AliyunAuthPlugin):
+            obj.set_strict(bool(strict))
+            return True
+    return False

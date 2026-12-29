@@ -5,6 +5,12 @@ import { block } from './devices.js';
 import { setRow, statusBadge, settingsTable, confirmDialog } from './settings-ui.js';
 import { proxyHtml, CUSTOM_UPSTREAM } from './proxy-settings.js';
 import { fmtWhen } from './prefs.js';
+import {
+  apiAddressRow,
+  mediaAddressRow,
+  signatureRow,
+  onConnectionChanged,
+} from './connection-settings.js';
 
 // ---------------- Setup ----------------
 // Categories with BOTH a size and an age cap, in display order. This is the
@@ -69,6 +75,8 @@ async function loadSetup(section) {
   const ret = await api('retention');
   const pl = await api('petlibro/proxy').catch(() => ({ enabled: false }));
   const ble = SECTION === 'connection' ? await api('ble/settings').catch(() => ({})) : {};
+  const gen =
+    SECTION === 'connection' ? (await api('settings').catch(() => ({}))).general || {} : {};
   const st = SECTION === 'storage' ? await api('storage').catch(() => ({})) : {};
   const v = document.getElementById('setupView');
   const rd = ret.retention || {};
@@ -103,7 +111,7 @@ async function loadSetup(section) {
     ${block(
       'conn',
       'Addresses devices must use',
-      `${setRow('API address (apiServers)', 'The address a device calls instead of PetKit’s cloud. Most models take it over Bluetooth from Add device; the oldest need a DNS redirect.', `<code>${esc(i.api_url)}</code>`)}
+      `${apiAddressRow(gen.api_url)}${mediaAddressRow(gen.bucket_endpoint)}
        ${settingsTable(
          ['Service', 'Port', 'What it does'],
          ports.map(
@@ -112,8 +120,10 @@ async function loadSetup(section) {
          ),
        )}
        ${setRow('Broker certificate', 'The self-signed certificate the broker shows. If it is missing, a device that expects TLS will not connect.', i.cert_exists ? statusBadge('ok', 'Present') : statusBadge('failed', 'Missing'))}
-       ${setRow('MQTT sign-in check', 'Accept-all suits a trusted network; strict enforces the device’s own signature.', i.strict_auth ? statusBadge('pending', 'Strict') : statusBadge('offline', 'Accept-all'))}`,
-      { sub: 'Bound at startup. Change them in the add-on’s Configuration tab, then restart.' },
+       ${signatureRow(gen.mqtt_strict_auth)}`,
+      {
+        sub: 'The addresses and the sign-in check apply at once. The ports are bound at startup: change them in the add-on’s Network settings.',
+      },
     )}
     ${block(
       'conn',
@@ -378,3 +388,4 @@ async function loadBlocked() {
 }
 
 export { loadSetup };
+onConnectionChanged(() => loadSetup());

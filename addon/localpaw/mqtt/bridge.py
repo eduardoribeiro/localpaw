@@ -194,6 +194,10 @@ class MQTTBridge:
         self._client = None
         self._ble_relay = BLERelay(self, registry, ble_registry, ha_publisher)
 
+    def set_api_url(self, api_url: str) -> None:
+        """Change the address a device is told when it asks where the API is. The panel does this live."""
+        self._api_url = api_url
+
     @property
     def connected(self) -> bool:
         """Whether there is a broker session to publish on right now.

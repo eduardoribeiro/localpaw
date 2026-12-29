@@ -50,11 +50,43 @@ PANEL_LIVE_KEYS = (
     # LPW-232: the first of the add-on's own options the panel may set. Both apply at once.
     "log_level",
     "offline_timeout",
+    # LPW-232 stage 2: the signature switch and the two addresses a device is handed.
+    "mqtt_strict_auth",
+    "api_url",
+    "bucket_endpoint",
 )
 #: The panel-settable add-on options, with what is allowed for each. A value outside this is
 #: refused by the panel and ignored when read back from a hand-edited overrides file.
 OFFLINE_TIMEOUT_RANGE = (30, 3600)
 OVERRIDES_FILENAME = "settings_overrides.json"
+
+_NOT_A_DEVICE_HOST = ("localhost", "0.0.0.0", "::", "::1")  # noqa: S104  (named to be refused, not bound)
+
+
+def device_address_problem(value: Any, *, bucket: bool = False) -> str | None:
+    """Why `value` cannot be handed to a device as an address, or None when it can.
+
+    A device takes this from us and dials it from the other side of the network, so a
+    name that resolves to the device itself (localhost, a loopback or unspecified address)
+    can never work, and a bare host or a stray space is a typo the device would only meet later.
+    The media endpoint is a base address (scheme, host, optional port) with no path.
+    """
+    text = str(value or "").strip()
+    if not text or text != str(value):
+        return "the address is empty or has spaces around it"
+    parts = urlparse(text)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return "use a full address that starts with http:// or https://, for example http://192.168.0.10/6/"
+    try:
+        parts.port  # noqa: B018  (raises ValueError for a port that is not 1-65535)
+    except ValueError:
+        return "the port must be a number from 1 to 65535"
+    host = parts.hostname.lower()
+    if host in _NOT_A_DEVICE_HOST or host.startswith("127."):
+        return "a device would resolve that to itself; use the address of this host on your network"
+    if bucket and parts.path not in ("", "/"):
+        return "the media address is a host and port only, with no path"
+    return None
 
 # main.py resolves the level with getattr(logging, ...), which raises on
 # anything else and takes the add-on down before it logs why.
@@ -356,6 +388,8 @@ class Config:
     #: What the add-on's options (or the CLI) said for each `PANEL_LIVE_KEYS` entry, before the panel's
     #: saved values were layered on. This is what "reset" in the panel goes back to.
     option_values: dict[str, Any] = field(default_factory=dict)
+    #: The `PANEL_LIVE_KEYS` whose current value came from the panel's overrides file, not from the options.
+    _override_applied: set[str] = field(default_factory=set, init=False, repr=False)
 
     ha_mqtt_host: str = "localhost"
     ha_mqtt_port: int = 1883
@@ -461,6 +495,8 @@ class Config:
                         "media. Set --api-url to an address the DEVICE can reach.")
             return
         self.bucket_endpoint = f"https://{host}:{self.bucket_port}"
+        if "bucket_endpoint" not in self._override_applied:
+            self.option_values["bucket_endpoint"] = self.bucket_endpoint
 
     def apply_panel_overrides(self) -> None:
         """Layer the panel's saved runtime overrides on top of the add-on options.
@@ -470,8 +506,11 @@ class Config:
         change live. This is what makes a toggle flipped in the web UI (proxy,
         capture) survive a restart.
         """
-        if not self.option_values:
-            self.option_values = {k: getattr(self, k) for k in PANEL_LIVE_KEYS}
+        # Read again after the command-line flags are applied (standalone runs), so a key whose value is
+        # still the option's is refreshed, and one already carrying the panel's value keeps what was seen first.
+        for k in PANEL_LIVE_KEYS:
+            if k not in self._override_applied:
+                self.option_values[k] = getattr(self, k)
         data = read_json(self.overrides_path, {})
         if not isinstance(data, dict):
             log.warning("Ignoring %s: not a JSON object", self.overrides_path)
@@ -486,6 +525,17 @@ class Config:
                 if value not in LOG_LEVELS:
                     log.warning("Ignoring the saved log level %r", data[k])
                     continue
+            elif k == "mqtt_strict_auth":
+                value = to_bool(value, None)
+                if value is None:
+                    log.warning("Ignoring the saved signature switch %r", data[k])
+                    continue
+            elif k in ("api_url", "bucket_endpoint"):
+                problem = device_address_problem(value, bucket=k == "bucket_endpoint")
+                if problem:
+                    log.warning("Ignoring the saved %s %r: %s", k, data[k], problem)
+                    continue
+                value = str(value).strip()
             elif k == "offline_timeout":
                 value = to_int(value, None)
                 low, high = OFFLINE_TIMEOUT_RANGE
@@ -493,6 +543,7 @@ class Config:
                     log.warning("Ignoring the saved offline timeout %r", data[k])
                     continue
             setattr(self, k, value)
+            self._override_applied.add(k)
 
     def to_app_config(self) -> dict[str, Any]:
         """The subset the aiohttp app stores in `app["config"]`.
@@ -520,6 +571,7 @@ class Config:
             "capture_dir": self.capture_dir,
             "log_level": self.log_level,
             "offline_timeout": self.offline_timeout,
+            "mqtt_strict_auth": self.mqtt_strict_auth,
             "option_values": dict(self.option_values),
             "bucket_endpoint": self.bucket_endpoint,
             "data_dir": self.data_dir,
@@ -700,4 +752,8 @@ class Config:
         Includes the HA broker password, so the destination must not be
         anywhere the panel or the device-facing HTTP server can serve from.
         """
-        atomic_write_json(path, asdict(self))
+        data = asdict(self)
+        # Bookkeeping about this run, not configuration: not something to write back or to read at the next start.
+        data.pop("option_values", None)
+        data.pop("_override_applied", None)
+        atomic_write_json(path, data)
