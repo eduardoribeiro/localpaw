@@ -35,7 +35,7 @@ def test_the_accessory_page_has_a_connection_card_to_switch_transport():
     dev = (JS / "devices.js").read_text()
     assert "function connectionBlock(a)" in dev and "onAction('ble-set-transport'" in dev
     assert "direct ? 'Reached through' : 'Relayed by'" in dev
-    assert "Use the Bluetooth proxy" in dev
+    assert "Read it directly" in dev
 
 
 def test_the_new_dependency_is_declared_everywhere_it_must_be():

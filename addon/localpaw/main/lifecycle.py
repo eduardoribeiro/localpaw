@@ -257,8 +257,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
     if mqtt_bridge is not None:
         _spawn(app_instance, "ble-poll", mqtt_bridge.poll_ble_loop())
     # The accessories reached through a Bluetooth proxy have no parent to ask, so they are read here.
-    if services.direct_ble.enabled:
-        _spawn(app_instance, "ble-direct-poll", services.direct_ble.poll_loop())
+    # Always running, so a route the owner turns on in the panel is read without a restart; with none it idles.
+    _spawn(app_instance, "ble-direct-poll", services.direct_ble.poll_loop())
     # Petlibro's own broker and service, only when asked for. Cancelling the task stops the broker.
     if services.petlibro.enabled:
         _spawn(app_instance, "petlibro", services.petlibro.run())

@@ -51,7 +51,7 @@ from localpaw.utils.paths import UnsafePathError, safe_join
 
 from localpaw.web.api.ble import (
     api_ble_accessories, api_ble_command, api_ble_delete, api_ble_import, api_ble_poll,
-    api_ble_proxy, api_ble_proxy_probe, api_ble_proxy_scan, api_ble_transport,
+    api_ble_proxy, api_ble_proxy_probe, api_ble_settings, api_ble_proxy_scan, api_ble_transport,
     api_ble_relay,
 )
 from localpaw.web.api.petlibro import (
@@ -298,6 +298,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/petlibro/pair", api_petlibro_pair_status)
     app.router.add_post("/api/petlibro/pair/cancel", api_petlibro_pair_cancel)
     app.router.add_post("/api/petlibro/schedules", api_petlibro_schedules)
+    app.router.add_get("/api/ble/settings", api_ble_settings)
+    app.router.add_put("/api/ble/settings", api_ble_settings)
     app.router.add_get("/api/ble/proxy", api_ble_proxy)
     app.router.add_get("/api/ble/proxy/scan", api_ble_proxy_scan)
     app.router.add_post("/api/ble/proxy/probe", api_ble_proxy_probe)

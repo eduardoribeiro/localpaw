@@ -813,7 +813,7 @@ function connectionBlock(a) {
   const direct = a.transport === 'direct';
   const link = a.direct || {};
   const state = direct
-    ? `Read directly through the Bluetooth proxy.${directDetail(link)}`
+    ? `Read directly over Bluetooth (Home Assistant or a proxy).${directDetail(link)}`
     : `Relayed by ${a.parent_name ? esc(a.parent_name) : 'no device'}.`;
   const dat = ` data-id="${esc(a.petkit_id)}"`;
   let action;
@@ -822,16 +822,16 @@ function connectionBlock(a) {
       ? `<button type="button" class="act"${dat} data-action="ble-set-transport" data-transport="relay">Relay through ${esc(a.parent_name || 'its device')} again</button>`
       : '<span class="mut">It was added directly, so there is no device to go back to.</span>';
   else if (a.proxy_configured)
-    action = `<button type="button" class="act"${dat} data-action="ble-set-transport" data-transport="direct">Use the Bluetooth proxy</button>`;
+    action = `<button type="button" class="act"${dat} data-action="ble-set-transport" data-transport="direct">Read it directly</button>`;
   else
     action =
-      '<span class="mut">To read it directly, set up a Bluetooth proxy (Add device, Bluetooth proxy).</span>';
+      '<span class="mut">To read it directly, turn on "Use Home Assistant\'s Bluetooth" in the add-on\'s Configuration, or set up a Bluetooth proxy (Add device, Bluetooth proxy).</span>';
   return block(
     'a' + a.petkit_id,
     'Connection',
     `<dl class="dl"><dt>${direct ? 'Reached through' : 'Relayed by'}</dt><dd>${
       direct
-        ? 'Bluetooth proxy'
+        ? 'Bluetooth (Home Assistant or a proxy)'
         : a.parent_name
           ? esc(a.parent_name) + ' #' + esc(a.link_with)
           : '—'

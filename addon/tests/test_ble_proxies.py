@@ -102,8 +102,9 @@ async def test_a_scan_through_proxies_that_do_not_listen_is_refused_with_the_rea
         await ProxySet([quiet, Fake("b", scan_error="LocalPaw is not listening on this Bluetooth proxy")]).scan()
 
 
-def test_every_proxy_built_by_the_wiring_follows_the_listen_option():
+def test_every_proxy_built_from_the_settings_follows_the_listen_option():
     import inspect
-    from localpaw.main import wiring
-    src = inspect.getsource(wiring)
-    assert src.count("listen=config.ble_proxy_listen") == 2, "the primary proxy and the extra ones"
+    from localpaw.devices.ble import settings
+    src = inspect.getsource(settings)
+    assert 'listen = bool(self.get("ble_proxy_listen"))' in src
+    assert src.count("listen=listen") == 2, "the primary proxy and the extra ones"

@@ -123,7 +123,7 @@ class HomeAssistantBackend:
             import aiohttp  # noqa: PLC0415  (lazy: a broken import costs this feature and nothing else)
             self._session = self._session_factory() if self._session_factory else aiohttp.ClientSession()
             try:
-                ws = await self._session.ws_connect(self._url, heartbeat=30, timeout=10)
+                ws = await asyncio.wait_for(self._session.ws_connect(self._url, heartbeat=30), 10)
                 hello = await asyncio.wait_for(ws.receive_json(), 10)
                 if hello.get("type") != "auth_required":
                     raise LinkError(f"Home Assistant did not ask for authentication ({hello.get('type')})")
