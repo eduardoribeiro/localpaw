@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, display, families, feeder, protocol, water_cap
+from localpaw.manufacturers.petlibro import clock, display, families, feeder, luma, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -117,6 +117,10 @@ class Service:
         self.on_drink: Callable[[str, dict[str, Any]], None] | None = None
         #: Told of every dispense a feeder reports, decoded (`feeds.FeedLog.record`), with whatever it ended as.
         self.on_feed: Callable[[str, dict[str, Any]], None] | None = None
+        #: Told of every visit and cleaning a Luma finished (`luma.Tracker`), as plain data. Same rules as `on_feed`.
+        self.on_litter: Callable[[str, dict[str, Any]], None] | None = None
+        #: One tracker per Luma litter box.
+        self.litter: dict[str, luma.Tracker] = {}
         #: What the owner stored for a device (`DeviceSettings.get`); a control's builder may read it as `_settings`.
         self.settings_of: Callable[[str], dict[str, Any]] | None = None
         #: One tracker per fountain that sends `WATER_CAP_EVENT`, so a device that never does has none.
@@ -351,8 +355,12 @@ class Service:
         elif ref.channel == "ntp" and cmd == "NTP":
             out.append((protocol.topic(ref.model, ref.serial, "ntp", SUB),
                         protocol.ntp_answer(self._tz, msg_id=msg.get("msgId"))))
+        elif ref.channel == "event" and st.model in protocol.LITTERBOX_MODELS:
+            changed, out = self._litterbox(ref, st, cmd, msg)
         elif ref.channel == "event":
             changed, out = self._event(ref, st, cmd, msg)
+        elif ref.channel == "service" and st.model in protocol.LITTERBOX_MODELS:
+            changed, out = self._litterbox(ref, st, cmd, msg)
         elif ref.channel == "service":
             changed = self._attributes(st, msg)
         out.extend(self._settle(msg, st, self._fresh))
@@ -450,10 +458,43 @@ class Service:
             flat.update(msg["data"])
         new = {k: v for k, v in flat.items()
                if isinstance(v, (int, float)) and k not in ("ts", "msgId") and f"{cmd}.{k}" not in st.seen_keys}
-        if new:
+        if new and st.model in protocol.LITTERBOX_MODELS:
+            # A Luma also sends cloud-storage keys and camera ids: its field NAMES are logged, never a value.
+            st.seen_keys.update(f"{cmd}.{k}" for k in new)
+            log.info("Petlibro %s sent %s/%s with %s", st.serial, channel, cmd, ", ".join(sorted(new)[:30]))
+        elif new:
             st.seen_keys.update(f"{cmd}.{k}" for k in new)
             log.info("Petlibro %s sent %s/%s with %s", st.serial, channel, cmd,
                      ", ".join(f"{k}={v!r}" for k, v in sorted(new.items())[:20]))
+
+    def _litterbox(self, ref: protocol.TopicRef, st: DeviceState, cmd: Any,
+                   msg: dict[str, Any]) -> tuple[bool, list[Reply]]:
+        """A Luma's message: start-up is answered like every device's, everything else goes to its tracker, which keeps
+        only the fields in `luma.KEEP`. What comes back are readings and the visits and cleanings it finished."""
+        replies: list[Reply] = []
+        if cmd == "DEVICE_START_EVENT":
+            st.software = str(msg.get("softwareVersion") or st.software)
+            st.hardware = str(msg.get("hardwareVersion") or st.hardware)
+            replies = [(protocol.topic(ref.model, ref.serial, "event", SUB), protocol.ack("DEVICE_START_EVENT", msg)),
+                       (protocol.topic(ref.model, ref.serial, "service", SUB), protocol.attr_get(self._msg_id()))]
+        tracker = self.litter.setdefault(st.serial, luma.Tracker())
+        try:
+            finished = tracker.feed(cmd, msg) if isinstance(cmd, str) else []
+        except Exception:  # noqa: BLE001 - a message nobody has seen must not stop the device being served
+            log.exception("Petlibro %s: could not read a Luma message", st.serial)
+            finished = []
+        fresh = luma.readings(tracker.state, self._clock())
+        changed = any(st.readings.get(k) != v for k, v in fresh.items()) or cmd == "DEVICE_START_EVENT"
+        st.readings.update(fresh)
+        self._sampled |= set(fresh)
+        for event in finished:
+            log.info("Petlibro %s: Luma %s", st.serial, event.get("type"))
+            if self.on_litter is not None:
+                try:
+                    self.on_litter(st.serial, dict(event))
+                except Exception:  # noqa: BLE001
+                    log.exception("Petlibro %s: recording a Luma event failed", st.serial)
+        return changed or bool(finished), replies
 
     def _event(self, ref: protocol.TopicRef, st: DeviceState, cmd: Any,
                msg: dict[str, Any]) -> tuple[bool, list[Reply]]:
@@ -613,7 +654,8 @@ async def run(service: Service, host: str, port: int, policy: Policy, *, usernam
                                       password=(password or None) if external else policy.internal_password,
                                       tls_context=context) as client:
                 await client.subscribe("dl/+/+/device/+/post")
-                service.attach_publisher(client.publish)
+                send = guarded(client.publish)
+                service.attach_publisher(send)
                 poller = asyncio.create_task(_poll(service, client))
                 try:
                     async for message in client.messages:
@@ -629,6 +671,21 @@ async def run(service: Service, host: str, port: int, policy: Policy, *, usernam
             await asyncio.sleep(2)
 
 
+def guarded(publish: Callable[[str, bytes], Awaitable[None]]) -> Callable[[str, bytes], Awaitable[None]]:
+    """`publish`, except that nothing but `luma.allowed_outgoing` ever reaches a Luma litter box, whatever part of the
+    app asks (a command, a plan, a relayed message): the one place that rule is kept, so no builder can forget it."""
+    async def send(topic: str, body: bytes) -> None:
+        ref = protocol.parse_topic(topic)
+        if ref is not None and ref.model in protocol.LITTERBOX_MODELS:
+            msg = protocol.decode(body)
+            if not luma.allowed_outgoing(ref.channel, msg.get("cmd") if msg else None):
+                log.warning("Petlibro: not sent to a Luma litter box, which is status only: %s on %s",
+                            (msg or {}).get("cmd"), ref.channel)
+                return
+        await publish(topic, body)
+    return send
+
+
 async def _serve_one(service: Service, client: Any, message: Any,
                      admit: Callable[[str], bool] | None = None) -> None:
     """One device message: answer it. A failure here (a bad message, a callback that raised) is logged and
@@ -642,7 +699,7 @@ async def _serve_one(service: Service, client: Any, message: Any,
             service.mirror(str(message.topic), bytes(message.payload or b""))
         for topic, body in await service.handle(str(message.topic), bytes(message.payload or b"")):
             service._debug_out(topic, body)  # noqa: SLF001
-            await client.publish(topic, body)
+            await guarded(client.publish)(topic, body)
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001
@@ -662,4 +719,4 @@ async def _poll(service: Service, client: Any) -> None:
         for serial, st in list(service.devices.items()):
             if st.online and (reply := service.request_state(serial)):
                 service._debug_out(*reply)  # noqa: SLF001
-                await client.publish(*reply)
+                await guarded(client.publish)(*reply)

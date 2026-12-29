@@ -719,8 +719,9 @@ async function refreshPetlibro() {
 }
 const PL_PREFIXES = ['WF01', 'WF02', 'WF03', 'WF04', 'AF01', 'AF03', 'AF04', 'AF05', 'AF06'];
 const plSerial = v => String(v || '').trim();
-const plSerialOk = v =>
-  PL_PREFIXES.includes(plSerial(v).toUpperCase().slice(0, 4)) && plSerial(v).length >= 8;
+// A Luma litter box has no serial prefix we know, so the owner says it is one (status only, early beta).
+const plSerialOk = (v, luma = false) =>
+  plSerial(v).length >= 8 && (luma || PL_PREFIXES.includes(plSerial(v).toUpperCase().slice(0, 4)));
 const plRule = d =>
   `-s <DEVICE-IP>/32 -p tcp --dport 1883 -j DNAT --to-destination <LOCALPAW-HOST-IP>:${(PL && PL.port) || 18830}`;
 
@@ -760,14 +761,21 @@ const plSerialStep = {
   label: 'Serial',
   render(w) {
     const v = plSerial(w.d.pl_serial);
+    const luma = !!w.d.pl_luma;
     const model =
-      v && !plSerialOk(v)
+      v && !plSerialOk(v, luma)
         ? '<span class="mut">That does not look like a Petlibro serial number.</span>'
         : '';
+    const lumaNote = luma
+      ? `<div class="card notice"><b>Luma litter box: status only, early beta.</b>
+          <p style="margin:6px 0 0">It shows what the Luma reports (activity, visits, waste bin, filter) and is sent nothing that moves it. It has not been tried on a cat here. It falls back to plain MQTT on port 1883 when port 8883 is refused, so the router needs <b>two</b> rules for this device only: redirect TCP 1883 to LocalPaw and <b>reject</b> TCP 8883. <b>Do not reject 8883 without the 1883 redirect</b>: it would then send its login and short-lived storage keys unencrypted over the internet. No DNS override is needed.</p></div>`
+      : '';
     return `<p class="mut">LocalPaw accepts only a device it was told to expect. Type the serial number printed on the device (or shown in the Petlibro app).</p>
       <label class="mut field-label">Serial number</label>
       <input data-input="wiz-field" data-field="pl_serial" value="${esc(w.d.pl_serial || '')}" placeholder="WF01…" autocomplete="off" spellcheck="false">
       ${model}
+      <p><button class="act ghost" data-action="pl-luma" aria-pressed="${luma}">${luma ? '✓ ' : ''}This is a Luma litter box</button></p>
+      ${lumaNote}
       <p class="mut wiz-note">On the next step LocalPaw opens a two-minute window for exactly this serial. The device's own login is learned the first time it connects and is never shown again.</p>`;
   },
   nav: w => [
@@ -776,7 +784,7 @@ const plSerialStep = {
       label: 'Wait for it',
       action: 'pl-start',
       primary: true,
-      disabled: !plSerialOk(w.d.pl_serial),
+      disabled: !plSerialOk(w.d.pl_serial, w.d.pl_luma),
     },
   ],
 };
@@ -851,6 +859,7 @@ onAction('pl-start', async () => {
   const r = await postJson('petlibro/enrol', {
     serial: plSerial(d.pl_serial).toUpperCase(),
     seconds: 120,
+    ...(d.pl_luma ? { model: 'PLLB001' } : {}),
   });
   if (r.error) {
     d.pl_error = r.error;
@@ -863,6 +872,10 @@ onAction('pl-start', async () => {
   if (W.i !== at) goTo(at);
   else paint();
   if (!d.pl_watch) plWatch(W);
+});
+onAction('pl-luma', () => {
+  W.d.pl_luma = !W.d.pl_luma;
+  paint();
 });
 onAction('pl-cancel', async () => {
   W.d.pl_waiting = false;
@@ -1178,7 +1191,7 @@ onInput('wiz-field', el => {
   const next = document.querySelector('#wizNav [data-action="wiz-next"]');
   if (next && isOn(networkStep)) next.disabled = !(W.d.ssid && W.d.pass && W.d.server);
   const plGo = document.querySelector('#wizNav [data-action="pl-start"]');
-  if (plGo) plGo.disabled = !plSerialOk(W.d.pl_serial);
+  if (plGo) plGo.disabled = !plSerialOk(W.d.pl_serial, W.d.pl_luma);
   const pair = document.querySelector('#wizNav [data-action="wiz-pair"]');
   if (pair) pair.disabled = !(W.d.ble_type && W.d.mac) || !!W.d.busy;
   if (el.dataset.field === 'server' && isOn(networkStep)) {

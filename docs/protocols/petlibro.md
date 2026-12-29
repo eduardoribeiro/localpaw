@@ -256,8 +256,26 @@ Both are public references, and neither speaks the local MQTT protocol this docu
 |---|---|---|
 | **Granary 2 Vision (PLAF205)** | camera feeder with a free-feeding ("Smart Feed") mode (`feedingMode` `FREE` or `PLAN`), `bowlMode` single or dual, left and right bowl weights in grams, `portionToGramRatio`, `autoFeedMaxWeight`, radar and human detection | not supported; no serial prefix known |
 | **Space Smart Feeder** | its own feeder class | not supported; no serial prefix or product code known |
-| **Luma Smart Litter Box (PLLB001)** | the product code is on its class | not supported; Petlibro Local has a Luma module too |
+| **Luma Smart Litter Box (PLLB001)** | the product code is on its class; no serial prefix is known, so the owner picks it when enrolling | **status only, early beta** (LPW-219): activity, cat inside, waste bin, litter low, faults, filter, visits and cleanings. Nothing that moves it is ever sent (`luma.allowed_outgoing`). See "Luma" below |
 | Dockstream 2 Smart Fountain, Dockstream (2.5 L), RFID fountain, Cordless | | supported (PLWF106, PLWF105, PLWF305, PLWF116) |
 
 Nothing here is a device command: the cloud's settings calls (`updateFeedingMode`, `waterModeSetting`, `manualFeedNow`)
 do not map onto local messages, and no local message name for them is known.
+
+## Luma Smart Litter Box (PLLB001), status only (LPW-219)
+
+Early beta, from Petlibro Local's `luma.py` and mkshb's captures (firmware 1.0.21). Run once on a real Luma without the cloud: status,
+a 19 s visit with a test cat and a cleaning showed up. A real cat, a full bin and a fault have not been seen. Every reading is graded `reported`.
+
+- **Transport.** TLS on 8883 by default; it falls back to plain MQTT 3.1.1 on 1883 about 0.24 s after 8883 is rejected. The router
+  needs, for this device only, a DNAT of TCP 1883 to LocalPaw and a REJECT of TCP 8883 (plus masquerade on the same subnet). It asks
+  8.8.8.8 directly, so a DNS override does nothing. **Rejecting 8883 without the 1883 redirect sends its login and short-lived storage keys
+  unencrypted over the internet.**
+- **Topics.** `dl/PLLB001/<SN>/device/{event,service,heart,ntp,config}/{post,sub}`; client id is the serial.
+- **Needed from us.** The NTP answer and the ack of `DEVICE_START_EVENT`; `SERVER_CONFIG_GET` may go unanswered. LocalPaw also asks for its state
+  with `ATTR_GET_SERVICE`.
+- **Never sent.** No cleaning, leveling, emptying or setting. A cat can be inside it and one owner saw a cleaning that did not stop when
+  obstructed. `luma.allowed_outgoing` is the only list, enforced where a message leaves (`service.guarded`).
+- **Kept fields.** Only `luma.KEEP`. It also sends temporary cloud-storage keys, its Wi-Fi name and camera ids; none reaches a reading, the panel or a log.
+- **Visits and cleanings** are filed in the shared history as `litter_visit` / `litter_clean`, receipt-timed and graded `reported`. They are
+  not counted as PetKit visits (the projections accept only confirmed numeric HTTP reports); `visits_today` is the Luma's own tally.

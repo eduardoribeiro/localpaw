@@ -22,6 +22,10 @@ _READINGS: tuple[tuple[str, str, Severity, str, str], ...] = (
     ("door_open", "door_open", Severity.INFO, "Food door open", "food door is open"),
     ("door_jammed", "door_jammed", Severity.PROBLEM, "Food door jammed", "food door is jammed, something may be blocking it"),
     ("battery_low", "battery_low", Severity.WARNING, "Backup battery low", "backup battery is low"),
+    ("waste_bin_full", "waste_full", Severity.WARNING, "Waste bin full", "waste bin is full"),
+    ("waste_bin_missing", "waste_missing", Severity.WARNING, "Waste bin missing", "waste bin is missing"),
+    ("litter_low", "litter_low", Severity.WARNING, "Litter low", "litter is low"),
+    ("fault", "litter_fault", Severity.PROBLEM, "Fault", "reports a fault"),
     ("on_battery", "on_battery", Severity.INFO, "On battery power", "has lost mains power and runs on its backup battery"),
 )
 

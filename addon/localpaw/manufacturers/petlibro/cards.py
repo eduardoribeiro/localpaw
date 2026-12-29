@@ -10,7 +10,7 @@ from localpaw.manufacturers.petlibro import families, ha, plans, protocol
 NAMES = {
     "PLWF106": "Dockstream 2 fountain", "PLWF116": "Dockstream 2 Cordless", "PLWF305": "Dockstream RFID fountain",
     "PLAF301": "One RFID feeder", "PLAF103": "Granary feeder", "PLAF109": "Polar wet-food feeder",
-    "PLAF203": "Granary camera feeder", "PLAF108": "Air feeder",
+    "PLAF203": "Granary camera feeder", "PLAF108": "Air feeder", "PLLB001": "Luma litter box",
 }
 
 #: Where the product photos are (`docs/design/IMAGES.md`): `<model>.png`, and `<model>-<colour>.png` for a colour.

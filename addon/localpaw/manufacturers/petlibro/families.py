@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, dockstream, feeder, polar, protocol
+from localpaw.manufacturers.petlibro import display, dockstream, feeder, luma, polar, protocol
 
 Decoder = Callable[[dict[str, Any]], dict[str, Any]]
 Builder = Callable[[Any, str, dict[str, Any]], bytes | display.Burst]
@@ -208,7 +208,11 @@ FEEDER = Family(
     acks=feeder.ACKED_EVENTS, sets_clock=True, observe_only=feeder.OBSERVE_ONLY, withheld=feeder.WITHHELD,
 )
 
-FAMILIES: tuple[Family, ...] = (FOUNTAIN, FEEDER)
+#: The Luma litter box (early beta, LPW-219): status only, so no control and nothing to acknowledge beyond its start-up.
+#: What it reports is followed by `luma.Tracker` (the service routes every message of this family to it), not by a decoder.
+LITTERBOX = Family("litterbox", "litterbox", protocol.LITTERBOX_MODELS, decode_attributes=luma.decode_attributes)
+
+FAMILIES: tuple[Family, ...] = (FOUNTAIN, FEEDER, LITTERBOX)
 
 
 def family_of(model: str | None) -> Family | None:
