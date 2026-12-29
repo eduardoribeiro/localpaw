@@ -139,6 +139,21 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "cleaning_overdue": ("binary_sensor", "Cleaning overdue", {"device_class": "problem", "icon": "mdi:spray-bottle"}),
     "mark_cleaned": ("button", "Mark cleaned", {"entity_category": "config", "icon": "mdi:spray-bottle"}),
     "reset_filter": ("button", "Reset filter", {"entity_category": "config", "icon": "mdi:air-filter"}),
+    # Owner figures (LPW-228), kept here and never sent: 0 means the default applies.
+    "water_ml": ("sensor", "Water remaining", {"unit_of_measurement": "mL", "state_class": "measurement",
+                                               "icon": "mdi:water"}),
+    "empty_weight_grams": ("number", "Empty container weight", {"min": 0, "max": 1500, "step": 1, "mode": "box",
+                                                                "unit_of_measurement": "g", "entity_category": "config",
+                                                                "icon": "mdi:scale"}),
+    "low_water_grams": ("number", "Low water level", {"min": 0, "max": 5000, "step": 1, "mode": "box",
+                                                      "unit_of_measurement": "g", "entity_category": "config",
+                                                      "icon": "mdi:water-alert"}),
+    "min_drink_grams": ("number", "Smallest drink counted", {"min": 0, "max": 100, "step": 1, "mode": "box",
+                                                             "unit_of_measurement": "g", "entity_category": "config",
+                                                             "icon": "mdi:cup-water"}),
+    # Early beta (LPW-227): remove the water container first. The device's own answer is shown beside it.
+    "calibrate_scale": ("button", "Calibrate scale", {"entity_category": "config", "icon": "mdi:scale-balance"}),
+    "scale_calibration": ("sensor", "Scale calibration", {"entity_category": "diagnostic", "icon": "mdi:scale-balance"}),
     "filter_life_days": ("number", "Filter life", {"min": 1, "max": 365, "step": 1, "mode": "box",
                                                    "unit_of_measurement": "d", "entity_category": "config",
                                                    "icon": "mdi:air-filter"}),
@@ -206,7 +221,7 @@ FAMILY_STATE_KEYS: dict[str, tuple[str, ...]] = {
     "fountain": ("water_grams", "water_percent", "battery_percent", "charging", "on_ac_power", "pet_detected", "light_start", "light_end",
                  "water_today_ml", "water_yesterday_ml", "drinks_today", "last_drink_ml", "last_drink_s", "last_drink_tag", "last_drink_by", "filter_days",
                  "filter_due_soon", "cleaning_days", "cleaning_overdue", "filter_life_days",
-                 "cleaning_interval_days", "pump_on", "light_on", "low_water",
+                 "cleaning_interval_days", "pump_on", "light_on", "low_water", "scale_calibration", "water_ml",
                  "clock_offset_s", "flow_mode", "light_scheduled"),
     "litterbox": ("activity", "cat_inside", "cat_nearby", "door_open", "auto_clean_waiting", "cleaning_interrupted",
                   "waste_bin_full", "waste_bin_missing", "litter_low", "fault", "filter_due_soon", "filter_days",
@@ -233,10 +248,11 @@ WRITABLE = {"feed_portions": "feed_portions", "volume": "volume", "display_text"
             "flow_mode": "flow_mode", "flow_on_min": "flow_on_min", "flow_off_min": "flow_off_min",
             "polar_plate": "polar_plate", "polar_unit": "polar_unit", "polar_duration": "polar_duration",
             "clock_threshold_secs": "clock_threshold",
+            "empty_weight_grams": "empty_weight", "low_water_grams": "low_water_level", "min_drink_grams": "min_drink",
             "light_start": "light_start", "light_end": "light_end", "filter_life_days": "filter_life", "cleaning_interval_days": "cleaning_interval",
             **{f"{i}_interval_days": f"{i}_interval" for i in maintenance.FEEDER_ITEMS}}
 #: Buttons: states key -> control name. They have no state, so they are announced for every fountain.
-BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter", "feed_now": "feed_press",
+BUTTONS = {"mark_cleaned": "mark_cleaned", "reset_filter": "reset_filter", "calibrate_scale": "calibrate_scale", "feed_now": "feed_press",
            "send_plan": "send_plan_press",
            **{key: key for key in ("polar_serve_1", "polar_serve_2", "polar_serve_3", "polar_stop", "polar_open", "polar_close")},
            **{f"mark_{i}": f"mark_{i}" for i in maintenance.FEEDER_ITEMS}}
@@ -270,6 +286,17 @@ def _threshold(word: str) -> Any:
     return int(number) if ok and number == int(number) else None
 
 
+def _grams_setting(high: int) -> Any:
+    """A whole number of grams from 0 (the default applies) to `high`, from a Home Assistant number payload."""
+    def parse(word: str) -> Any:
+        try:
+            number = float(word.strip())
+        except ValueError:
+            return None
+        return int(number) if 0 <= number <= high and number == int(number) else None
+    return parse
+
+
 def _duration(word: str) -> Any:
     try:
         number = float(word.strip())
@@ -278,7 +305,9 @@ def _duration(word: str) -> Any:
     return int(number) if 1 <= number <= 600 and number == int(number) else None
 
 
-ACTIONS = {"clock_threshold": _threshold, "feed_portions": _portions, "feed_press": _press, "send_plan_press": _press,
+ACTIONS = {"clock_threshold": _threshold, "empty_weight": _grams_setting(1500), "low_water_level": _grams_setting(5000),
+           "min_drink": _grams_setting(100), "calibrate_scale": _press, "feed_portions": _portions, "feed_press": _press,
+           "send_plan_press": _press,
            "run_schedules": _on_off, "skip_next": _on_off,
            **{name: _press for name in polar.ALIASES}, "polar_plate": polar.parse_plate,
            "polar_unit": _unit, "polar_duration": _duration}
@@ -367,7 +396,9 @@ def state_document(dev: dict[str, Any]) -> dict[str, Any]:
         out.setdefault("light_start", readings.get("light_start") or "08:00")
         out.setdefault("light_end", readings.get("light_end") or "20:00")
     if readings and (family.name if family else "fountain") == "fountain":
-        out.update({key: "ready" for key in ("mark_cleaned", "reset_filter")})  # no state of their own, but announced from the first report
+        out.update({key: "ready" for key in ("mark_cleaned", "reset_filter", "calibrate_scale")})  # no state of their own, but announced from the first report
+        mine = dev.get("settings") or {}
+        out.update({key: mine.get(key) or 0 for key in ("empty_weight_grams", "low_water_grams", "min_drink_grams")})
     if readings and family is not None and family.corrects_clock(dev.get("model", "")):
         out["clock_threshold_secs"] = (dev.get("settings") or {}).get("clock_threshold_secs") or 0
     if readings and family is not None and family.category == "feeder" and dev.get("model") in plans.PORTION_LIMITS:

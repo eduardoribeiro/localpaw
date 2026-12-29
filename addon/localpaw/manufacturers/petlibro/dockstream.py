@@ -92,6 +92,29 @@ NO_PUMP_MODELS = frozenset({"PLWF105"})
 EMPTY_CONTAINER_G = 600
 
 
+#: Models whose container weight Petlibro Local takes off the scale (`DEFAULT_EMPTY_WEIGHT`, measured on these two); the
+#: cordless and the RFID fountain are not measured, so nothing is taken off unless the owner says what theirs weighs.
+EMPTY_MODELS = frozenset({"PLWF105", "PLWF106"})
+
+
+def empty_weight(readings: dict[str, Any]) -> float:
+    """Grams the empty container weighs on this fountain's scale: the owner's measured figure, else the model's."""
+    own = (readings.get("_settings") or {}).get("empty_weight_grams")
+    if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0:
+        return float(own)
+    return float(EMPTY_CONTAINER_G) if readings.get("_model") in EMPTY_MODELS else 0.0
+
+
+def water_ml(readings: dict[str, Any]) -> float | None:
+    """Millilitres of water, but only once the owner has said what their empty container weighs: without it the scale
+    reading is all we have, and a guess from another owner's container would be shown as the amount of water."""
+    grams = readings.get("water_grams")
+    own = (readings.get("_settings") or {}).get("empty_weight_grams")
+    if not isinstance(grams, (int, float)) or isinstance(grams, bool) or not own:
+        return None
+    return round(max(0.0, grams - float(own)), 1)
+
+
 def low_water(readings: dict[str, Any]) -> bool | None:
     """Is the water below the device's own low level? `None` when either number is unknown (inferred, not confirmed).
 
@@ -100,9 +123,13 @@ def low_water(readings: dict[str, Any]) -> bool | None:
     container's weight is taken off the scale first. The Dockstream 2's level (1100) fits the scale as it is.
     """
     grams, level = readings.get("water_grams"), readings.get("low_water_below_g")
+    mine = (readings.get("_settings") or {}).get("low_water_grams")
+    if isinstance(grams, (int, float)) and not isinstance(grams, bool) and mine:
+        # The owner's level is grams of water alone, so the container comes off the scale first.
+        return max(0.0, grams - empty_weight(readings)) < mine
     if isinstance(grams, (int, float)) and isinstance(level, int):
         if readings.get("_model") == "PLWF105":
-            grams = max(0.0, grams - EMPTY_CONTAINER_G)
+            grams = max(0.0, grams - empty_weight(readings))
         return grams < level
     return None
 
@@ -150,6 +177,28 @@ def set_light(on: bool, msg_id: str) -> bytes:
     """The ring light on or off. Ending a scheduled light needs the schedule resent with `lightAgingType` 1;
     this sets only the switch, which is all a plain on or off needs."""
     return protocol.message("ATTR_SET_SERVICE", msg_id=msg_id, lightSwitch=1 if on else 0)
+
+
+#: The one example of `WEIGHT_CLR_SERVICE` Petlibro Local documents (`docs/mqtt-protocol.md`), on a Dockstream 2 (PLWF106). The
+#: field is a weight in grams; a lone 3007 came back while the container was still on the scale, which is why it reads as a
+#: ceiling the scale must be under (`inferred`: no capture says so, and what the device does with another value is unknown).
+SCALE_ZERO_THRESHOLD = 550
+#: What the device answers, from one captured before-and-after pair (`inferred`): 0 accepted, 3001 working, 3003 done
+#: (the message then carries the new baseline), 3007 refused because the container is still on the scale.
+SCALE_ZERO_CODES = {0: "accepted", 3001: "zeroing", 3003: "zeroed", 3007: "container on scale"}
+
+
+def calibrate_scale(_value: Any, msg_id: str, _readings: dict[str, Any]) -> bytes:
+    """Zero the scale. Only valid with the water container taken off; the device refuses (3007) otherwise."""
+    return protocol.message("WEIGHT_CLR_SERVICE", msg_id=msg_id, threshold=SCALE_ZERO_THRESHOLD)
+
+
+def scale_reply(msg: dict[str, Any]) -> str | None:
+    """What the device's reply to a zeroing says, in the words the readings use; None for a reply with no code."""
+    code = msg.get("code")
+    if not isinstance(code, int) or isinstance(code, bool):
+        return None
+    return SCALE_ZERO_CODES.get(code) or f"refused (code {code})"
 
 
 #: What Petlibro Local fills in for a minute count the fountain never reported (`_FLOW_DEFAULTS`, run on real devices).

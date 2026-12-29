@@ -32,6 +32,10 @@ log = logging.getLogger(__name__)
 #: A device heartbeats about every 90 to 100 s; three missed beats is offline.
 ONLINE_SECONDS = 300.0
 
+#: A fountain's owner figures: the control Home Assistant and the panel write through -> the setting it keeps (LPW-228).
+FOUNTAIN_FIGURES = {"empty_weight": "empty_weight_grams", "low_water_level": "low_water_grams",
+                    "min_drink": "min_drink_grams"}
+
 
 def supervisor_timezone() -> str:
     """Home Assistant's own time zone, from the Supervisor; empty when there is no Supervisor or it says nothing.
@@ -174,7 +178,8 @@ class PetlibroRuntime:
 
     def _drink(self, serial: str, drink: dict[str, Any]) -> None:
         now, tag = time.time(), water_cap.best_tag(drink)
-        if not self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), now, tag):
+        if not self.drinks.record(serial, drink.get("fluctuatingWeight"), drink.get("fluctuatingSeconds"), now, tag,
+                                  min_grams=self.device_settings.get(serial).get("min_drink_grams")):
             return
         st = self.service.devices.get(serial)
         pet = self.pet_tags.get(tag) if tag else None
@@ -243,7 +248,8 @@ class PetlibroRuntime:
                                has_plan=lambda serial: self.plans.get(serial) is not None)
         if apply_to is not None:
             out["applied"] = migration.apply(export, apply_to, tz=self.tz, today=today, plan_store=self.plans,
-                                             upkeep=self.maintenance, overwrite_plans=overwrite_plans)
+                                             upkeep=self.maintenance, overwrite_plans=overwrite_plans,
+                                             settings=self.device_settings)
             out["linked"] = await self._link_pet_tags(out["pets"], rows) if link_pets else []
         return out
 
@@ -478,6 +484,8 @@ class PetlibroRuntime:
             return await self._maintenance(serial, control, on)
         if control == "clock_threshold":
             return self._clock_threshold(serial, on)
+        if control in FOUNTAIN_FIGURES:
+            return self._fountain_figure(serial, control, on)
         if control in polar.ALIASES or control in ("polar_unit", "polar_duration"):
             return await self._polar(serial, control, on)
         if control in ("feed_portions", "feed_press", "send_plan_press"):
@@ -533,6 +541,22 @@ class PetlibroRuntime:
         except (ValueError, device_settings.SettingsError) as exc:
             return answer("rejected", str(exc))
         return answer("applied", "kept here; nothing is sent to the feeder")
+
+    def _fountain_figure(self, serial: str, control: str, value: Any) -> dict[str, Any]:
+        """A fountain's owner figures (empty container, low-water level, smallest drink): kept here, nothing is sent. The
+        readings that depend on them are worked out again at once, so the change shows without waiting for a report."""
+        def answer(state: str, detail: str) -> dict[str, Any]:
+            return {"state": state, "detail": detail, "control": control, "serial": serial}
+
+        family = families.family_of(protocol.model_for_serial(serial) or "")
+        if family is None or family.name != "fountain":
+            return answer("rejected", "only a fountain has this")
+        try:
+            self.device_settings.update(serial, {FOUNTAIN_FIGURES[control]: value})
+        except (ValueError, device_settings.SettingsError) as exc:
+            return answer("rejected", str(exc))
+        self.service.rederive(serial)
+        return answer("applied", "kept here; nothing is sent to the fountain")
 
     async def _polar(self, serial: str, control: str, value: Any) -> dict[str, Any]:
         """The Polar's serve, stop, lid and plate buttons (sent through the same path as every control, so they keep its

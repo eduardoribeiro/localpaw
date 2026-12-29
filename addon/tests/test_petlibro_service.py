@@ -908,3 +908,42 @@ def test_the_threshold_decision_takes_the_owners_figure_and_keeps_the_default():
     from localpaw.manufacturers.petlibro.clock import decide
     assert decide(40, False).action == "correct" and decide(40, False, threshold=60).action == "ok"
     assert decide(-4, False, threshold=5).action == "ok" and decide(-5, False, threshold=5).action == "correct"
+
+
+# ---- Calibrate scale (LPW-227, early beta; the codes are inferred from one captured before-and-after pair) ----
+
+async def test_zeroing_the_scale_sends_the_documented_message_and_a_press_is_not_repeated_while_open():
+    svc, sent, _ = await _online_service()
+    receipt = await svc.command(SERIAL, "calibrate_scale", True)
+    assert receipt.state.value == "sent" and len(sent) == 1
+    topic, msg = sent[0]
+    assert topic == t("service", "sub") and msg["cmd"] == "WEIGHT_CLR_SERVICE" and msg["threshold"] == 550
+    again = await svc.command(SERIAL, "calibrate_scale", True)
+    assert again.state.value == "rejected", "one zeroing in flight at a time"
+
+
+async def test_a_zeroing_is_confirmed_only_by_its_final_step_not_failed_by_the_working_one():
+    svc, sent, _ = await _online_service()
+    receipt = await svc.command(SERIAL, "calibrate_scale", True)
+    mid = sent[0][1]["msgId"]
+    await svc.handle(t("service"), body(cmd="WEIGHT_CLR_SERVICE", msgId=mid, code=0))
+    assert receipt.state.value == "acknowledged"
+    await svc.handle(t("service"), body(cmd="WEIGHT_CLR_SERVICE", msgId=mid, code=3001))
+    assert receipt.state.value == "acknowledged" and svc.devices[SERIAL].readings["scale_calibration"] == "zeroing"
+    await svc.handle(t("service"), body(cmd="WEIGHT_CLR_SERVICE", msgId=mid, code=3003, msg="zero_standar_bcd:12"))
+    assert receipt.state.value == "confirmed" and svc.devices[SERIAL].readings["scale_calibration"] == "zeroed"
+    assert "12" not in json.dumps(svc.devices[SERIAL].readings), "the baseline text is not kept"
+
+
+async def test_a_zeroing_with_the_container_still_on_is_refused_and_says_so():
+    svc, sent, _ = await _online_service()
+    receipt = await svc.command(SERIAL, "calibrate_scale", True)
+    await svc.handle(t("service"), body(cmd="WEIGHT_CLR_SERVICE", msgId=sent[0][1]["msgId"], code=3007))
+    assert receipt.state.value == "failed" and "container" in receipt.detail
+    assert svc.devices[SERIAL].readings["scale_calibration"] == "container on scale"
+    assert (await svc.command(SERIAL, "calibrate_scale", True)).state.value == "sent", "free to try again"
+
+
+async def test_a_feeder_has_no_scale_to_zero():
+    svc, sent = await _online_feeder()
+    assert (await svc.command(FEEDER, "calibrate_scale", True)).state.value == "rejected" and not sent
