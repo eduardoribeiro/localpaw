@@ -47,7 +47,13 @@ PANEL_LIVE_KEYS = (
     "proxy_mqtt_bridge",
     "proxy_only",
     "capture",
+    # LPW-232: the first of the add-on's own options the panel may set. Both apply at once.
+    "log_level",
+    "offline_timeout",
 )
+#: The panel-settable add-on options, with what is allowed for each. A value outside this is
+#: refused by the panel and ignored when read back from a hand-edited overrides file.
+OFFLINE_TIMEOUT_RANGE = (30, 3600)
 OVERRIDES_FILENAME = "settings_overrides.json"
 
 # main.py resolves the level with getattr(logging, ...), which raises on
@@ -347,6 +353,10 @@ class Config:
     #: real credentials have been learned from a proxied dev_iot_device_info.
     proxy_mqtt_bridge: bool = True
 
+    #: What the add-on's options (or the CLI) said for each `PANEL_LIVE_KEYS` entry, before the panel's
+    #: saved values were layered on. This is what "reset" in the panel goes back to.
+    option_values: dict[str, Any] = field(default_factory=dict)
+
     ha_mqtt_host: str = "localhost"
     ha_mqtt_port: int = 1883
     ha_mqtt_user: str = ""
@@ -460,13 +470,29 @@ class Config:
         change live. This is what makes a toggle flipped in the web UI (proxy,
         capture) survive a restart.
         """
+        if not self.option_values:
+            self.option_values = {k: getattr(self, k) for k in PANEL_LIVE_KEYS}
         data = read_json(self.overrides_path, {})
         if not isinstance(data, dict):
             log.warning("Ignoring %s: not a JSON object", self.overrides_path)
             return
         for k in PANEL_LIVE_KEYS:
-            if k in data:
-                setattr(self, k, data[k])
+            if k not in data:
+                continue
+            value = data[k]
+            if k == "log_level":
+                # main() reads this with getattr(logging, ...), which raises on anything else.
+                value = str(value).upper()
+                if value not in LOG_LEVELS:
+                    log.warning("Ignoring the saved log level %r", data[k])
+                    continue
+            elif k == "offline_timeout":
+                value = to_int(value, None)
+                low, high = OFFLINE_TIMEOUT_RANGE
+                if value is None or not low <= value <= high:
+                    log.warning("Ignoring the saved offline timeout %r", data[k])
+                    continue
+            setattr(self, k, value)
 
     def to_app_config(self) -> dict[str, Any]:
         """The subset the aiohttp app stores in `app["config"]`.
@@ -492,6 +518,9 @@ class Config:
             "proxy_only": self.proxy_only,
             "capture": self.capture,
             "capture_dir": self.capture_dir,
+            "log_level": self.log_level,
+            "offline_timeout": self.offline_timeout,
+            "option_values": dict(self.option_values),
             "bucket_endpoint": self.bucket_endpoint,
             "data_dir": self.data_dir,
         }

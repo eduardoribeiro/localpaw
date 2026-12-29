@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web
 
+from localpaw.config import LOG_LEVELS, OFFLINE_TIMEOUT_RANGE
 from localpaw.http.proxy import DEFAULT_UPSTREAM, UPSTREAM_PRESETS
 from localpaw.utils.coerce import to_int
 from localpaw.utils.const import (
@@ -50,7 +51,13 @@ LIVE_SETTINGS = {
     "proxy_mqtt_bridge": bool,
     "proxy_only": str,
     "capture": bool,
+    # LPW-232: add-on options the panel may set. Each applies at once; see `GENERAL_KEYS`.
+    "log_level": str,
+    "offline_timeout": int,
 }
+
+#: The add-on options among `LIVE_SETTINGS`, which can be put back to what the add-on's options say.
+GENERAL_KEYS = ("log_level", "offline_timeout")
 
 #: Defaults for `LIVE_SETTINGS`, used when the shared config has no value yet.
 #: Both guards default ON: proxy mode is a debugging tool, and a debugging tool
@@ -68,6 +75,8 @@ LIVE_SETTING_DEFAULTS = {
     "proxy_mqtt_bridge": True,
     "proxy_only": "",
     "capture": False,
+    "log_level": "INFO",
+    "offline_timeout": 180,
 }
 
 
@@ -86,8 +95,29 @@ def _current_settings(request: web.Request) -> dict[str, Any]:
     settings = {}
     for key, typ in LIVE_SETTINGS.items():
         value = live.get(key, fallbacks[key])
-        settings[key] = bool(value) if typ is bool else (value or "")
+        if typ is bool:
+            settings[key] = bool(value)
+        elif typ is int:
+            settings[key] = to_int(value, None) or fallbacks[key]
+        else:
+            settings[key] = value or ""
     return settings
+
+
+def _general_view(request: web.Request) -> dict[str, Any]:
+    """For each add-on option the panel may set: its value now, what the add-on says, and whether the panel set it."""
+    cfg = request.app["cfg"]
+    current = _current_settings(request)
+    options = cfg.get("option_values") or {}
+    saved: dict[str, Any] = {}
+    path = cfg.get("settings_path")
+    if path:
+        data = read_json(path, {})
+        saved = data if isinstance(data, dict) else {}
+    return {key: {"value": current[key],
+                  "option": options.get(key, LIVE_SETTING_DEFAULTS[key]),
+                  "saved": key in saved}
+            for key in GENERAL_KEYS}
 
 
 def _valid_upstream(value: str) -> bool:
@@ -124,7 +154,24 @@ def _valid_dns(value: str) -> bool:
 
 #: Extra validation for settings whose value is not just a type. `api_settings`
 #: coerces to bool or str; anything with a narrower domain is checked here.
-LIVE_SETTING_VALIDATORS = {"proxy_upstream": _valid_upstream, "proxy_dns": _valid_dns}
+def _valid_log_level(value: str) -> bool:
+    """Whether `log_level` is one the logging module takes; anything else would stop the add-on at its next start."""
+    return str(value).upper() in LOG_LEVELS
+
+
+def _valid_offline_timeout(value: int) -> bool:
+    low, high = OFFLINE_TIMEOUT_RANGE
+    return isinstance(value, int) and low <= value <= high
+
+
+LIVE_SETTING_VALIDATORS = {"proxy_upstream": _valid_upstream, "proxy_dns": _valid_dns,
+                           "log_level": _valid_log_level, "offline_timeout": _valid_offline_timeout}
+
+
+def _apply_now(changed: dict[str, Any]) -> None:
+    """The settings that need more than a write into the shared dict to take effect."""
+    if "log_level" in changed:
+        logging.getLogger().setLevel(getattr(logging, str(changed["log_level"]).upper()))
 
 
 async def api_settings(request: web.Request) -> web.Response:
@@ -138,7 +185,8 @@ async def api_settings(request: web.Request) -> web.Response:
     rejected request cannot leave half its settings written.
     """
     if request.method == "GET":
-        return web.json_response({"settings": _current_settings(request), "writable": bool(request.app.get("live_config"))})
+        return web.json_response({"settings": _current_settings(request), "general": _general_view(request),
+                                  "writable": bool(request.app.get("live_config"))})
 
     live = request.app.get("live_config")
     if not isinstance(live, dict) or not live:
@@ -147,22 +195,40 @@ async def api_settings(request: web.Request) -> web.Response:
 
     body = await _json_body(request)
 
+    # `reset` puts an add-on option back to what the add-on's options say: the saved value is dropped and the
+    # option's value applied. Only the add-on options (`GENERAL_KEYS`) can be reset.
+    reset = [k for k in (body.get("reset") if isinstance(body.get("reset"), list) else []) if k in GENERAL_KEYS]
+    options = request.app["cfg"].get("option_values") or {}
+
     changed: dict[str, Any] = {}
     for key, val in body.items():
         typ = LIVE_SETTINGS.get(key)
         if typ is None:
             continue
-        val = bool(val) if typ is bool else str(val)
+        if typ is bool:
+            val = bool(val)
+        elif typ is int:
+            val = to_int(val, None)
+            if val is None:
+                return web.json_response({"error": f"bad value for {key}"}, status=400)
+        else:
+            val = str(val)
         validator = LIVE_SETTING_VALIDATORS.get(key)
         if validator is not None and not validator(val):
             return web.json_response({"error": f"bad value for {key}"}, status=400)
         changed[key] = val
+    for key in reset:
+        changed.pop(key, None)
 
-    if not changed:
+    if not changed and not reset:
         return web.json_response({"error": "no valid settings in request"}, status=400)
 
     # Applied only once the whole batch validated.
-    live.update(changed)
+    applied = dict(changed)
+    for key in reset:
+        applied[key] = options.get(key, LIVE_SETTING_DEFAULTS[key])
+    live.update(applied)
+    _apply_now(applied)
 
     # Persist overrides so panel changes survive a restart (merge with existing).
     path = request.app["cfg"].get("settings_path")
@@ -175,12 +241,15 @@ async def api_settings(request: web.Request) -> web.Response:
             if not isinstance(existing, dict):
                 existing = {}
             existing.update(changed)
+            for key in reset:
+                existing.pop(key, None)
             atomic_write_json(path, existing)
         except OSError as e:
             log.warning("panel: could not persist settings overrides: %s", e)
 
-    log.info("panel: runtime settings changed: %s", changed)
-    return web.json_response({"ok": True, "changed": changed, "settings": _current_settings(request)})
+    log.info("panel: runtime settings changed: %s%s", changed, f" (reset: {reset})" if reset else "")
+    return web.json_response({"ok": True, "changed": applied, "settings": _current_settings(request),
+                              "general": _general_view(request)})
 
 
 #: How much of a blocked payload is shown before `?reveal=1`.
