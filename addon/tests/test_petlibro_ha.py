@@ -158,7 +158,8 @@ async def test_flow_entities_appear_once_the_mode_is_reported_and_write_back_to_
     await ha.sync([dev(readings={"water_grams": 1, "flow_mode": "continuous"})])
     configs = {t: json.loads(p) for t, p in pub.sent if t.endswith("/config") and p}
     mode = configs[f"homeassistant/select/petlibro_{SERIAL}_flow_mode/config"]
-    assert mode["options"] == ["continuous", "intermittent"] and mode["command_topic"].endswith("/cmd/flow_mode")
+    assert mode["options"] == ["continuous", "intermittent", "smart"], "the cordless model has the sensor mode"
+    assert mode["command_topic"].endswith("/cmd/flow_mode")
     on = configs[f"homeassistant/number/petlibro_{SERIAL}_flow_on_min/config"]
     assert on["command_topic"].endswith("/cmd/flow_on_min") and on["min"] == 1 and on["max"] == 1440
     state = json.loads(dict(pub.sent)[f"localpaw/petlibro/{SERIAL}/state"])
@@ -276,3 +277,11 @@ def test_cordless_readings_become_binary_sensors_only_when_reported():
     assert configs[f"petlibro_{SERIAL}_pet_detected"]["value_template"].startswith("{{ 'ON' if value_json.pet_detected")
     # A wired fountain never reports them, so the state document carries none.
     assert not {"charging", "on_ac_power", "pet_detected"} & set(plha.state_document(dev(readings={"water_grams": 1})))
+
+
+async def test_smart_is_offered_only_to_the_cordless_or_a_fountain_already_in_it():
+    for model, readings, want in (("PLWF106", {}, ["continuous", "intermittent"]),
+                                  ("PLWF105", {"flow_mode": "continuous"}, ["continuous", "intermittent"]),
+                                  ("PLWF106", {"flow_mode": "smart"}, ["continuous", "intermittent", "smart"]),
+                                  ("PLWF116", {}, ["continuous", "intermittent", "smart"])):
+        assert plha.flow_options({"model": model, "readings": readings}) == want, (model, readings)

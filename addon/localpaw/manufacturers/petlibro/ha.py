@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from localpaw.manufacturers.petlibro import display, families, feeder, luma, maintenance, plans, polar
+from localpaw.manufacturers.petlibro import display, dockstream, families, feeder, luma, maintenance, plans, polar
 
 log = logging.getLogger(__name__)
 
@@ -144,7 +144,7 @@ FOUNTAIN_ENTITIES: dict[str, Entity] = {
     "pet_detected": ("binary_sensor", "Pet detected", {"device_class": "occupancy", "icon": "mdi:cat"}),
     "pump_on": ("switch", "Pump", {"icon": "mdi:pump"}),
     "light_on": ("switch", "Light", {"icon": "mdi:led-on"}),
-    "flow_mode": ("select", "Flow mode", {"options": ["continuous", "intermittent"], "icon": "mdi:water-sync"}),
+    "flow_mode": ("select", "Flow mode", {"options": ["continuous", "intermittent"], "icon": "mdi:water-sync"}),  # `smart` is added where it exists, see `flow_options`
     "flow_on_min": ("number", "Flow on minutes", {"min": 1, "max": 1440, "step": 1, "mode": "box",
                                                   "unit_of_measurement": "min", "icon": "mdi:timer-play-outline"}),
     "flow_off_min": ("number", "Flow off minutes", {"min": 1, "max": 1440, "step": 1, "mode": "box",
@@ -285,6 +285,15 @@ def control_for(key: str) -> str:
     return CONTROL_OF.get(key) or WRITABLE.get(key) or BUTTONS.get(key) or ""
 
 
+def flow_options(dev: dict[str, Any]) -> list[str]:
+    """The flow modes a fountain offers: smart only on the cordless model, or on one that already reports it, so its state
+    is always one of the options (Home Assistant drops a select state that is not)."""
+    options = ["continuous", "intermittent"]
+    if dev.get("model") in dockstream.SMART_MODELS or (dev.get("readings") or {}).get("flow_mode") == "smart":
+        options.append("smart")
+    return options
+
+
 def panel_entities(dev: dict[str, Any]) -> list[dict[str, Any]]:
     """The entities of a device with their current values, for the panel: the same table and the same state document
     Home Assistant is announced from, so the two cannot list different things. An entity with no value yet is left
@@ -303,6 +312,8 @@ def panel_entities(dev: dict[str, Any]) -> list[dict[str, Any]]:
                 item[field] = config[field]
         if key == "feed_portions":
             item["max"] = plans.PORTION_LIMITS.get(dev.get("model", ""), item.get("max", 12))
+        if key == "flow_mode":
+            item["options"] = flow_options(dev)
         if key == "display_icon":
             item["options"] = [*item["options"], *dev.get("display_icons", [])]
         if key == "display_animation":
@@ -438,6 +449,8 @@ def discovery(dev: dict[str, Any], keys: list[str], prefix: str) -> list[tuple[s
             payload["payload_press"] = "PRESS"
             out.append((f"{prefix}/button/{uid}/config", payload))
             continue
+        if key == "flow_mode":
+            payload["options"] = flow_options(dev)
         if key == "display_icon":  # the owner's saved icons follow the built-in ones
             payload["options"] = [*payload["options"], *dev.get("display_icons", [])]
         if key == "display_animation":

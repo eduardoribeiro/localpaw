@@ -339,6 +339,17 @@ D4_CLOUD_REPLY = {"result": {
                {"id": "s_20261214_68460", "t": 97752, "a": 10}]}}
 
 
+@pytest.fixture
+def capture_time(monkeypatch):
+    """The handler's clock at the capture's own moment (2026-12-13 15:52 local). `latest` is today and tomorrow counted from
+    NOW, so with four meals a day it holds four entries late at night and five by day: unpinned, the cap test passed or
+    failed with the hour it ran (LPW-229)."""
+    import types
+    fixed = time.mktime((2026, 12, 13, 15, 52, 0, 0, 0, -1))
+    proxy = types.SimpleNamespace(**{n: getattr(time, n) for n in ("localtime", "mktime", "strftime")}, time=lambda: fixed)
+    monkeypatch.setattr("localpaw.http.handlers.feed.time", proxy)
+
+
 def _stored_app(device_type, meals, amount_key="a1", amount=1):
     app, reg = _app(device_type)
     item = (lambda t: {"id": f"n_{t}", "t": t, amount_key: amount}
@@ -354,7 +365,7 @@ async def _get_feed_as(client, device_type):
     return (await r.json())["result"]
 
 
-async def test_d4_meals_carry_one_a_in_tenths():
+async def test_d4_meals_carry_one_a_in_tenths(capture_time):
     app = _stored_app("d4", [18000, 43200])
     async with TestClient(TestServer(app)) as client:
         res = await _get_feed_as(client, "d4")
@@ -367,7 +378,7 @@ async def test_d4_meals_carry_one_a_in_tenths():
     assert stored["a1"] == 1 and "a" not in stored
 
 
-async def test_d4_latest_is_capped_at_five_in_time_order():
+async def test_d4_latest_is_capped_at_five_in_time_order(capture_time):
     app = _stored_app("d4", [18000, 43200, 68460, 84600])
     async with TestClient(TestServer(app)) as client:
         res = await _get_feed_as(client, "d4")

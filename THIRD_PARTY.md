@@ -47,6 +47,8 @@ ever taken, its licence moves into this file first.
 - Also followed: the fountain's flow writes (`dockstream.py::_flow_bundle`; LPW-225) follow its `_bundle_flow_settings`
   (issue #42): `useWaterType`, `useWaterDuration` and `useWaterInterval` always travel together, and 15 minutes fills a
   count nobody reported. Unlike it, an intermittent fountain with no reported minutes is refused rather than sent 15.
+- Also followed: the Smart flow mode (`dockstream.py::SMART_MODELS`; LPW-226) follows its `FLOW_MODES` and
+  `flow_mode_options` (`useWaterType` 2, offered only on the Dockstream 2 Cordless or a fountain already reporting it).
 - Also followed: sound hours (`feeder.py::_sound_hours`; LPW-106) follow its `_send_feeder_hours` in `devices.py` for the
   `sound` prefix (the message shape and the unwrapped `soundTimes` the vendor app was captured sending), and the
   display messages repeat `soundTimes` as its `_set_display_switch` does.
