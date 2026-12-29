@@ -24,6 +24,7 @@ from localpaw.manufacturers.petkit.timezone_sync import timezone_sync_loop
 from localpaw.http.bucket import create_bucket_app
 from localpaw.http.handlers.upload_file_info import wait_for_pending as wait_for_media_tasks
 from localpaw.media.retention import RetentionSweeper
+from localpaw.utils.coerce import to_int
 from localpaw.media.stitch import EpisodeStitcher
 from localpaw.mqtt.broker import ensure_self_signed, start_broker
 from localpaw.web.auth import MIN_TOKEN_LENGTH, PanelAuth, auth_mode
@@ -249,7 +250,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
     if ha_publisher:
         _spawn(app_instance, "ha-publisher", ha_publisher.start())
         _spawn(app_instance, "availability-watchdog",
-               ha_publisher.availability_watchdog(config.offline_timeout))
+               ha_publisher.availability_watchdog(
+                   lambda: _live_offline_timeout(app_config, config.offline_timeout)))
 
     # A BLE accessory reports only when we tell its parent to open a
     # session. Reacting to the parent's own traffic is not enough — a
@@ -378,3 +380,12 @@ async def cleanup_background(services: Services, app_instance: web.Application) 
     await ble_registry.stop()
 
     await event_store.close()
+
+
+def _live_offline_timeout(app_config: dict[str, Any], fallback: int) -> int:
+    """The offline timeout as the panel last set it, or the add-on's value when it has not.
+
+    Read by the availability watchdog every round (LPW-232), so a change in the panel counts at once.
+    """
+    value = to_int(app_config.get("offline_timeout"), None)
+    return value if value else fallback

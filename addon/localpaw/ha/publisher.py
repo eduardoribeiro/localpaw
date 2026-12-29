@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -217,33 +218,38 @@ class HAPublisher:
             except Exception as exc:  # noqa: BLE001 - one manufacturer's entities must not break the others'
                 log.warning("A replay hook failed: %s", exc)
 
-    async def availability_watchdog(self, timeout: int, interval: float | None = None) -> None:
+    async def availability_watchdog(self, timeout: int | Callable[[], int],
+                                    interval: float | None = None) -> None:
         """Periodically flip stale devices to offline in HA. Runs forever.
 
         Without this, `device.online` is only ever set True (on contact) and a
         disconnected device would show as available forever with stale sensors.
 
         Args:
-            timeout: Seconds without contact after which a device is stale.
+            timeout: Seconds without contact after which a device is stale, or a
+                callable returning it, read every round so the panel can change it live.
             interval: Poll period; defaults to half the timeout, clamped to
                 15-30s so a long offline_timeout doesn't make the watchdog
                 itself the source of the reporting lag.
         """
-        if interval is None:
-            interval = max(15.0, min(30.0, timeout / 2))
+        fixed_interval = interval
         while True:
+            seconds = timeout() if callable(timeout) else timeout
+            interval = fixed_interval if fixed_interval is not None else max(15.0, min(30.0, seconds / 2))
             await asyncio.sleep(interval)
+            # A change made while we slept counts at once.
+            timeout_now = timeout() if callable(timeout) else timeout
             now = time.time()
             for device in self._registry.all():
-                if device.online and device_is_stale(device, now, timeout):
+                if device.online and device_is_stale(device, now, timeout_now):
                     device.online = False
                     device.mqtt_connected = False
                     log.info("Device %d (%s) marked offline (no contact for >%ds)",
-                             device.petkit_id, device.device_type, timeout)
+                             device.petkit_id, device.device_type, timeout_now)
                     await self.publish_availability(device)
                     if self._hub:
                         self._hub.publish("connect", device.petkit_id,
-                                          f"offline (no contact for >{timeout}s)")
+                                          f"offline (no contact for >{timeout_now}s)")
             # A parent's MQTT session comes and goes in three places (broker
             # connect and disconnect, the heartbeat's iotStatus, the loop
             # above); following it from here keeps all three out of HA's

@@ -6,6 +6,7 @@ import { loadPatchers } from './patchers.js';
 import { loadSetup } from './setup.js';
 import { loadProvision } from './provision.js';
 import { loadPreferences } from './preferences-settings.js';
+import { loadGeneral } from './general-settings.js';
 import { loadTimeline } from './timeline.js';
 import { loadPets } from './pets.js';
 import { initDeviceHistory } from './device-history.js';
@@ -31,6 +32,7 @@ const VIEWS = {
       initFeedingHistory();
     },
   },
+  general: { tab: 'general', load: () => loadGeneral() },
   connection: { tab: 'setup', load: () => loadSetup('connection') },
   storage: { tab: 'setup', load: () => loadSetup('storage') },
   diagnostics: { tab: 'capture', load: () => loadCapture() },
@@ -46,7 +48,16 @@ const GROUPS = {
   pets: { views: ['pets'] },
   activity: { views: ['timeline', 'log', 'history'], switchId: 'subActivity' },
   settings: {
-    views: ['connection', 'storage', 'diagnostics', 'proxy', 'patchers', 'provision', 'prefs'],
+    views: [
+      'general',
+      'connection',
+      'storage',
+      'diagnostics',
+      'proxy',
+      'patchers',
+      'provision',
+      'prefs',
+    ],
     switchId: 'subSettings',
     shellId: 'settingsShell',
   },
