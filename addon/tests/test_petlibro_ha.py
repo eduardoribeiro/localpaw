@@ -285,3 +285,13 @@ async def test_smart_is_offered_only_to_the_cordless_or_a_fountain_already_in_it
                                   ("PLWF106", {"flow_mode": "smart"}, ["continuous", "intermittent", "smart"]),
                                   ("PLWF116", {}, ["continuous", "intermittent", "smart"])):
         assert plha.flow_options({"model": model, "readings": readings}) == want, (model, readings)
+
+
+def test_a_fountain_offers_a_calibrate_scale_button_that_presses_and_shows_the_devices_answer():
+    d = dev(readings={"water_grams": 100, "scale_calibration": "zeroed"})
+    keys = {e["key"]: e for e in plha.panel_entities(d)}
+    assert keys["calibrate_scale"]["component"] == "button" and keys["calibrate_scale"]["writable"]
+    assert keys["scale_calibration"]["value"] == "zeroed"
+    assert plha.parse_control("calibrate_scale", "PRESS") is True
+    assert plha.parse_control("calibrate_scale", "junk") is None
+    assert plha.control_for("calibrate_scale") == "calibrate_scale"

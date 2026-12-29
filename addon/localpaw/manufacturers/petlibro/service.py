@@ -21,7 +21,7 @@ from typing import Any
 
 from localpaw.core.commands import CommandReceipt, CommandRequest, CommandState
 from localpaw.core.identity import DeviceIdentity
-from localpaw.manufacturers.petlibro import clock, display, families, feeder, luma, protocol, water_cap
+from localpaw.manufacturers.petlibro import clock, display, dockstream, families, feeder, luma, protocol, water_cap
 from localpaw.manufacturers.petlibro.policy import INTERNAL_CLIENT_ID, INTERNAL_USER, Policy
 from localpaw.manufacturers.petlibro.protocol import POST, SUB
 
@@ -282,6 +282,8 @@ class Service:
         now = self._clock()
         msg_id = msg.get("msgId")
         pending = self._pending.get(msg_id) if isinstance(msg_id, str) else None
+        if pending is not None and pending.key == "scale_zero":
+            return self._settle_scale(pending, msg_id, msg, now)
         if pending is not None and isinstance(msg.get("code"), int) and not isinstance(msg.get("code"), bool):
             code = msg["code"]
             if code == 0 and pending.receipt.state == CommandState.SENT:
@@ -303,6 +305,36 @@ class Service:
                     _advance(p.receipt, CommandState.CONFIRMED, at=now, detail="the device reports the new value")
                     del self._pending[mid]
         return out
+
+    def _scale_reply(self, st: DeviceState, msg: dict[str, Any]) -> bool:
+        """The device's answer to a scale zeroing, kept as a reading (`inferred` codes, see `dockstream.SCALE_ZERO_CODES`).
+        The message text can carry the new baseline; it is not kept."""
+        word = dockstream.scale_reply(msg)
+        if word is None or st.readings.get("scale_calibration") == word:
+            return False
+        st.readings["scale_calibration"] = word
+        return True
+
+    def _settle_scale(self, pending: Any, msg_id: Any, msg: dict[str, Any], now: float) -> list[Reply]:
+        """A zeroing is answered in steps (accepted, working, done) under one msgId, so the generic rule that any non-zero
+        code is a refusal would fail it half way. Only 3003 confirms it, 3007 (container still on) and any other
+        non-zero code refuse it."""
+        code, receipt = msg.get("code"), pending.receipt
+        if not isinstance(code, int) or isinstance(code, bool) or receipt.is_terminal:
+            return []
+        if code == 0 and receipt.state == CommandState.SENT:
+            _advance(receipt, CommandState.ACKNOWLEDGED, at=now, detail="the device accepted it (code 0)")
+        elif code == 3003:
+            _advance(receipt, CommandState.CONFIRMED, at=now, detail="the device reports the scale zeroed (code 3003)")
+            del self._pending[msg_id]
+        elif code == 3007:
+            _advance(receipt, CommandState.FAILED, at=now,
+                     detail="the container is still on the scale: take it off, then try again (code 3007)")
+            del self._pending[msg_id]
+        elif code not in (0, 3001):
+            _advance(receipt, CommandState.FAILED, at=now, detail=f"the device refused it (code {code})")
+            del self._pending[msg_id]
+        return []
 
     def expire_pending(self) -> None:
         """Commands that never got evidence become `unknown` (still open to late evidence), then are forgotten."""
@@ -355,6 +387,8 @@ class Service:
         elif ref.channel == "ntp" and cmd == "NTP":
             out.append((protocol.topic(ref.model, ref.serial, "ntp", SUB),
                         protocol.ntp_answer(self._tz, msg_id=msg.get("msgId"))))
+        elif cmd == "WEIGHT_CLR_SERVICE" and st.model not in protocol.LITTERBOX_MODELS:
+            changed = self._scale_reply(st, msg)
         elif ref.channel == "event" and st.model in protocol.LITTERBOX_MODELS:
             changed, out = self._litterbox(ref, st, cmd, msg)
         elif ref.channel == "event":
