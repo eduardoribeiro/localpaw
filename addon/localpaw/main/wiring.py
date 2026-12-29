@@ -20,8 +20,7 @@ from localpaw.ai.pets import PetRegistry
 from localpaw.config import Config
 from localpaw.devices.ble import BLERegistry
 from localpaw.devices.ble.direct import DirectBLE
-from localpaw.devices.ble.esphome import ESPHomeBackend
-from localpaw.devices.ble.homeassistant import HomeAssistantBackend
+from localpaw.devices.ble.settings import BleSettings
 from localpaw.devices.ble.proxies import ProxySet
 from localpaw.manufacturers.petkit.delivery import COMMAND_LOG
 from localpaw.manufacturers.petlibro.ha import PetlibroHA
@@ -269,19 +268,11 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     # Accessories reached directly, through a Bluetooth proxy, instead of through a PetKit device.
     # Always built (so the panel can say "no proxy is configured"); it only does anything with a host.
     # The backend imports aioesphomeapi lazily, when it first connects, never here.
-    backends: list[Any] = []
-    if config.ble_homeassistant:
-        # Route B (ADR-0015): Home Assistant's own Bluetooth, first because it works on the proxies HA uses.
-        backends.append(HomeAssistantBackend(config.ble_ha_url, config.ble_ha_token))
-    if config.ble_proxy_host:
-        backends.append(ESPHomeBackend(config.ble_proxy_host, config.ble_proxy_port,
-                                       config.ble_proxy_key, config.ble_proxy_password,
-                                       listen=config.ble_proxy_listen))
-    backends += [ESPHomeBackend(p["host"], p["port"], p["key"], p["password"], listen=config.ble_proxy_listen)
-                 for p in config.ble_extra_proxies]
+    ble_settings = BleSettings(config)
+    backends = ble_settings.backends()
     backend = ProxySet(backends) if backends else None
     if backends:
-        log.info("Bluetooth prox%s configured: %s", "y" if len(backends) == 1 else "ies",
+        log.info("Bluetooth route%s configured: %s", "" if len(backends) == 1 else "s",
                  ", ".join(b.host for b in backends))
     direct_ble = DirectBLE(backend, ble_registry, on_update=partial(_on_direct_update, ha_publisher))
     if ha_publisher:
@@ -310,6 +301,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     app = create_app(registry, app_config)
     app["ble_registry"] = ble_registry
     app["direct_ble"] = direct_ble
+    app["ble_settings"] = ble_settings
     app["event_hub"] = hub
     app["event_store"] = event_store
     app["pet_registry"] = pet_registry
