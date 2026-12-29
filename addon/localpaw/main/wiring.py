@@ -21,6 +21,7 @@ from localpaw.config import Config
 from localpaw.devices.ble import BLERegistry
 from localpaw.devices.ble.direct import DirectBLE
 from localpaw.devices.ble.esphome import ESPHomeBackend
+from localpaw.devices.ble.homeassistant import HomeAssistantBackend
 from localpaw.devices.ble.proxies import ProxySet
 from localpaw.manufacturers.petkit.delivery import COMMAND_LOG
 from localpaw.manufacturers.petlibro.ha import PetlibroHA
@@ -268,7 +269,10 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     # Accessories reached directly, through a Bluetooth proxy, instead of through a PetKit device.
     # Always built (so the panel can say "no proxy is configured"); it only does anything with a host.
     # The backend imports aioesphomeapi lazily, when it first connects, never here.
-    backends = []
+    backends: list[Any] = []
+    if config.ble_homeassistant:
+        # Route B (ADR-0015): Home Assistant's own Bluetooth, first because it works on the proxies HA uses.
+        backends.append(HomeAssistantBackend(config.ble_ha_url, config.ble_ha_token))
     if config.ble_proxy_host:
         backends.append(ESPHomeBackend(config.ble_proxy_host, config.ble_proxy_port,
                                        config.ble_proxy_key, config.ble_proxy_password,

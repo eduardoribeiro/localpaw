@@ -121,6 +121,18 @@ configuration:
   ble_proxy_password:
     name: Bluetooth proxy password
     description: Only for an old ESPHome proxy that uses an API password instead of an encryption key.
+  ble_homeassistant:
+    name: Use Home Assistant's Bluetooth
+    description: >-
+      Reach Bluetooth accessories through Home Assistant's own Bluetooth (its adapters and ESPHome proxies), which
+      works on a proxy Home Assistant uses. Needs the LocalPaw Bluetooth integration, installed with HACS
+      (custom repository eduardoribeiro/localpaw, category Integration).
+  ble_ha_url:
+    name: Home Assistant URL (standalone only)
+    description: Only when LocalPaw does not run as the add-on, for example http://homeassistant.local:8123.
+  ble_ha_token:
+    name: Home Assistant access token (standalone only)
+    description: A long-lived access token of an administrator. Only when LocalPaw does not run as the add-on.
   ble_proxy_listen:
     name: Bluetooth proxy that only LocalPaw uses
     description: >-

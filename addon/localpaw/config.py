@@ -379,6 +379,12 @@ class Config:
     # More proxies, each `{host, port, key, password}`: an accessory is reached through whichever hears it
     # (and has a free slot). Together with the one above; see `ble_proxy_list`.
     ble_extra_proxies: list[dict[str, Any]] = field(default_factory=list)
+    # Route B (ADR-0015): reach accessories through Home Assistant's own Bluetooth, via the companion
+    # `localpaw_ble` integration. As an add-on it signs in with the Supervisor token; otherwise it needs the
+    # Home Assistant URL and a long-lived access token (a secret: never logged, never returned).
+    ble_homeassistant: bool = False
+    ble_ha_url: str = ""
+    ble_ha_token: str = ""
     # Petlibro devices (ADR-0013): off unless asked for. LocalPaw then runs a second, separate MQTT broker on
     # `petlibro_port` for them, and a device's traffic has to be redirected to it (the add-on's docs say how).
     # `petlibro_timezone` is the zone the devices' clocks follow; empty takes the process's TZ, then UTC.
@@ -594,6 +600,9 @@ class Config:
         c.ble_proxy_password = str(opts.get("ble_proxy_password") or "")
         c.ble_proxy_listen = _opt_bool(opts, "ble_proxy_listen", c.ble_proxy_listen)
         c.ble_extra_proxies = _proxy_list(opts.get("ble_extra_proxies"))
+        c.ble_homeassistant = _opt_bool(opts, "ble_homeassistant", c.ble_homeassistant)
+        c.ble_ha_url = str(opts.get("ble_ha_url") or "").strip()
+        c.ble_ha_token = str(opts.get("ble_ha_token") or "").strip()
         c.petlibro_enabled = _opt_bool(opts, "petlibro_enabled", c.petlibro_enabled)
         c.petlibro_port = _opt_int(opts, "petlibro_port", c.petlibro_port)
         c.petlibro_timezone = str(opts.get("petlibro_timezone") or "").strip()
