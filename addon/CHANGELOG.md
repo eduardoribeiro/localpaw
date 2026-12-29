@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.71.0
+
+- **Bluetooth accessories through Home Assistant's own Bluetooth, early beta (LPW-145).** A new companion integration, LocalPaw Bluetooth (`custom_components/localpaw_ble`, installed with HACS), lets LocalPaw reach a CTW3 or W5 through the adapters and ESPHome proxies Home Assistant already uses, which LocalPaw cannot share directly. Turn on `ble_homeassistant` (the add-on now asks for Home Assistant API access; restart the Supervisor so it re-reads `config.yaml`). Not yet run on hardware. See `docs/BLUETOOTH_HOME_ASSISTANT.md`.
+
 ## 3.70.0
 
 - **Pair a collar to a One RFID feeder from LocalPaw (LPW-223, early beta).** In the feeder's Settings, pick a pet (or none), press *Pair a collar* and hold the collar flat against the front of the feeder: LocalPaw reads and pairs it, then gives the pet the tag as a Petlibro link, so no Petlibro app is needed. A collar paired before (for example in the Petlibro app) stops opening the lid once another is paired; the panel says so first. Ported from Petlibro Local, whose author ran it on a One RFID; it has not been tried here.
