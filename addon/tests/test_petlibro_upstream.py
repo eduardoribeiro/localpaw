@@ -513,3 +513,14 @@ async def test_the_service_can_publish_a_relayed_message_only_while_connected():
     service.attach_publisher(publish)
     await service.publish_raw(sub("service"), b"{}")
     assert sent == [(sub("service"), b"{}")]
+
+
+def test_the_smart_flow_mode_is_relayed_to_a_cordless_and_to_no_other_fountain():
+    from localpaw.manufacturers.petlibro.upstream import relay_decision
+    msg = {"cmd": "ATTR_SET_SERVICE", "msgId": "5", "ts": 1, "useWaterType": 2}
+    out, _, _ = relay_decision("PLWF116", "service", msg, screen("service", msg))
+    assert out is not None and out["useWaterType"] == 2
+    for model in ("PLWF106", "PLWF105", "PLWF305"):
+        assert relay_decision(model, "service", msg, screen("service", msg))[0] is None, model
+    for bad in (3, -1, True, "2"):
+        assert relay_decision("PLWF116", "service", {**msg, "useWaterType": bad}, screen("service", {**msg, "useWaterType": bad}))[0] is None

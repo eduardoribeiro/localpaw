@@ -38,7 +38,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from localpaw.manufacturers.petlibro import protocol
+from localpaw.manufacturers.petlibro import dockstream, protocol
 from localpaw.utils.jsonio import atomic_write_json, read_json
 
 log = logging.getLogger(__name__)
@@ -179,7 +179,8 @@ def relay_decision(model: str, channel: str, msg: Any, verdict: Verdict) -> tupl
             check = _FOUNTAIN_ATTRS.get(key)
             if check is None:
                 return None, f"attribute {key!r} is not on the relay allowlist", True
-            if not check(value):
+            smart = key == "useWaterType" and value == 2 and model in dockstream.SMART_MODELS
+            if not smart and not check(value):
                 return None, f"the value for {key!r} is not one this fountain accepts", False
     elif attrs:
         return None, "a state request carries nothing else", False

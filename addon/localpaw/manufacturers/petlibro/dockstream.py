@@ -12,7 +12,10 @@ from localpaw.manufacturers.petlibro import protocol
 from localpaw.utils.coerce import to_float, to_int
 
 
-FLOW_MODE_NAMES = {0: "continuous", 1: "intermittent"}
+FLOW_MODE_NAMES = {0: "continuous", 1: "intermittent", 2: "smart"}
+#: Smart is the cordless model's radar mode (`reported`: Petlibro Local, which offers it only there, and on a fountain that
+#: already reports it so its state stays valid). The other fountains are never sent it.
+SMART_MODELS = frozenset({"PLWF116"})
 FLOW_MODES = {name: code for code, name in FLOW_MODE_NAMES.items()}
 #: The intermittent mode's minutes. The real limits are per model and unknown (`inferred`), so this is wide enough to
 #: be no restriction in practice and still keeps an absurd number from ever being sent.
@@ -162,7 +165,7 @@ def _flow_bundle(readings: dict[str, Any], msg_id: str, *, mode: str | None = No
     issue #42, a real capture). The two that are not being changed are repeated from what the fountain last reported.
 
     A fountain that never reported its minutes while it ran continuous gets Petlibro Local's 15 for the one nobody set,
-    but only while it stays continuous (the minutes mean nothing there). Switching INTO intermittent, or changing the
+    but only while it stays continuous or smart (the minutes mean nothing there). Switching INTO intermittent, or changing the
     minutes of one already running it, never sends a count nobody chose: that write is refused until they are known.
     """
     code = FLOW_MODES.get(mode) if mode is not None else FLOW_MODES.get(readings.get("flow_mode"))
@@ -170,7 +173,7 @@ def _flow_bundle(readings: dict[str, Any], msg_id: str, *, mode: str | None = No
         raise Refused("the fountain has not reported its flow mode yet; try again after its next report")
     on = readings.get("flow_on_min") if on is None else on
     off = readings.get("flow_off_min") if off is None else off
-    if code == 0:
+    if code in (0, 2):  # the minutes mean nothing in continuous or smart
         on = DEFAULT_FLOW_MINUTES if not isinstance(on, int) else on
         off = DEFAULT_FLOW_MINUTES if not isinstance(off, int) else off
     elif not isinstance(on, int) or not isinstance(off, int):
@@ -180,11 +183,13 @@ def _flow_bundle(readings: dict[str, Any], msg_id: str, *, mode: str | None = No
 
 
 def set_flow_mode(mode: Any, msg_id: str, readings: dict[str, Any]) -> bytes:
-    """Continuous flow, or the intermittent mode (`reported`), always with the on and off minutes in the same message."""
+    """Continuous, intermittent or (cordless only) smart flow (`reported`), always with the on and off minutes in the same message."""
     if not isinstance(mode, str) or mode not in FLOW_MODES:
-        raise Refused("the flow mode is continuous or intermittent")
-    if mode == "continuous":  # a fountain that never reported its minutes is still put back to continuous
-        return _flow_bundle({**readings, "flow_mode": "continuous"}, msg_id, mode="continuous")
+        raise Refused("the flow mode is continuous, intermittent or (cordless only) smart")
+    if mode == "smart" and readings.get("_model") not in SMART_MODELS:
+        raise Refused("only the Dockstream 2 Cordless has the smart flow mode")
+    if mode != "intermittent":  # a fountain that never reported its minutes is still put into these two
+        return _flow_bundle({**readings, "flow_mode": mode}, msg_id, mode=mode)
     return _flow_bundle(readings, msg_id, mode=mode)
 
 
