@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web
 
-from localpaw.config import LOG_LEVELS, OFFLINE_TIMEOUT_RANGE, device_address_problem
+from localpaw.config import LOG_LEVELS, OFFLINE_TIMEOUT_RANGE, PANEL_RESTART_KEYS, device_address_problem
 from localpaw.http.proxy import DEFAULT_UPSTREAM, UPSTREAM_PRESETS
 from localpaw.manufacturers.petlibro.audio import base_of as audio_base_of
 from localpaw.mqtt.broker import set_strict_auth
@@ -60,10 +60,16 @@ LIVE_SETTINGS = {
     "mqtt_strict_auth": bool,
     "api_url": str,
     "bucket_endpoint": str,
+    # Stage 4: the device broker's TLS listener. Saved now, bound at the next start (see `RESTART_KEYS`).
+    "mqtt_tls": bool,
+    "mqtt_tls_port": int,
 }
 
 #: The add-on options among `LIVE_SETTINGS`, which can be put back to what the add-on's options say.
-GENERAL_KEYS = ("log_level", "offline_timeout", "mqtt_strict_auth", "api_url", "bucket_endpoint")
+GENERAL_KEYS = ("log_level", "offline_timeout", "mqtt_strict_auth", "api_url", "bucket_endpoint",
+                "mqtt_tls", "mqtt_tls_port")
+
+RESTART_KEYS = PANEL_RESTART_KEYS
 
 #: Defaults for `LIVE_SETTINGS`, used when the shared config has no value yet.
 #: Both guards default ON: proxy mode is a debugging tool, and a debugging tool
@@ -86,6 +92,8 @@ LIVE_SETTING_DEFAULTS = {
     "mqtt_strict_auth": False,
     "api_url": "",
     "bucket_endpoint": "",
+    "mqtt_tls": False,
+    "mqtt_tls_port": 443,
 }
 
 
@@ -123,10 +131,17 @@ def _general_view(request: web.Request) -> dict[str, Any]:
     if path:
         data = read_json(path, {})
         saved = data if isinstance(data, dict) else {}
-    return {key: {"value": current[key],
+    view = {key: {"value": current[key],
                   "option": options.get(key, LIVE_SETTING_DEFAULTS[key]),
                   "saved": key in saved}
             for key in GENERAL_KEYS}
+    # The broker binds these when it starts, so the running value is what it started with and the value is what the
+    # next start will use: the saved one, else the add-on's, else what is running.
+    for key in RESTART_KEYS:
+        running = cfg.get(key, LIVE_SETTING_DEFAULTS[key])
+        value = saved[key] if key in saved else options.get(key, running)
+        view[key].update(value=value, running=running, pending=value != running)
+    return view
 
 
 def _valid_upstream(value: str) -> bool:
@@ -175,6 +190,7 @@ def _valid_offline_timeout(value: int) -> bool:
 
 LIVE_SETTING_VALIDATORS = {"proxy_upstream": _valid_upstream, "proxy_dns": _valid_dns,
                            "log_level": _valid_log_level, "offline_timeout": _valid_offline_timeout,
+                           "mqtt_tls_port": lambda v: isinstance(v, int) and 0 < v < 65536,
                            "api_url": lambda v: device_address_problem(v) is None,
                            "bucket_endpoint": lambda v: device_address_problem(v, bucket=True) is None}
 
@@ -183,6 +199,8 @@ def _why_refused(key: str, value: Any) -> str:
     """The sentence shown when a value is refused, where there is more to say than "bad value"."""
     if key in ("api_url", "bucket_endpoint"):
         return f"bad value for {key}: {device_address_problem(value, bucket=key == 'bucket_endpoint')}"
+    if key == "mqtt_tls_port":
+        return "the TLS port must be a number from 1 to 65535"
     return f"bad value for {key}"
 
 
@@ -256,6 +274,8 @@ async def api_settings(request: web.Request) -> web.Response:
         changed[key] = val
     for key in reset:
         changed.pop(key, None)
+    if "mqtt_tls_port" in changed and changed["mqtt_tls_port"] == request.app["cfg"].get("mqtt_port"):
+        return web.json_response({"error": "the TLS port cannot be the same as the plain MQTT port"}, status=400)
 
     if not changed and not reset:
         return web.json_response({"error": "no valid settings in request"}, status=400)
