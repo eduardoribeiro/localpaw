@@ -85,6 +85,7 @@ from localpaw.web.api.pets import (
 )
 from localpaw.web.api.schedules import api_deferred_feed, api_save_schedule
 from localpaw.web.api.calibration import api_calibration_get, api_calibration_put
+from localpaw.web.api.ha_mqtt import api_ha_mqtt_settings
 from localpaw.web.api.preferences import api_preferences
 from localpaw.web.api.settings import (
     api_blocked,
@@ -298,6 +299,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/petlibro/pair", api_petlibro_pair_status)
     app.router.add_post("/api/petlibro/pair/cancel", api_petlibro_pair_cancel)
     app.router.add_post("/api/petlibro/schedules", api_petlibro_schedules)
+    app.router.add_get("/api/ha-mqtt", api_ha_mqtt_settings)
+    app.router.add_put("/api/ha-mqtt", api_ha_mqtt_settings)
     app.router.add_get("/api/ble/settings", api_ble_settings)
     app.router.add_put("/api/ble/settings", api_ble_settings)
     app.router.add_get("/api/ble/proxy", api_ble_proxy)

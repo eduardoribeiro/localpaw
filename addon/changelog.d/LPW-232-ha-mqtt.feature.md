@@ -1,0 +1,1 @@
+- Settings > Connection now has the Home Assistant broker address, port, user and password. Saving reconnects at once, the password is never shown again, and Reset goes back to the add-on options (LPW-232).

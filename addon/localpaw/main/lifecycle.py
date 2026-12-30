@@ -25,6 +25,7 @@ from localpaw.http.bucket import create_bucket_app
 from localpaw.http.handlers.upload_file_info import wait_for_pending as wait_for_media_tasks
 from localpaw.media.retention import RetentionSweeper
 from localpaw.utils.coerce import to_int
+from localpaw.utils.ha_mqtt_settings import HaMqttSettings
 from localpaw.media.stitch import EpisodeStitcher
 from localpaw.mqtt.broker import ensure_self_signed, start_broker
 from localpaw.web.auth import MIN_TOKEN_LENGTH, PanelAuth, auth_mode
@@ -199,6 +200,10 @@ async def start_background(services: Services, app_instance: web.Application) ->
     # so the move is an atomic rename.
     raw_root = f"{media_root}/.raw"
     os.makedirs(raw_root, exist_ok=True)
+    if ha_publisher:
+        # Where the panel changes the Home Assistant broker (LPW-232). Its own object, not the shared settings dict:
+        # that one is read by the device-facing handlers, which must never see the broker password.
+        panel["ha_mqtt_settings"] = HaMqttSettings(config.ha_option_values, config.data_dir, ha_publisher)
     app_config["media_root"] = media_root
     app_config["media_raw_root"] = raw_root
     # Device logs live under data_dir, not the media share: they are not

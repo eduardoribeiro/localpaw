@@ -9,6 +9,7 @@ import {
   apiAddressRow,
   mediaAddressRow,
   signatureRow,
+  haBrokerRows,
   onConnectionChanged,
 } from './connection-settings.js';
 
@@ -77,6 +78,8 @@ async function loadSetup(section) {
   const ble = SECTION === 'connection' ? await api('ble/settings').catch(() => ({})) : {};
   const gen =
     SECTION === 'connection' ? (await api('settings').catch(() => ({}))).general || {} : {};
+  const haBroker =
+    SECTION === 'connection' ? (await api('ha-mqtt').catch(() => ({}))).settings || null : null;
   const st = SECTION === 'storage' ? await api('storage').catch(() => ({})) : {};
   const v = document.getElementById('setupView');
   const rd = ret.retention || {};
@@ -129,6 +132,7 @@ async function loadSetup(section) {
       'conn',
       'Home Assistant',
       `${setRow('Entities in Home Assistant', 'Whether this app’s entities are reaching Home Assistant right now. This is its connection to HA’s broker, not the one your devices use.', haBadge)}
+       ${haBrokerRows(haBroker)}
        ${setRow('Devices known', 'Counted from the devices that have connected at least once.', `<b>${esc(i.device_count ?? 0)}</b>`)}`,
     )}
     ${bleBlock(ble)}

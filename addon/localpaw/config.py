@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from localpaw.utils import ha_mqtt_settings as mqtt_settings
 from localpaw.utils.coerce import to_bool, to_int
 from localpaw.utils.jsonio import atomic_write_json, read_json
 
@@ -390,6 +391,9 @@ class Config:
     option_values: dict[str, Any] = field(default_factory=dict)
     #: The `PANEL_LIVE_KEYS` whose current value came from the panel's overrides file, not from the options.
     _override_applied: set[str] = field(default_factory=set, init=False, repr=False)
+    #: What the options said for the Home Assistant broker, password included, so the panel can Reset it
+    #: (`utils/ha_mqtt_settings.py`). Never part of `to_app_config` or `save`.
+    ha_option_values: dict[str, Any] = field(default_factory=dict, repr=False)
 
     ha_mqtt_host: str = "localhost"
     ha_mqtt_port: int = 1883
@@ -511,6 +515,7 @@ class Config:
         for k in PANEL_LIVE_KEYS:
             if k not in self._override_applied:
                 self.option_values[k] = getattr(self, k)
+        self._apply_ha_mqtt_settings()
         data = read_json(self.overrides_path, {})
         if not isinstance(data, dict):
             log.warning("Ignoring %s: not a JSON object", self.overrides_path)
@@ -542,6 +547,15 @@ class Config:
                 if value is None or not low <= value <= high:
                     log.warning("Ignoring the saved offline timeout %r", data[k])
                     continue
+            setattr(self, k, value)
+            self._override_applied.add(k)
+
+    def _apply_ha_mqtt_settings(self) -> None:
+        """Layer the Home Assistant broker values the panel saved over the options (their own file, for the password)."""
+        for k in mqtt_settings.KEYS:
+            if k not in self._override_applied:
+                self.ha_option_values[k] = getattr(self, k)
+        for k, value in mqtt_settings.load(self.data_dir).items():
             setattr(self, k, value)
             self._override_applied.add(k)
 
@@ -756,4 +770,5 @@ class Config:
         # Bookkeeping about this run, not configuration: not something to write back or to read at the next start.
         data.pop("option_values", None)
         data.pop("_override_applied", None)
+        data.pop("ha_option_values", None)
         atomic_write_json(path, data)
