@@ -108,3 +108,100 @@ onChange('conn-strict', async el => {
     on ? 'Signature enforced.' : 'Accepting every device again.',
   );
 });
+
+// ---- Home Assistant's broker (LPW-232, stage 3) --------------------------------------------------------------------
+// Where LocalPaw publishes its entities. A change reconnects at once; the password is write-only.
+
+const field = (id, label, value, attrs = '') =>
+  `<input class="inp-addr" id="${id}" aria-label="${esc(label)}" value="${esc(value ?? '')}" spellcheck="false" autocomplete="off" ${attrs}>`;
+
+/** The broker rows for the Home Assistant card, and a Save and Reset footer. `ha` is the answer of `GET /api/ha-mqtt`. */
+export function haBrokerRows(ha) {
+  if (!ha || !ha.available) {
+    return setRow(
+      'Broker for Home Assistant',
+      'Publishing to Home Assistant is turned off in this run, so there is nothing to set.',
+      statusBadge('offline', 'Off'),
+    );
+  }
+  const saved = new Set(ha.saved || []);
+  const note = key =>
+    saved.has(key)
+      ? statusBadge('ok', 'Set here')
+      : statusBadge('offline', 'From the add-on option');
+  const opt = ha.option || {};
+  const status = ha.connected
+    ? statusBadge('ok', 'Connected')
+    : statusBadge('failed', 'Not connected');
+  return `${setRow(
+    'Broker address',
+    `The MQTT broker Home Assistant reads, usually Mosquitto. A host name or IP address only. ${note('ha_mqtt_host')} The add-on option says <code>${esc(opt.host || 'nothing')}</code>.`,
+    field('haHost', 'Broker address', ha.host),
+  )}${setRow('Broker port', `Usually 1883. ${note('ha_mqtt_port')}`, field('haPort', 'Broker port', ha.port, 'type="number" min="1" max="65535" inputmode="numeric"'))}${setRow(
+    'User',
+    `Leave empty for an anonymous broker. ${note('ha_mqtt_user')}`,
+    field('haUser', 'Broker user', ha.user),
+  )}${setRow(
+    'Password',
+    `Never shown again once saved. Leave empty to keep the one that is set; Clear removes it. ${ha.password_set ? statusBadge('ok', 'A password is set') : statusBadge('offline', 'No password')}`,
+    `<span class="cal-btns">${ha.password_set ? '<button type="button" class="act ghost" data-action="ha-clear-password">Clear</button>' : ''}<input class="inp-addr" id="haPass" type="password" aria-label="Broker password" autocomplete="new-password" placeholder="${ha.password_set ? 'Keep the current password' : ''}"></span>`,
+  )}<div class="blk-foot cal-btns">${status}${saved.size ? '<button type="button" class="act ghost" data-action="ha-reset">Reset to the add-on options</button>' : ''}<button type="button" class="act primary" data-action="ha-save">Save and reconnect</button></div>`;
+}
+
+async function putHa(body, done) {
+  const r = await api('ha-mqtt', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (r.error) {
+    toast('Error: ' + r.error);
+    reload();
+    return;
+  }
+  toast(done);
+  reload();
+  // The reconnect takes a moment: look again until it is up, for a few seconds.
+  for (let i = 0; i < 6; i++) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const s = await api('ha-mqtt').catch(() => null);
+    if (s && s.settings && s.settings.connected) {
+      toast('Connected to the broker.');
+      reload();
+      return;
+    }
+  }
+  toast('Not connected yet. Check the address, port and login.');
+  reload();
+}
+
+onAction('ha-save', async () => {
+  const host = (document.getElementById('haHost')?.value || '').trim();
+  const body = {
+    host,
+    port: document.getElementById('haPort')?.value,
+    user: document.getElementById('haUser')?.value || '',
+    password: document.getElementById('haPass')?.value || '',
+  };
+  const ok = await confirmDialog({
+    title: 'Reconnect to this broker?',
+    body: `<p>LocalPaw will disconnect from Home Assistant's broker and connect to <code>${esc(host)}:${esc(body.port)}</code>. If these details are wrong, nothing reaches Home Assistant until you correct them (Reset restores the add-on options). Devices keep working either way.</p>`,
+    ok: 'Save and reconnect',
+  });
+  if (!ok) {
+    reload();
+    return;
+  }
+  await putHa(body, 'Saved. Reconnecting.');
+});
+onAction('ha-clear-password', () =>
+  putHa({ clear_password: true }, 'Password cleared. Reconnecting.'),
+);
+onAction('ha-reset', async () => {
+  const ok = await confirmDialog({
+    title: 'Go back to the add-on options?',
+    body: '<p>The broker address, port, user and password saved here are forgotten, and LocalPaw reconnects with what the add-on options say.</p>',
+    ok: 'Reset and reconnect',
+  });
+  if (ok) await putHa({ reset: true }, 'Back to the add-on options. Reconnecting.');
+});

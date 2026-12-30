@@ -19,6 +19,7 @@ every device, a single bad command must not be allowed to cause one (see
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -101,6 +102,11 @@ class HAPublisher:
         self._media_root = config.get("media_root", "/media/petkit")
         self._client = None
         self._connected = False
+        #: Set when the broker's address or login changed (the panel, LPW-232): `start` drops the current
+        #: connection and opens a new one with the values above.
+        self._reconnect = asyncio.Event()
+        self._loop_running = False
+        self._start_task: asyncio.Task | None = None
         self._commands = CommandRouter(self, registry, ble_registry)
         self._direct_ble: Any = None
         #: The control-availability word last published per accessory, so the
@@ -119,6 +125,23 @@ class HAPublisher:
         publishing switched off entirely.
         """
         return bool(self._client and self._connected)
+
+    def reconfigure(self, host: str, port: int, user: str, password: str) -> None:
+        """Point publishing at another broker, or with another login, without restarting LocalPaw.
+
+        The connection loop (`start`) reads the values on every attempt, so this drops the current
+        connection and lets the loop open the next one. When the loop is not running (publishing was
+        never configured, so `start` returned), it is started here. Must be called from the event loop.
+        """
+        self._host, self._port, self._user, self._password = host, int(port), user, password
+        if self._loop_running:
+            self._reconnect.set()
+        elif host:
+            self._start_task = asyncio.get_running_loop().create_task(self.start())
+
+    def settings(self) -> dict[str, Any]:
+        """The broker address and login in use now (the password is never part of this)."""
+        return {"host": self._host, "port": self._port, "user": self._user, "password_set": bool(self._password)}
 
     def set_command_sink(self, sink: MQTTBridge) -> None:
         """Wire the MQTT bridge so HA setting changes reach the device in real time."""
@@ -154,7 +177,9 @@ class HAPublisher:
             return
 
         fails = 0
+        self._loop_running = True
         while True:
+            self._reconnect.clear()
             try:
                 async with aiomqtt.Client(
                     hostname=self._host,
@@ -178,8 +203,21 @@ class HAPublisher:
                     # aiomqtt signals a lost connection by raising MqttError out
                     # of the message iterator — that one must reach the handler
                     # below, unlike a per-command failure.
-                    await self._commands.consume_commands(self._routed(client.messages),
-                                                          (aiomqtt.MqttError,))
+                    consume = asyncio.ensure_future(self._commands.consume_commands(
+                        self._routed(client.messages), (aiomqtt.MqttError,)))
+                    changed = asyncio.ensure_future(self._reconnect.wait())
+                    try:
+                        await asyncio.wait({consume, changed}, return_when=asyncio.FIRST_COMPLETED)
+                    finally:
+                        for task in (consume, changed):
+                            if not task.done():
+                                task.cancel()
+                        await asyncio.gather(consume, changed, return_exceptions=True)
+                    if consume.done() and not consume.cancelled():
+                        consume.result()  # a lost connection raises here, into the handler below
+                    else:
+                        self._connected = False
+                        log.info("HA MQTT settings changed; reconnecting to %s:%d", self._host, self._port)
 
             except Exception as e:
                 self._connected = False
@@ -190,7 +228,9 @@ class HAPublisher:
                     log.warning("HA MQTT (%s:%d) not reachable (%s); retrying every %ds. "
                                 "Check the ha_mqtt_host/user/pass options.",
                                 self._host, self._port, e, delay)
-                await asyncio.sleep(delay)
+                # A change from the panel does not have to wait out the delay.
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(self._reconnect.wait(), delay)
 
     async def _publish_all_discovery(self) -> None:
         """Re-announce every known device and BLE accessory after a connect.
