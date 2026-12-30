@@ -152,6 +152,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
         "mqtt_port": config.mqtt_port, "mqtt_tls": config.mqtt_tls,
         "mqtt_tls_port": config.mqtt_tls_port,
         "strict_auth": config.mqtt_strict_auth,
+        # What the add-on's options said, for the panel's Reset (LPW-232).
+        "option_values": dict(config.option_values),
         "capture": config.capture, "capture_dir": config.capture_dir,
         "cert_path": cert_path,
         "settings_path": str(config.overrides_path),

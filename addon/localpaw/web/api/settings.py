@@ -19,8 +19,10 @@ from urllib.parse import urlparse
 
 from aiohttp import web
 
-from localpaw.config import LOG_LEVELS, OFFLINE_TIMEOUT_RANGE
+from localpaw.config import LOG_LEVELS, OFFLINE_TIMEOUT_RANGE, device_address_problem
 from localpaw.http.proxy import DEFAULT_UPSTREAM, UPSTREAM_PRESETS
+from localpaw.manufacturers.petlibro.audio import base_of as audio_base_of
+from localpaw.mqtt.broker import set_strict_auth
 from localpaw.utils.coerce import to_int
 from localpaw.utils.const import (
     DEVICE_NAMES, DEVICE_TYPES_AI, VERSION,
@@ -54,10 +56,14 @@ LIVE_SETTINGS = {
     # LPW-232: add-on options the panel may set. Each applies at once; see `GENERAL_KEYS`.
     "log_level": str,
     "offline_timeout": int,
+    # Stage 2: the signature switch and the two addresses a device is handed.
+    "mqtt_strict_auth": bool,
+    "api_url": str,
+    "bucket_endpoint": str,
 }
 
 #: The add-on options among `LIVE_SETTINGS`, which can be put back to what the add-on's options say.
-GENERAL_KEYS = ("log_level", "offline_timeout")
+GENERAL_KEYS = ("log_level", "offline_timeout", "mqtt_strict_auth", "api_url", "bucket_endpoint")
 
 #: Defaults for `LIVE_SETTINGS`, used when the shared config has no value yet.
 #: Both guards default ON: proxy mode is a debugging tool, and a debugging tool
@@ -77,6 +83,9 @@ LIVE_SETTING_DEFAULTS = {
     "capture": False,
     "log_level": "INFO",
     "offline_timeout": 180,
+    "mqtt_strict_auth": False,
+    "api_url": "",
+    "bucket_endpoint": "",
 }
 
 
@@ -165,13 +174,34 @@ def _valid_offline_timeout(value: int) -> bool:
 
 
 LIVE_SETTING_VALIDATORS = {"proxy_upstream": _valid_upstream, "proxy_dns": _valid_dns,
-                           "log_level": _valid_log_level, "offline_timeout": _valid_offline_timeout}
+                           "log_level": _valid_log_level, "offline_timeout": _valid_offline_timeout,
+                           "api_url": lambda v: device_address_problem(v) is None,
+                           "bucket_endpoint": lambda v: device_address_problem(v, bucket=True) is None}
 
 
-def _apply_now(changed: dict[str, Any]) -> None:
+def _why_refused(key: str, value: Any) -> str:
+    """The sentence shown when a value is refused, where there is more to say than "bad value"."""
+    if key in ("api_url", "bucket_endpoint"):
+        return f"bad value for {key}: {device_address_problem(value, bucket=key == 'bucket_endpoint')}"
+    return f"bad value for {key}"
+
+
+def _apply_now(request: web.Request, changed: dict[str, Any]) -> None:
     """The settings that need more than a write into the shared dict to take effect."""
     if "log_level" in changed:
         logging.getLogger().setLevel(getattr(logging, str(changed["log_level"]).upper()))
+    if "mqtt_strict_auth" in changed:
+        broker = request.app.get("mqtt_broker")
+        if broker is not None:
+            set_strict_auth(broker, bool(changed["mqtt_strict_auth"]))
+    if "api_url" in changed:
+        # Two things hold the address from when LocalPaw started rather than reading it per request.
+        bridge = request.app.get("bridge")
+        if bridge is not None and hasattr(bridge, "set_api_url"):
+            bridge.set_api_url(changed["api_url"])
+        petlibro = request.app.get("petlibro")
+        if petlibro is not None:
+            petlibro.audio_base = audio_base_of(changed["api_url"])
 
 
 async def api_settings(request: web.Request) -> web.Response:
@@ -199,6 +229,11 @@ async def api_settings(request: web.Request) -> web.Response:
     # option's value applied. Only the add-on options (`GENERAL_KEYS`) can be reset.
     reset = [k for k in (body.get("reset") if isinstance(body.get("reset"), list) else []) if k in GENERAL_KEYS]
     options = request.app["cfg"].get("option_values") or {}
+    # An address with no add-on value to go back to would be blanked by a reset, and a device told "" cannot call us.
+    for key in ("api_url", "bucket_endpoint"):
+        if key in reset and not options.get(key):
+            return web.json_response({"error": f"there is no add-on value for {key} to go back to; "
+                                               "set a new address instead"}, status=400)
 
     changed: dict[str, Any] = {}
     for key, val in body.items():
@@ -213,9 +248,11 @@ async def api_settings(request: web.Request) -> web.Response:
                 return web.json_response({"error": f"bad value for {key}"}, status=400)
         else:
             val = str(val)
+            if key in ("api_url", "bucket_endpoint"):
+                val = val.strip()  # a pasted address often has a space at the end
         validator = LIVE_SETTING_VALIDATORS.get(key)
         if validator is not None and not validator(val):
-            return web.json_response({"error": f"bad value for {key}"}, status=400)
+            return web.json_response({"error": _why_refused(key, val)}, status=400)
         changed[key] = val
     for key in reset:
         changed.pop(key, None)
@@ -228,7 +265,7 @@ async def api_settings(request: web.Request) -> web.Response:
     for key in reset:
         applied[key] = options.get(key, LIVE_SETTING_DEFAULTS[key])
     live.update(applied)
-    _apply_now(applied)
+    _apply_now(request, applied)
 
     # Persist overrides so panel changes survive a restart (merge with existing).
     path = request.app["cfg"].get("settings_path")
@@ -334,7 +371,7 @@ async def api_info(request: web.Request) -> web.Response:
         "mqtt_tls": cfg.get("mqtt_tls"),
         "mqtt_tls_port": cfg.get("mqtt_tls_port"),
         "mqtt_port": cfg.get("mqtt_port"),
-        "strict_auth": cfg.get("strict_auth"),
+        "strict_auth": _live(request).get("mqtt_strict_auth", cfg.get("strict_auth")),
         "cert_exists": bool(cert) and os.path.exists(cert),
         # The HA publisher, NOT the device-facing bridge. This used to read
         # `app["bridge"]._client`, which is the connection to our own embedded

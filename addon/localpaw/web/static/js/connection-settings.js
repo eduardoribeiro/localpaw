@@ -1,0 +1,110 @@
+import { api, esc, toast } from './core.js';
+import { onChange, onAction } from './delegate.js';
+import { setRow, statusBadge, confirmDialog } from './settings-ui.js';
+
+// Settings -> Connection (LPW-232, stage 2): the addresses a device is handed and the MQTT sign-in check, set from
+// LocalPaw itself. They apply at once and are kept across restarts; Reset goes back to the add-on's option.
+// A device is told a new address the next time it calls; a wrong one makes it unreachable until it is changed back,
+// so saving an address asks first.
+
+let reload = () => {};
+/** The Connection page registers how to redraw itself, so a change shows at once. */
+export function onConnectionChanged(fn) {
+  reload = fn;
+}
+
+const where = g =>
+  g && g.saved ? statusBadge('ok', 'Set here') : statusBadge('offline', 'From the add-on option');
+
+const resetBtn = (key, g) =>
+  g && g.saved
+    ? `<button type="button" class="act ghost" data-action="conn-reset" data-key="${esc(key)}">Reset</button>`
+    : '';
+
+function addressRow(key, title, hint, g) {
+  const v = (g && g.value) || '';
+  return setRow(
+    title,
+    `${hint} ${where(g)}${g && g.saved && g.option ? ` The add-on option says <code>${esc(g.option)}</code>.` : ''}`,
+    `<span class="cal-btns">${resetBtn(key, g)}<input type="url" class="inp-addr" id="addr_${esc(key)}" aria-label="${esc(title)}" value="${esc(v)}" spellcheck="false" autocomplete="off"><button type="button" class="act" data-action="conn-save-address" data-key="${esc(key)}">Save</button></span>`,
+  );
+}
+
+/** The API address row, the one a device calls instead of PetKit's cloud. */
+export const apiAddressRow = g =>
+  addressRow(
+    'api_url',
+    'API address (apiServers)',
+    'The address a device calls instead of PetKit’s cloud. Most models take it over Bluetooth from Add device; the oldest need a DNS redirect.',
+    g,
+  );
+
+/** The media upload address, where devices send photos and video. */
+export const mediaAddressRow = g =>
+  addressRow(
+    'bucket_endpoint',
+    'Media upload address',
+    'Where devices upload photos and video. A host and port, with no path.',
+    g,
+  );
+
+/** The MQTT sign-in check: a switch between accept-all and the device's own signature. */
+export function signatureRow(g) {
+  const on = !!(g && g.value);
+  return setRow(
+    'Enforce the device’s MQTT signature',
+    `Accept-all suits a trusted network. Turning this on refuses a device whose signature does not check out, so a signature quirk can lock one out; devices already connected stay connected. ${where(g)}`,
+    `<span class="cal-btns">${resetBtn('mqtt_strict_auth', g)}<span class="sw"><input type="checkbox" ${on ? 'checked' : ''} aria-label="Enforce the device’s MQTT signature" data-change="conn-strict"><span class="sl"></span></span></span>`,
+  );
+}
+
+async function send(body, done) {
+  const r = await api('settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (r.error) {
+    toast('Error: ' + r.error);
+    reload();
+    return false;
+  }
+  toast(done);
+  reload();
+  return true;
+}
+
+onAction('conn-save-address', async el => {
+  const key = el.dataset.key;
+  const value = (document.getElementById('addr_' + key)?.value || '').trim();
+  const what = key === 'api_url' ? 'API address' : 'media upload address';
+  const ok = await confirmDialog({
+    title: `Change the ${what}?`,
+    body: `<p>Devices will be told <code>${esc(value)}</code> the next time they call. If it is wrong, they cannot reach LocalPaw until you change it back (Reset restores the add-on option).</p>`,
+    ok: 'Change address',
+  });
+  if (!ok) {
+    reload();
+    return;
+  }
+  await send({ [key]: value }, `Saved. Devices are told the new ${what} at their next call.`);
+});
+onAction('conn-reset', el => send({ reset: [el.dataset.key] }, 'Back to the add-on option.'));
+onChange('conn-strict', async el => {
+  const on = el.checked;
+  if (on) {
+    const ok = await confirmDialog({
+      title: 'Enforce the MQTT signature?',
+      body: '<p>A device whose signature does not check out will be refused, and it will keep retrying. Devices already connected stay connected. Turn it off again here if one cannot connect.</p>',
+      ok: 'Enforce signature',
+    });
+    if (!ok) {
+      reload();
+      return;
+    }
+  }
+  await send(
+    { mqtt_strict_auth: on },
+    on ? 'Signature enforced.' : 'Accepting every device again.',
+  );
+});
