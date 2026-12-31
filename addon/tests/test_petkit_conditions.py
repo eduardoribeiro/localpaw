@@ -110,3 +110,26 @@ def test_waste_full_and_door_jammed_are_on_by_default(tmp_path):
     n = Notifier(str(tmp_path / "n.json"))
     for kind in ("waste_full", "door_jammed"):
         assert n.enabled(Condition("petkit", "1", "x", kind, True, Severity.WARNING, "t", "m"))
+
+
+# ---- the Bluetooth fountains' own entity keys (LPW-241) -----------------------------------------------------------------
+@pytest.mark.parametrize("key, kind", [("ctw3_water_lack", "low_water"), ("w5_water_missing", "low_water"),
+                                       ("ctw3_filter_warn", "filter_due"), ("w5_filter_warn", "filter_due"),
+                                       ("ctw3_low_battery", "battery_low"), ("ctw3_breakdown", "fault"),
+                                       ("w5_breakdown", "fault")])
+def test_a_ctw3_or_w5_fountain_now_raises_a_condition_and_a_card_alert(key, kind):
+    assert by_kind(conditions.conditions("9", "CTW3 0009", [ent(key, 1)]))[kind].active
+    assert not by_kind(conditions.conditions("9", "CTW3 0009", [ent(key, 0)]))[kind].active
+    assert [a["key"] for a in cards.alerts_for([ent(key, 1)])] == [key]
+    assert cards.alerts_for([ent(key, 0)]) == []
+
+
+def test_a_cloud_fountain_and_a_ctw3_that_both_need_water_are_one_kind_each_per_device():
+    found = conditions.conditions("9", "x", [ent("ctw3_water_lack", 1), ent("ctw3_filter_warn", 0)])
+    assert {(c.kind, c.active) for c in found} == {("low_water", True), ("filter_due", False)}
+
+
+def test_a_breakdown_is_a_problem_and_off_until_chosen(tmp_path):
+    fault = by_kind(conditions.conditions("9", "x", [ent("ctw3_breakdown", 1)]))["fault"]
+    assert fault.severity.value == "problem"
+    assert not Notifier(str(tmp_path / "n.json")).enabled(fault)
