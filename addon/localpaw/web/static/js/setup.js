@@ -10,6 +10,7 @@ import {
   mediaAddressRow,
   signatureRow,
   haBrokerRows,
+  tlsRows,
   onConnectionChanged,
 } from './connection-settings.js';
 
@@ -123,9 +124,10 @@ async function loadSetup(section) {
          ),
        )}
        ${setRow('Broker certificate', 'The self-signed certificate the broker shows. If it is missing, a device that expects TLS will not connect.', i.cert_exists ? statusBadge('ok', 'Present') : statusBadge('failed', 'Missing'))}
-       ${signatureRow(gen.mqtt_strict_auth)}`,
+       ${signatureRow(gen.mqtt_strict_auth)}
+       ${tlsRows(gen.mqtt_tls, gen.mqtt_tls_port)}`,
       {
-        sub: 'The addresses and the sign-in check apply at once. The ports are bound at startup: change them in the add-on’s Network settings.',
+        sub: 'The addresses and the sign-in check apply at once. The TLS listener is bound at startup, and the port mappings are in the add-on’s Network settings.',
       },
     )}
     ${block(

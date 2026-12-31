@@ -55,7 +55,14 @@ PANEL_LIVE_KEYS = (
     "mqtt_strict_auth",
     "api_url",
     "bucket_endpoint",
+    # LPW-232 stage 4: the device broker's TLS listener. Read once when the broker starts, so a saved change waits for a restart.
+    "mqtt_tls",
+    "mqtt_tls_port",
 )
+#: The `PANEL_LIVE_KEYS` the panel can save but not apply to a running add-on: the broker binds its listeners
+#: at startup and restarting it would drop every connected device, so a saved change waits for the next start.
+PANEL_RESTART_KEYS = ("mqtt_tls", "mqtt_tls_port")
+
 #: The panel-settable add-on options, with what is allowed for each. A value outside this is
 #: refused by the panel and ignored when read back from a hand-edited overrides file.
 OFFLINE_TIMEOUT_RANGE = (30, 3600)
@@ -530,10 +537,10 @@ class Config:
                 if value not in LOG_LEVELS:
                     log.warning("Ignoring the saved log level %r", data[k])
                     continue
-            elif k == "mqtt_strict_auth":
+            elif k in ("mqtt_strict_auth", "mqtt_tls"):
                 value = to_bool(value, None)
                 if value is None:
-                    log.warning("Ignoring the saved signature switch %r", data[k])
+                    log.warning("Ignoring the saved %s %r", k, data[k])
                     continue
             elif k in ("api_url", "bucket_endpoint"):
                 problem = device_address_problem(value, bucket=k == "bucket_endpoint")
@@ -541,6 +548,11 @@ class Config:
                     log.warning("Ignoring the saved %s %r: %s", k, data[k], problem)
                     continue
                 value = str(value).strip()
+            elif k == "mqtt_tls_port":
+                value = to_int(value, None)
+                if value is None or not 0 < value < 65536:
+                    log.warning("Ignoring the saved TLS port %r", data[k])
+                    continue
             elif k == "offline_timeout":
                 value = to_int(value, None)
                 low, high = OFFLINE_TIMEOUT_RANGE

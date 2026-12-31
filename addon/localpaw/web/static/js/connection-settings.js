@@ -58,6 +58,25 @@ export function signatureRow(g) {
   );
 }
 
+const pendingNote = g =>
+  g && g.pending
+    ? ` ${statusBadge('failed', 'Waits for a restart')} Running now: <code>${esc(String(g.running))}</code>. It changes when LocalPaw next starts.`
+    : '';
+
+/** The device broker's TLS listener: a switch and a port. Saved now, bound at the next start (LPW-232, stage 4). */
+export function tlsRows(on, port) {
+  const sw = !!(on && on.value);
+  return `${setRow(
+    'MQTT over TLS',
+    `A second, encrypted listener for devices that dial TLS. The broker binds its listeners when LocalPaw starts, so this is saved now and used at the next start. The listener's port must also be published in the add-on's Network settings. ${where(on)}${pendingNote(on)}`,
+    `<span class="cal-btns">${resetBtn('mqtt_tls', on)}<span class="sw"><input type="checkbox" ${sw ? 'checked' : ''} aria-label="MQTT over TLS" data-change="conn-tls"><span class="sl"></span></span></span>`,
+  )}${setRow(
+    'TLS port',
+    `The port the encrypted listener uses, usually 443. ${where(port)}${pendingNote(port)}`,
+    `<span class="cal-btns">${resetBtn('mqtt_tls_port', port)}<input type="number" class="inp-addr" id="tlsPort" aria-label="TLS port" min="1" max="65535" inputmode="numeric" value="${esc((port && port.value) ?? '')}"><button type="button" class="act" data-action="conn-save-tls-port">Save</button></span>`,
+  )}`;
+}
+
 async function send(body, done) {
   const r = await api('settings', {
     method: 'POST',
@@ -89,6 +108,15 @@ onAction('conn-save-address', async el => {
   }
   await send({ [key]: value }, `Saved. Devices are told the new ${what} at their next call.`);
 });
+onChange('conn-tls', el =>
+  send({ mqtt_tls: el.checked }, 'Saved. The TLS listener changes when LocalPaw next starts.'),
+);
+onAction('conn-save-tls-port', () =>
+  send(
+    { mqtt_tls_port: document.getElementById('tlsPort')?.value },
+    'Saved. The new port is used when LocalPaw next starts.',
+  ),
+);
 onAction('conn-reset', el => send({ reset: [el.dataset.key] }, 'Back to the add-on option.'));
 onChange('conn-strict', async el => {
   const on = el.checked;

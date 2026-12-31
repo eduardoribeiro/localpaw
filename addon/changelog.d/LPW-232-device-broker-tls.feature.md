@@ -1,0 +1,1 @@
+- Settings > Connection now has the device broker's TLS switch and port. They are saved at once and used the next time LocalPaw starts, and the page says when a saved value is still waiting for a restart (LPW-232).

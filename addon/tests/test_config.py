@@ -5,7 +5,7 @@ from pathlib import Path
 
 import localpaw.config as config_mod
 from localpaw.config import (
-    Config, OVERRIDES_FILENAME, PANEL_LIVE_KEYS, _opt_bool, _opt_int,
+    Config, OVERRIDES_FILENAME, PANEL_LIVE_KEYS, PANEL_RESTART_KEYS, _opt_bool, _opt_int,
 )
 
 
@@ -248,6 +248,8 @@ def test_every_live_key_round_trips_through_the_overrides_file():
         "mqtt_strict_auth": True,
         "api_url": "http://192.168.0.20/6/",
         "bucket_endpoint": "https://192.168.0.20:9000",
+        "mqtt_tls": True,
+        "mqtt_tls_port": 8443,
     }
     assert set(non_default) == set(PANEL_LIVE_KEYS)
 
@@ -265,7 +267,8 @@ def test_every_live_key_reaches_the_device_facing_config():
     same object the panel mutates — a live key missing from it is a toggle with
     no effect until restart."""
     app_config = Config().to_app_config()
-    for key in PANEL_LIVE_KEYS:
+    # The restart keys are read once when the broker starts; nothing reads them from the shared dict.
+    for key in set(PANEL_LIVE_KEYS) - set(PANEL_RESTART_KEYS):
         assert key in app_config, key
 
 
