@@ -261,3 +261,17 @@ def test_http_event_types_are_declared_per_device_category():
     t4 = Device(device_type="t4", petkit_id=7, serial_number="SN")
     error = next(p for e, p in _build_all(t4) if e.key == "error_event")
     assert "1" not in error["event_types"] and "2" not in error["event_types"]
+
+
+def test_d4_food_low_reads_the_derived_flag_not_the_raw_food_key():
+    """A D4 reports `food` 1 with food in the hopper (LPW-244), so the raw key as "low" was inverted."""
+
+    device = Device(device_type="d4", petkit_id=1, serial_number="SN")
+    entity, payload = next((e, p) for e, p in _build_all(device) if e.key == "food_low")
+    assert entity.value_path == "state.foodLow"
+    assert _render(payload["value_template"], {"state": {"foodLow": False}}) == "OFF"
+    assert _render(payload["value_template"], {"state": {"foodLow": True}}) == "ON"
+    assert _render(payload["value_template"], {"state": {}}) == "None"
+    # an unmeasured D4H keeps the family reading
+    other = Device(device_type="d4h", petkit_id=2, serial_number="SN2")
+    assert next(e for e, _ in _build_all(other) if e.key == "food_low").value_path == "state.food"

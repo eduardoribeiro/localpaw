@@ -199,6 +199,19 @@ def _extract_d4s_status(body: dict[str, Any], state: dict[str, Any], device_type
                             False if all(value is not None for value in values) else None)
 
 
+def _extract_d4_food(body: dict[str, Any], state: dict[str, Any], device_type: str) -> None:
+    """The D4 reports `food` 1 with food in the hopper, so LOW is 0 (LPW-244, `reported`).
+
+    Seen on a D4 at firmware 1.267 (petkit-local issue #70: full hopper, `food` 1, and "Food Replenished" writes 1) and on
+    the owner's at 1.255 (food in the hopper, `food` 1). The flip to 0 on an empty hopper has not been seen here. D4 only: a
+    D4S reports `food1`/`food2` and a D4H has never reported at all, so the family `food_low` keeps reading `food` for them.
+    """
+    if device_type.lower() != "d4" or "food" not in body:
+        return
+    value = to_int(body.get("food"), None)
+    state["foodLow"] = (value == 0) if value in (0, 1) and to_float(body.get("food"), None) == value else None
+
+
 def _extract_presence_flags(body: dict[str, Any], state: dict[str, Any]) -> None:
     """Turn the presence-signalled fields into 0/1 in `state`.
 
@@ -504,6 +517,7 @@ def _parse_feeder(body: dict[str, Any], device_type: str = "") -> dict[str, Any]
     """
     state: dict[str, Any] = {}
     _extract_d4s_status(body, state, device_type)
+    _extract_d4_food(body, state, device_type)
     # Only when the device actually said so. A real D4SH report (issue #2, both
     # transports) carries no `workState` at all, so a `, 0)` default would
     # publish a Device Status of 0 the device never sent -- the same trap the
@@ -646,6 +660,7 @@ def normalize_property_params(device_type: str, params: dict[str, Any]) -> dict[
         return {}
     flat: dict[str, Any] = {}
     _extract_d4s_status(params, flat, device_type)
+    _extract_d4_food(params, flat, device_type)
 
     litter = params.get("litter")
     if isinstance(litter, dict):
