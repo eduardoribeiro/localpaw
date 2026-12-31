@@ -276,3 +276,23 @@ async def test_pipe_hangs_up_when_it_cannot_listen(monkeypatch):
     with pytest.raises(pipe.PipeError, match="could not listen"):
         await pipe.open_link(FakeRadio(client), "AA", "n", "w", 5, lambda e: None)
     assert client.disconnected
+
+
+async def test_a_502_from_the_supervisor_says_home_assistant_is_not_ready():
+    async def not_ready(request):
+        return web.Response(status=502)
+
+    app = web.Application()
+    app.router.add_get("/api/websocket", not_ready)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    try:
+        backend = HomeAssistantBackend(f"http://127.0.0.1:{runner.addresses[0][1]}", "tok")
+        status = await backend.status()
+        assert not status["connected"]
+        assert "not ready" in status["error"] and "502" in status["error"] and "Invalid response" not in status["error"]
+        await backend.close()
+    finally:
+        await runner.cleanup()
