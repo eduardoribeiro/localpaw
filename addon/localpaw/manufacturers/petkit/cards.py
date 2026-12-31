@@ -77,6 +77,11 @@ def _truthy(value: Any) -> bool:
     return value not in (None, "", 0, "0", False, "false", "off", "OFF")
 
 
+def fired(mode: str, value: Any) -> bool:
+    """Whether a reading trips a rule: `set` on a truthy value, `zero` on an enum reading of exactly 0."""
+    return _truthy(value) if mode == "set" else (value is not None and str(value) in ("0", "0.0"))
+
+
 def alerts_for(entities: list[dict[str, Any]]) -> list[dict[str, str]]:
     """The urgent things, worst first. A key the device does not publish never fires."""
     by_key = {e["key"]: e for e in entities}
@@ -86,8 +91,7 @@ def alerts_for(entities: list[dict[str, Any]]) -> list[dict[str, str]]:
         if ent is None:
             continue
         value = ent.get("value")
-        fired = _truthy(value) if mode == "set" else (value is not None and str(value) in ("0", "0.0"))
-        if fired:
+        if fired(mode, value):
             out.append({"level": level, "text": text, "key": key})
     out.sort(key=lambda a: a["level"] != LEVEL_BAD)
     return out

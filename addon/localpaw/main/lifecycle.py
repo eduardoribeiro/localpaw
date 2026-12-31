@@ -19,6 +19,7 @@ from aiohttp import web
 
 from localpaw.events.ingest import _MODULE_TYPE_TO_CATEGORY, backfill_event_rows
 from localpaw.core.adapters import AdapterHost
+from localpaw.main import notify
 from localpaw.manufacturers.petkit.adapter import PetKitAdapter
 from localpaw.manufacturers.petkit.timezone_sync import timezone_sync_loop
 from localpaw.http.bucket import create_bucket_app
@@ -268,6 +269,11 @@ async def start_background(services: Services, app_instance: web.Application) ->
     # The accessories reached through a Bluetooth proxy have no parent to ask, so they are read here.
     # Always running, so a route the owner turns on in the panel is read without a restart; with none it idles.
     _spawn(app_instance, "ble-direct-poll", services.direct_ble.poll_loop())
+    # PetKit's conditions (a full waste bin, an empty hopper, a quiet device) go to the notification layer; it says
+    # nothing until a destination is configured.
+    _spawn(app_instance, "petkit-notify",
+           notify.run(services.notifier, registry, ble_registry, services.direct_ble,
+                      lambda: _live_offline_timeout(app_config, config.offline_timeout)))
     # Petlibro's own broker and service, only when asked for. Cancelling the task stops the broker.
     if services.petlibro.enabled:
         _spawn(app_instance, "petlibro", services.petlibro.run())

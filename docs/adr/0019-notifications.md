@@ -1,6 +1,6 @@
 # ADR-0019: A notification layer shared by every manufacturer
 
-Status: **proposed** (2026-12-23). Slice 1 shipped (3.55.0); slice 2 (ntfy, Home Assistant, the settings API, Send test: LPW-235). Ticket LPW-112 (the decision), owner's choice. Amends one line of
+Status: **proposed** (2026-12-23). Slice 1 shipped (3.55.0); slices 2 and 3 shipped (channels, settings API, panel); slice 4, the PetKit source, in LPW-237 (it also adds `waste_full` to the default-on kinds with `door_jammed`, which §3 already listed). Ticket LPW-112 (the decision), owner's choice. Amends one line of
 `LOCALPAW_MASTER_SPEC.md` (see Consequences).
 
 ## Context
