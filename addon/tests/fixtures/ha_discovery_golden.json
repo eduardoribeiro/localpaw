@@ -66,7 +66,7 @@
 "homeassistant/binary_sensor/petkit_2_battery_installed/config": "4cbbd345fb7a4aa59cc47401404a4b9c01d2c3a4272263cf98c500685a54e4a3",
 "homeassistant/binary_sensor/petkit_2_eating/config": "88ce249682d546a7a46dea1a274b9e4bf282065bb039cdc67a13fb0d20471831",
 "homeassistant/binary_sensor/petkit_2_feeding/config": "1c33f48b70cc7605fa73fea1f7b706532ec02b3c689f3a028c57a26ec9cbf29d",
-"homeassistant/binary_sensor/petkit_2_food_low/config": "8408871ec44c48adbb64916d3f95553d7de5c577cc7a41f26128afa03d272cac",
+"homeassistant/binary_sensor/petkit_2_food_low/config": "322cba48962aaa6f4bdf297e57515f40d76bff3590dcdd0812b2a794840e838f",
 "homeassistant/binary_sensor/petkit_3_eating/config": "3195371f9f254f3b5f4036cf51fef1e1a842c2fdc0566afcafd1700ddd5193ad",
 "homeassistant/binary_sensor/petkit_3_feeding/config": "3a613328a6669cd552d72ae9ae4089c1eb938f2f764dbf29cfcd9e724f71978b",
 "homeassistant/binary_sensor/petkit_3_food_low/config": "e9357cb5566ccc4b6235be8cad224b19f626fa0be0eb798def06fd804094659b",

@@ -417,3 +417,21 @@ def test_the_device_ip_still_comes_out_of_the_other_string():
     whole Patchers tab go quiet without one."""
     assert parse_state_report("d4sh", D4SH_STATE)["ip"] == "192.168.1.204"
     assert normalize_property_params("d4sh", D4SH_STATE)["ip"] == "192.168.1.204"
+
+
+@pytest.mark.parametrize("food,low", [(1, False), (0, True)])
+def test_a_d4_reports_food_1_with_food_in_the_hopper(food, low):
+    """LPW-244: the D4's own report, trimmed. `food` 1 is food present, so low is 0."""
+    body = {"door": 0, "food": food, "feeding": 0, "firmware": "1.255", "ubat": 0, "DCV": 5101,
+            "err": {"DC": 0, "sys": 0, "rtc_c": 0, "moto": 0, "grat": 0, "blk_f": 0, "blk_d": 0, "ir": 0}}
+    state = parse_state_report("d4", body)
+    assert state["food"] == food and state["foodLow"] is low
+
+
+def test_the_d4_food_reading_is_never_guessed():
+    assert parse_state_report("d4", {"food": 2})["foodLow"] is None
+    assert parse_state_report("d4", {"food": "x"})["foodLow"] is None
+    assert "foodLow" not in parse_state_report("d4", {"door": 0})      # absent stays absent
+    # only the D4: a D4H has never reported, and a D4S says it with food1/food2
+    assert "foodLow" not in parse_state_report("d4h", {"food": 0})
+    assert parse_state_report("d4s", {"food1": 2, "food2": 2})["foodLow"] is False

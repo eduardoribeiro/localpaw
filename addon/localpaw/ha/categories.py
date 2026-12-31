@@ -426,6 +426,10 @@ def get_entities_for_device(device: Device) -> list[EntityDef]:
         entities = [replace(e, options=["idle" if v == -1 else modes[v]
                                        for v in e.option_values])
                     if e.key == "device_status" else e for e in entities]
+    elif device.device_type.lower() == "d4":
+        # `food` is 1 with food in the hopper on a D4 (LPW-244), so "low" is derived by the parser, never read raw.
+        entities = [replace(e, value_path="state.foodLow", unknown_if_missing=True)
+                    if e.key == "food_low" else e for e in entities]
     elif device.device_type.lower() == "d4s":
         entities = [replace(e, value_path="state.feederActivity") if e.key == "device_status"
                     else replace(e, value_path="state.foodLow", unknown_if_missing=True)
