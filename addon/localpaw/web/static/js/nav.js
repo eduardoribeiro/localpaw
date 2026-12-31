@@ -6,6 +6,7 @@ import { loadPatchers } from './patchers.js';
 import { loadSetup } from './setup.js';
 import { loadProvision } from './provision.js';
 import { loadPreferences } from './preferences-settings.js';
+import { loadNotifications } from './notifications-settings.js';
 import { loadGeneral } from './general-settings.js';
 import { loadTimeline } from './timeline.js';
 import { loadPets } from './pets.js';
@@ -39,6 +40,7 @@ const VIEWS = {
   proxy: { tab: 'setup', load: () => loadSetup('proxy') },
   patchers: { tab: 'patchers', load: () => loadPatchers() },
   provision: { tab: 'provision', load: () => loadProvision() },
+  notifications: { tab: 'notifications', load: () => loadNotifications() },
   prefs: { tab: 'prefs', load: () => loadPreferences() },
 };
 // The Bluetooth page's second block is written in the page's HTML, folded; tell the fold memory so its first click opens it.
@@ -56,6 +58,7 @@ const GROUPS = {
       'proxy',
       'patchers',
       'provision',
+      'notifications',
       'prefs',
     ],
     switchId: 'subSettings',
