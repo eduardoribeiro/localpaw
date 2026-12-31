@@ -301,6 +301,14 @@ broker, no cloud). The commands were captured from the Petlibro app's own pairin
   after the feeder confirmed, and only if the pet still exists and no other pet took the tag meanwhile.
 - `DEL_RFID_SERVICE` was seen in the capture only and is not sent: pairing a new tag already stops the old one working.
 
+## The container on the fountain's scale
+
+A Dockstream's scale weighs the container along with the water. `reported` (Petlibro Local, one owner each): container off
+reads 0, container on and empty reads about 599 g on a 2.5 L Dockstream (PLWF105), 620 g on a Dockstream 2 (PLWF106) and
+**711 g on the RFID fountain (PLWF305, issue #54)**. LocalPaw takes the model's figure off by default (600 for the first two,
+711 for the RFID fountain, nothing for a model nobody has measured), and the owner's Empty container weight setting wins. The
+RFID fountain reports no low-water level of its own, so its default is 500 g of water left.
+
 ## BINDING (registration)
 
 `reported`, not seen on a device here: from Petlibro Local v2026.12.7 (PR #55, adbsmith's capture of an RFID fountain,

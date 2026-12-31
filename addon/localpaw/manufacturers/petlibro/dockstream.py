@@ -95,6 +95,12 @@ EMPTY_CONTAINER_G = 600
 #: Models whose container weight Petlibro Local takes off the scale (`DEFAULT_EMPTY_WEIGHT`, measured on these two); the
 #: cordless and the RFID fountain are not measured, so nothing is taken off unless the owner says what theirs weighs.
 EMPTY_MODELS = frozenset({"PLWF105", "PLWF106"})
+#: Models measured since, with the figure to use until the owner says what theirs weighs. The RFID fountain (PLWF305) reads
+#: 0 with the container off and about 711 g with it on and no water (one owner, Petlibro Local issue #54, `reported`), so
+#: without this its Water level read 711 ml too high and a low-water level could never be reached while the container was on.
+MODEL_EMPTY_G = {"PLWF305": 711}
+#: The level, in grams of water left, below which such a fountain counts as low when it reports none and the owner has set none.
+DEFAULT_LOW_WATER_G = 500
 
 
 def empty_weight(readings: dict[str, Any]) -> float:
@@ -102,14 +108,17 @@ def empty_weight(readings: dict[str, Any]) -> float:
     own = (readings.get("_settings") or {}).get("empty_weight_grams")
     if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0:
         return float(own)
-    return float(EMPTY_CONTAINER_G) if readings.get("_model") in EMPTY_MODELS else 0.0
+    model = readings.get("_model")
+    if model in EMPTY_MODELS:
+        return float(EMPTY_CONTAINER_G)
+    return float(MODEL_EMPTY_G.get(model, 0))
 
 
 def water_ml(readings: dict[str, Any]) -> float | None:
     """Millilitres of water, but only once the owner has said what their empty container weighs: without it the scale
     reading is all we have, and a guess from another owner's container would be shown as the amount of water."""
     grams = readings.get("water_grams")
-    own = (readings.get("_settings") or {}).get("empty_weight_grams")
+    own = (readings.get("_settings") or {}).get("empty_weight_grams") or MODEL_EMPTY_G.get(readings.get("_model"))
     if not isinstance(grams, (int, float)) or isinstance(grams, bool) or not own:
         return None
     return round(max(0.0, grams - float(own)), 1)
@@ -131,6 +140,9 @@ def low_water(readings: dict[str, Any]) -> bool | None:
         if readings.get("_model") == "PLWF105":
             grams = max(0.0, grams - empty_weight(readings))
         return grams < level
+    if isinstance(grams, (int, float)) and not isinstance(grams, bool) and readings.get("_model") in MODEL_EMPTY_G:
+        # The RFID fountain reports no level of its own: the water left against the default.
+        return max(0.0, grams - empty_weight(readings)) < DEFAULT_LOW_WATER_G
     return None
 
 

@@ -102,3 +102,32 @@ def test_importing_from_petlibro_local_carries_the_three_figures_and_skips_one_o
                           upkeep=maintenance.MaintenanceStore(tmp_path / "m.json"), settings=store)
     assert store.get(FOUNTAIN) == {"low_water_grams": 700.0, "empty_weight_grams": 599.0}
     assert got[FOUNTAIN]["skipped"] == ["min_drink_grams"]
+
+
+# ---- the RFID fountain's container (LPW-239, Petlibro Local v2026.12.7, issue #54) ---------------------------------------
+def test_the_rfid_fountain_takes_its_measured_container_off_the_scale_by_default():
+    r = {"water_grams": 711, "_model": "PLWF305"}
+    assert dockstream.empty_weight(r) == 711
+    assert dockstream.water_ml(r) == 0                       # an empty container on the scale is no water
+    assert dockstream.water_ml({**r, "water_grams": 1711}) == 1000
+    assert dockstream.water_ml({"water_grams": 0, "_model": "PLWF305"}) == 0   # container off
+
+
+def test_with_the_container_on_and_empty_the_default_low_water_level_can_now_trip():
+    empty = {"water_grams": 711, "_model": "PLWF305"}
+    assert dockstream.low_water(empty) is True               # before: 711 > 500, so it could never go off
+    assert dockstream.low_water({**empty, "water_grams": 1311}) is False       # 600 left
+    assert dockstream.low_water({**empty, "water_grams": 1100}) is True        # 389 left
+
+
+def test_the_owners_own_figures_still_win_for_the_rfid_fountain():
+    own = {"water_grams": 1500, "_model": "PLWF305", "_settings": {"empty_weight_grams": 700, "low_water_grams": 900}}
+    assert dockstream.empty_weight(own) == 700 and dockstream.water_ml(own) == 800
+    assert dockstream.low_water(own) is True                 # 800 < 900
+
+
+def test_no_other_model_changes():
+    cordless = {"water_grams": 711, "_model": "PLWF116"}
+    assert dockstream.empty_weight(cordless) == 0 and dockstream.water_ml(cordless) is None
+    assert dockstream.low_water(cordless) is None            # still unknown, not a guess
+    assert dockstream.empty_weight({"_model": "PLWF106"}) == 600 and dockstream.empty_weight({"_model": "PLWF105"}) == 600

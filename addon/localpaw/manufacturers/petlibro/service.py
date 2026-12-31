@@ -705,7 +705,7 @@ class Service:
     def _derive(self, st: DeviceState) -> None:
         family = families.family_of(st.model)
         if family is not None:
-            st.readings.pop("water_ml", None)  # only there while the owner has given their container's weight
+            st.readings.pop("water_ml", None)  # only there while the owner, or the model, has a container weight
             settings = self.settings_of(st.serial) if self.settings_of else {}
             st.readings.update(family.derive({**st.readings, "_model": st.model, "_settings": settings}))
 
