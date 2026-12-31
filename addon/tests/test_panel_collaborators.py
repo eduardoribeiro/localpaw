@@ -42,3 +42,11 @@ def test_the_running_add_on_hands_the_panel_what_those_screens_need():
     call = source[source.index("create_panel_app("):]
     call = call[:call.index("auth=")]
     assert "notifier=services.notifier" in call and "ble_settings=" in call
+
+
+@pytest.mark.asyncio
+async def test_the_real_panel_serves_the_notify_service_list_route(tmp_path):
+    """LPW-245: outside the add-on there is no Supervisor, so the answer is a null list, not an error."""
+    async with TestClient(TestServer(_panel(tmp_path))) as client:
+        r = await client.get("/api/notifications/services")
+        assert r.status == 200 and await r.json() == {"services": None}
