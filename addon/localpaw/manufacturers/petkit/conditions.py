@@ -22,6 +22,15 @@ KINDS: dict[str, tuple[str, Severity, str, str]] = {
     "replace_filter": ("filter_due", Severity.WARNING, "Filter due", "its filter needs replacing"),
     "low_battery": ("battery_low", Severity.WARNING, "Battery low", "its battery is low"),
     "liquid_lack": ("low_liquid", Severity.WARNING, "Liquid low", "is low on liquid"),
+    # The Bluetooth fountains' own keys (LPW-241). A breakdown is a fault: off until chosen, like every kind not listed in
+    # ADR-0019 section 3.
+    "ctw3_water_lack": ("low_water", Severity.WARNING, "Low water", "needs water"),
+    "w5_water_missing": ("low_water", Severity.WARNING, "Low water", "needs water"),
+    "ctw3_filter_warn": ("filter_due", Severity.WARNING, "Filter due", "its filter needs replacing"),
+    "w5_filter_warn": ("filter_due", Severity.WARNING, "Filter due", "its filter needs replacing"),
+    "ctw3_low_battery": ("battery_low", Severity.WARNING, "Battery low", "its battery is low"),
+    "ctw3_breakdown": ("fault", Severity.PROBLEM, "Fault", "reports a breakdown"),
+    "w5_breakdown": ("fault", Severity.PROBLEM, "Fault", "reports a breakdown"),
 }
 
 
