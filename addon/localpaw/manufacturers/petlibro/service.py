@@ -407,6 +407,8 @@ class Service:
             rssi = msg.get("rssi")
             st.rssi = rssi if isinstance(rssi, int) and not isinstance(rssi, bool) else st.rssi
             changed, out = self._check_clock(ref, st, msg, True)
+        elif ref.channel == "system" and cmd == "BINDING":
+            changed, out = self._binding(ref, st, msg)
         elif ref.channel == "ntp" and cmd == "NTP":
             out.append((protocol.topic(ref.model, ref.serial, "ntp", SUB),
                         protocol.ntp_answer(self._tz, msg_id=msg.get("msgId"))))
@@ -524,8 +526,25 @@ class Service:
             log.info("Petlibro %s sent %s/%s with %s", st.serial, channel, cmd, ", ".join(sorted(new)[:30]))
         elif new:
             st.seen_keys.update(f"{cmd}.{k}" for k in new)
+            # A value whose key names something private (the owner's account number in BINDING) is logged as `***`.
+            shown = protocol.redact(new)
             log.info("Petlibro %s sent %s/%s with %s", st.serial, channel, cmd,
-                     ", ".join(f"{k}={v!r}" for k, v in sorted(new.items())[:20]))
+                     ", ".join(f"{k}={shown[k]!r}" for k in sorted(new)[:20]))
+
+    def _binding(self, ref: protocol.TopicRef, st: DeviceState, msg: dict[str, Any]) -> tuple[bool, list[Reply]]:
+        """A device registering itself on `system/post`, which it does after its Wi-Fi was set up. It is answered, or an
+        RFID fountain (firmware 1.0.21) hangs up after 20 s and returns to setup mode, and newer camera-feeder
+        firmware (3.1.49 and later) is reported to wait for it before it starts. A message that already carries a `code`
+        is itself an answer. A Luma is status only and is told nothing. Its `memberId` (the owner's Petlibro account
+        number) is neither kept nor logged."""
+        before = (st.software, st.hardware)
+        st.software = str(msg.get("softwareVersion") or st.software)
+        st.hardware = str(msg.get("hardwareVersion") or st.hardware)
+        out: list[Reply] = []
+        if "code" not in msg and st.model not in protocol.LITTERBOX_MODELS:
+            out.append((protocol.topic(ref.model, ref.serial, "system", SUB), protocol.ack("BINDING", msg)))
+            log.info("Petlibro %s asked to register (BINDING): answered", st.serial)
+        return (st.software, st.hardware) != before, out
 
     def _litterbox(self, ref: protocol.TopicRef, st: DeviceState, cmd: Any,
                    msg: dict[str, Any]) -> tuple[bool, list[Reply]]:
