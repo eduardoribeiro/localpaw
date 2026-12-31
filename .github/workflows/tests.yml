@@ -71,7 +71,7 @@ jobs:
   # `cryptography` had no musllinux armv7 wheel, so it would have failed on
   # first install for every one of those users.
   #
-  # QEMU makes it slow but it only has to be correct. armv7 is the whole point:
+  # It builds natively on ARM runners (LPW-242), so it is no longer the slow job; it only has to be correct. armv7 is the whole point:
   # it takes the Debian branch of the Dockerfile and is the only arch that
   # compiles psutil and pyyaml from source.
   #
@@ -80,11 +80,16 @@ jobs:
   # the slow one twice.
   build:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux/amd64, linux/arm64, linux/arm/v7]
+        # Each platform builds on a machine of its own architecture (ARM runners are free on a public
+        # repository), so nothing is emulated: the 32-bit build used to run under QEMU and was the slow job.
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm}
+          - {platform: linux/arm/v7, runner: ubuntu-24.04-arm}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Emulation for the two ARM targets. Free on amd64, so not conditional.
