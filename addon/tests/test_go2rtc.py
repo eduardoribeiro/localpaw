@@ -286,3 +286,31 @@ async def test_the_config_is_only_rewritten_when_the_stream_set_changes(tmp_path
         assert len(execs) == 1
     finally:
         await s.stop()
+
+
+async def test_a_failed_probe_is_retried_soon_and_a_success_is_not(tmp_path, monkeypatch):
+    """LPW-248: a failure is only a hypothesis (a device mid-reboot, a lost race for tserver's one connection)."""
+    answers = iter([False, True, True])
+    calls = []
+    clock = [1000.0]
+
+    async def scripted(ip, *a, **kw):
+        calls.append(clock[0])
+        return next(answers)
+
+    monkeypatch.setattr(g, "probe_stream", scripted)
+    monkeypatch.setattr(g.time, "monotonic", lambda: clock[0])
+    s = _sidecar(_registry(_cam(available=False)), tmp_path)
+    await s.refresh_probes()                              # no stream
+    clock[0] += g.SUPERVISE_INTERVAL_SECONDS
+    await s.refresh_probes()                              # too soon: it would take the device's one connection again
+    assert len(calls) == 1
+    clock[0] += g.PROBE_RETRY_SECONDS
+    await s.refresh_probes()                              # retried, and now there is a stream
+    assert len(calls) == 2
+    clock[0] += g.PROBE_RETRY_SECONDS + 1
+    await s.refresh_probes()                              # a success keeps the long answer
+    assert len(calls) == 2
+    clock[0] += g.PROBE_TTL_SECONDS
+    await s.refresh_probes()
+    assert len(calls) == 3
