@@ -324,3 +324,12 @@ not logged. LocalPaw answers on `system/sub` with `{"cmd":"BINDING","msgId":"<sa
 fountain hung up after 20 seconds and went back to setup mode, and camera-feeder firmware 3.1.49 and later is reported to
 wait for it before it sends `DEVICE_START_EVENT`. A message that already carries a `code` is an answer and is not answered;
 a Luma is status only and is told nothing.
+
+## Putting a device on Wi-Fi without the app (LPW-240), early beta
+
+`addon/tools/petlibro_wifi_setup.py` is adapted from Petlibro Local's `tools/wifi_setup.py` (adbsmith). A device in setup mode
+opens an unencrypted, password-less hotspot (`PL-...`) and reads one UDP packet on port **17484** at `192.168.1.1`:
+`"DL"`, `03 00 00 <length>`, four length-prefixed UTF-8 strings (Wi-Fi name, password, `<broker>:1883`, account `"1"`), `FF`.
+It sends no reply; closing its hotspot is the sign it took the message. The tool refuses to send unless 17484 is open and 17483
+refuses, so a home router at the same address never receives the Wi-Fi password. `reported`: run by its author on one RFID
+fountain (PLWF305, firmware 1.0.21) and never here; the port is always 1883, so redirect it to `petlibro_port` as for any device.
