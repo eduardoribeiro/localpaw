@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.74.0
+
+- Settings > Connection now has the Home Assistant broker address, port, user and password. Saving reconnects at once, the password is never shown again, and Reset goes back to the add-on options (LPW-232).
+
 ## 3.73.0
 
 - **Settings > Connection: the device addresses and the MQTT signature check can be set from LocalPaw (LPW-232).** The API address a device calls and the media upload address are now fields with Save and Reset, and the MQTT sign-in check is a switch. A change applies at once (the next device call is told the new address; the broker enforces the signature from the next connection) and is kept across restarts. An address a device could not use is refused with the reason: it must start with http:// or https://, cannot be localhost or a loopback address, and the media address has no path. Saving an address, and turning the signature on, ask first. Reset goes back to the add-on's option. The API address also reaches the two places that read it once at startup (the MQTT bridge and the sound address Petlibro feeders fetch). Network ports stay in the add-on's Network settings.
