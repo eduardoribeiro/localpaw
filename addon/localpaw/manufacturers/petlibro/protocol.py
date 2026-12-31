@@ -116,7 +116,8 @@ def message(cmd: str, *, msg_id: str | None = None, ts: int | None = None, **fie
     return json.dumps(body, separators=(",", ":")).encode()
 
 
-_SECRET_KEY = ("ssid", "pwd", "pass", "token", "secret", "key", "auth", "url", "mac", "bucket", "camera", "p2p", "credential")
+_SECRET_KEY = ("ssid", "pwd", "pass", "token", "secret", "key", "auth", "url", "mac", "bucket", "camera", "p2p", "credential",
+                "member")  # `memberId` in BINDING is the owner's Petlibro account number
 
 
 def redact(msg: Any) -> Any:
