@@ -134,7 +134,7 @@ class HomeAssistantBackend:
                 raise
             except Exception as exc:  # noqa: BLE001
                 await self._teardown()
-                raise LinkError(f"cannot reach Home Assistant at {self._url}: {exc}") from exc
+                raise LinkError(_unreachable(self._url, exc)) from exc
             if answer.get("type") != "auth_ok":
                 await ws.close()
                 await self._teardown()
@@ -273,6 +273,19 @@ class HomeAssistantBackend:
 
     async def close(self) -> None:
         await self._teardown()
+
+
+#: What a proxy in front of Home Assistant (the Supervisor, a reverse proxy) answers while Core is not up.
+NOT_READY_STATUSES = (502, 503, 504)
+
+
+def _unreachable(url: str, exc: BaseException) -> str:
+    """Why the WebSocket could not be opened, in words. A 502/503/504 means Home Assistant is starting or restarting."""
+    status = getattr(exc, "status", None)
+    if status in NOT_READY_STATUSES:
+        return ("Home Assistant is not ready (it is starting or restarting, answered "
+                f"{status}); LocalPaw will try again on the next reading")
+    return f"cannot reach Home Assistant at {url}: {exc}"
 
 
 def _error_of(error: dict[str, Any]) -> LinkError:
