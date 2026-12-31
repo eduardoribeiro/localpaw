@@ -22,6 +22,13 @@ first.
 (LPW-156, `docs/protocols/petlibro.md`). Nothing from either is in the code, so no licence text travels with it; if any is
 ever taken, its licence moves into this file first.
 
+## petkit-local fork by ly2xing (W7H watchdog keep-alive)
+
+- Project: https://github.com/ly2xing/petkit-local, a fork of alex-so-3/petkit-local; licence GPL-3.0, the same as LocalPaw.
+- What is adapted (LPW-246): the camera watchdog keep-alive in `addon/localpaw/patchers/common.py` (`CAMERA_FEEDER_BLOCK`:
+  the shell loop and the 12468 (0x30b4) counter offset, and the rule to give it only to the model it was measured on). Reported
+  there on a W7H at firmware 456 (upstream issue #79). Not run here.
+
 ## petlibro-local (Petlibro support)
 
 - Project: https://github.com/smcneece/petlibro-local
