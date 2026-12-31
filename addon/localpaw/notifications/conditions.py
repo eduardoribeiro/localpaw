@@ -14,7 +14,7 @@ class Severity(str, Enum):
 #: Kinds that are on until the owner turns them off. Everything else is off until chosen (ADR-0019 §3).
 DEFAULT_KINDS = frozenset({
     "low_food", "low_water", "filter_due", "desiccant_due", "bowl_due", "housing_due",
-    "cleaning_overdue", "offline",
+    "cleaning_overdue", "offline", "door_jammed", "waste_full",
 })
 
 

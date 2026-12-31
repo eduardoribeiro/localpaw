@@ -66,6 +66,7 @@ class Services:
     ble_registry: BLERegistry
     direct_ble: DirectBLE
     petlibro: PetlibroRuntime
+    notifier: Notifier
     hub: EventHub
     event_store: EventStore
     retention_config: RetentionConfig
@@ -329,6 +330,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
         ble_registry=ble_registry,
         direct_ble=direct_ble,
         petlibro=petlibro,
+        notifier=notifier,
         hub=hub,
         event_store=event_store,
         retention_config=retention_config,
