@@ -10,6 +10,8 @@ import { setRow, statusBadge, confirmDialog } from './settings-ui.js';
 let VIEW = null;
 // The channel rows as drawn. A new row has no id until it is saved.
 let ROWS = [];
+// The notify services Home Assistant offers, or null when it cannot be asked: the field stays a plain text box then.
+let SERVICES = null;
 
 const TYPE_NAME = { webhook: 'Webhook', ntfy: 'ntfy', homeassistant: 'Home Assistant' };
 const label = kind => {
@@ -18,6 +20,13 @@ const label = kind => {
 };
 const box = (id, on) =>
   `<span class="sw"><input type="checkbox" id="${id}"${on ? ' checked' : ''} aria-label="${esc(id)}"><span class="sl"></span></span>`;
+
+// One list shared by every Home Assistant row. A datalist offers the choices as you type and still lets you enter a name
+// that is not in it.
+function servicesList() {
+  if (!SERVICES || !SERVICES.length) return '';
+  return `<datalist id="nf_services">${SERVICES.map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
+}
 
 function rowHtml(c, i) {
   const field = (id, ph, val = '', type = 'text') =>
@@ -48,8 +57,10 @@ function rowHtml(c, i) {
     lines.push(
       setRow(
         'Notify service',
-        'Leave empty for a notification inside Home Assistant, or name a service such as mobile_app_phone to reach a phone.',
-        field('service', 'mobile_app_phone', c.service),
+        SERVICES && SERVICES.length
+          ? 'Leave empty for a notification inside Home Assistant, or pick a service to reach a phone. You can also type one that is not listed.'
+          : 'Leave empty for a notification inside Home Assistant, or name a service such as mobile_app_phone to reach a phone.',
+        `${field('service', 'mobile_app_phone', c.service).replace('<input ', '<input list="nf_services" ')}`,
       ),
     );
   lines.push(
@@ -93,6 +104,7 @@ function paint() {
       'Where messages go',
       `${ROWS.length ? ROWS.map(rowHtml).join('') : '<p class="mut">No destination yet, so nothing is sent.</p>'}
        <div class="blk-foot">${add}</div>
+       ${servicesList()}
        ${VIEW.homeassistant_available ? '' : '<p class="mut">The Home Assistant channel needs LocalPaw to run as the Home Assistant add-on.</p>'}`,
       {
         sub: 'LocalPaw sends nothing anywhere you have not added here. A webhook or ntfy topic receives the device’s name, what is wrong and the time, and nothing else: no account, address, event or image.',
@@ -120,7 +132,17 @@ async function loadNotifications() {
   }
   VIEW = r;
   ROWS = r.channels.map(c => ({ ...c }));
+  SERVICES = null;
   paint();
+  // Asked after the first paint, so a slow Home Assistant never holds the screen back.
+  if (r.homeassistant_available) {
+    const found = await api('notifications/services');
+    SERVICES = found && Array.isArray(found.services) ? found.services : null;
+    if (SERVICES && SERVICES.length) {
+      ROWS = collect(); // keep what was typed while the list was on its way
+      paint();
+    }
+  }
 }
 
 // What the inputs say now, so adding or removing a row does not lose what was typed in the others.

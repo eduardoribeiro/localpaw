@@ -173,3 +173,70 @@ async def test_the_api_saves_tests_and_answers_a_bad_value_with_a_sentence(tmp_p
         assert (await client.post("/api/notifications/test", json={"id": "nope"})).status == 404
         bad = await client.put("/api/notifications", json={"channels": [{"type": "webhook", "url": "x"}]})
         assert bad.status == 400 and "http" in (await bad.json())["error"]
+
+
+# --- the notify service picker (LPW-245) ---
+
+HA_SERVICES = [
+    {"domain": "light", "services": {"turn_on": {}}},
+    {"domain": "notify", "services": {"mobile_app_phone": {}, "persistent_notification": {}, "send_message": {},
+                                       "notify": {}, "Bad Name": {}, "alexa_media_kitchen": {}}},
+]
+
+
+def test_the_notify_targets_are_the_names_a_message_can_go_to():
+    assert channels.notify_targets(HA_SERVICES) == ["alexa_media_kitchen", "mobile_app_phone", "notify"]
+
+
+@pytest.mark.parametrize("junk", [None, {}, "x", [1, "a"], [{"domain": "notify"}], [{"domain": "notify", "services": []}]])
+def test_a_reply_that_is_not_the_service_list_gives_nothing(junk):
+    assert channels.notify_targets(junk) == []
+
+
+@pytest.mark.asyncio
+async def test_the_service_list_is_read_from_home_assistant_with_the_add_on_token(monkeypatch):
+    seen = []
+
+    async def answer(request: web.Request) -> web.Response:
+        seen.append((request.path, request.headers.get("Authorization")))
+        return web.json_response(HA_SERVICES)
+
+    app = web.Application()
+    app.router.add_get("/services", answer)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    try:
+        monkeypatch.setattr(channels, "SUPERVISOR_API", f"http://127.0.0.1:{runner.addresses[0][1]}")
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "sup")
+        assert await channels.list_notify_services() == ["alexa_media_kitchen", "mobile_app_phone", "notify"]
+        assert seen == [("/services", "Bearer sup")]
+    finally:
+        await runner.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_outside_the_add_on_or_when_home_assistant_does_not_answer_there_is_no_list(monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    assert await channels.list_notify_services() is None
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "sup")
+    monkeypatch.setattr(channels, "SUPERVISOR_API", "http://127.0.0.1:9")      # nothing listens there
+    assert await channels.list_notify_services() is None
+
+
+@pytest.mark.asyncio
+async def test_the_panel_route_answers_with_the_list_or_null(monkeypatch):
+    from localpaw.web.api.notifications import api_notifications_services
+
+    app = web.Application()
+    app.router.add_get("/api/notifications/services", api_notifications_services)
+    async with TestClient(TestServer(app)) as client:
+        async def fake():
+            return ["mobile_app_phone"]
+        monkeypatch.setattr(channels, "list_notify_services", fake)
+        assert await (await client.get("/api/notifications/services")).json() == {"services": ["mobile_app_phone"]}
+
+        async def none():
+            return None
+        monkeypatch.setattr(channels, "list_notify_services", none)
+        assert await (await client.get("/api/notifications/services")).json() == {"services": None}

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from localpaw.notifications import channels
 from localpaw.web.api._common import _json_body
 
 
@@ -35,3 +36,9 @@ async def api_notifications_test(request: web.Request) -> web.Response:
     except KeyError:
         return web.json_response({"error": "no such channel"}, status=404)
     return web.json_response({"ok": ok})
+
+
+async def api_notifications_services(request: web.Request) -> web.Response:
+    """`GET`: the notify services Home Assistant offers, for the picker. `{services}`, or `{services: null}` when it cannot
+    be asked; the panel then keeps a plain text field."""
+    return web.json_response({"services": await channels.list_notify_services()})

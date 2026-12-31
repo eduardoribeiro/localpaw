@@ -60,6 +60,41 @@ def service_name(raw: Any) -> str | None:
     return text if _SERVICE.match(text) else None
 
 
+#: Services under the `notify` domain that are not a place to send a message to: `send_message` needs an entity (the newer
+#: entity-based form) and `persistent_notification` is what an empty service already does.
+_NOT_TARGETS = frozenset({"send_message", "persistent_notification"})
+
+
+def notify_targets(domains: Any) -> list[str]:
+    """The `notify.<name>` services Home Assistant offers, as bare names, from its `GET /api/services` answer. Anything that
+    is not shaped like that answer gives an empty list (never raises)."""
+    if not isinstance(domains, list):
+        return []
+    names: set[str] = set()
+    for entry in domains:
+        if not isinstance(entry, dict) or entry.get("domain") != "notify" or not isinstance(entry.get("services"), dict):
+            continue
+        names.update(n for n in entry["services"] if isinstance(n, str) and n not in _NOT_TARGETS and service_name(n))
+    return sorted(names)
+
+
+async def list_notify_services() -> list[str] | None:
+    """The notify services Home Assistant offers to this add-on, or None when it cannot be asked (not the add-on, or Home
+    Assistant is not answering). Reads names only; nothing is sent."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)) as session:
+            async with session.get(f"{SUPERVISOR_API}/services", headers={"Authorization": f"Bearer {token}"}) as response:
+                if response.status != 200:
+                    return None
+                return notify_targets(await response.json(content_type=None))
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+        log.warning("Could not list Home Assistant's notify services (%s)", type(exc).__name__)
+        return None
+
+
 async def _post(name: str, url: str, *, json: dict[str, Any], headers: dict[str, str] | None = None,
                 retry_delay: float = RETRY_DELAY) -> bool:
     """POST JSON, retrying a bounded number of times. Logs the class of a failure, never the URL."""
