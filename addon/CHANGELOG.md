@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.76.0
+
+- **Put a Petlibro device on your Wi-Fi without the app (LPW-240).** `addon/tools/petlibro_wifi_setup.py` gives a new or reset device your Wi-Fi details and the address of LocalPaw over its setup hotspot, from adbsmith's script in Petlibro Local. Early beta: its author ran it on one RFID fountain and nobody has run it here. It is a tool you run yourself, not part of the add-on.
+- **Petlibro devices that register with BINDING are answered (LPW-238).** A device that has just been set up sends `BINDING` on its `system` topic and expects `{"cmd":"BINDING","code":0}` back: without it an RFID fountain hangs up after 20 seconds and returns to setup mode, and newer camera-feeder firmware (3.1.49 and later) is reported to wait for it before it starts. LocalPaw now answers, keeps the firmware and hardware versions the message carries, never tells a Luma anything, and keeps the owner's Petlibro account number out of logs. From Petlibro Local v2026.12.7; not yet confirmed on hardware here.
+- **Dockstream RFID fountain: the empty container no longer counts as water (LPW-239).** This model weighs its container with the water (about 711 g empty, measured by one owner for Petlibro Local), so Water level read about 711 ml too high and a low-water level could not be reached while the container was on. LocalPaw now takes 711 g off by default and treats the default low-water level as water left; the Empty container weight and Low water level settings still win. **Water remaining for this fountain drops by about 711 ml once after updating**, so check any automation that compares it with a number, and a Low water level you raised to make up for the container.
+- **A CTW3 or W5 fountain now raises card alerts and notifications (LPW-241).** The Devices card's "Needs attention" and the notification layer both looked for the entity keys the PetKit-cloud fountains publish, and a Bluetooth fountain publishes different ones, so low water, a filter to replace, a low battery or a breakdown on a CTW3 or W5 never showed and never sent anything. They now do. A breakdown is a fault, which stays off in Settings > Notifications until you turn it on.
+- **Notifications and Bluetooth settings showed "not available" in the panel (LPW-243).** The panel is its own application, and the notifier and the Bluetooth settings were only handed to the device API, so Setup > Notifications answered 409 and the Bluetooth set-up screen could not save. Both are now passed to the panel.
+
 ## 3.75.0
 
 - Settings > Connection now has the device broker's TLS switch and port. They are saved at once and used the next time LocalPaw starts, and the page says when a saved value is still waiting for a restart (LPW-232).
