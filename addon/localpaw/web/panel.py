@@ -170,6 +170,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
                      ha_publisher: HAPublisher | None = None,
                      direct_ble: Any = None,
                      petlibro: Any = None,
+                     notifier: Any = None,
+                     ble_settings: Any = None,
                      auth: PanelAuth | None = None) -> web.Application:
     """Build the panel application, wiring every collaborator into `app[...]`.
 
@@ -207,6 +209,10 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app[HA_PUBLISHER] = ha_publisher
     app["direct_ble"] = direct_ble
     app["petlibro"] = petlibro
+    # The panel is its own application, apart from the device API: a collaborator set on that one is invisible here,
+    # and the settings screens that need it answer "not available" (LPW-243).
+    app["notifier"] = notifier
+    app["ble_settings"] = ble_settings
     app[BACKGROUND_TASKS] = set()
     # AppRunner.cleanup() fires on_cleanup, so main.py's existing
     # `panel_runner.cleanup()` already drains these — no change needed there.
