@@ -299,3 +299,12 @@ broker, no cloud). The commands were captured from the Petlibro app's own pairin
 - A collar another pet already holds is refused before anything is paired; the tag is linked to the chosen pet (as a `petlibro` link) only
   after the feeder confirmed, and only if the pet still exists and no other pet took the tag meanwhile.
 - `DEL_RFID_SERVICE` was seen in the capture only and is not sent: pairing a new tag already stops the old one working.
+
+## Putting a device on Wi-Fi without the app (LPW-240), early beta
+
+`addon/tools/petlibro_wifi_setup.py` is adapted from Petlibro Local's `tools/wifi_setup.py` (adbsmith). A device in setup mode
+opens an unencrypted, password-less hotspot (`PL-...`) and reads one UDP packet on port **17484** at `192.168.1.1`:
+`"DL"`, `03 00 00 <length>`, four length-prefixed UTF-8 strings (Wi-Fi name, password, `<broker>:1883`, account `"1"`), `FF`.
+It sends no reply; closing its hotspot is the sign it took the message. The tool refuses to send unless 17484 is open and 17483
+refuses, so a home router at the same address never receives the Wi-Fi password. `reported`: run by its author on one RFID
+fountain (PLWF305, firmware 1.0.21) and never here; the port is always 1883, so redirect it to `petlibro_port` as for any device.

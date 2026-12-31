@@ -52,6 +52,9 @@ ever taken, its licence moves into this file first.
 - Also followed: sound hours (`feeder.py::_sound_hours`; LPW-106) follow its `_send_feeder_hours` in `devices.py` for the
   `sound` prefix (the message shape and the unwrapped `soundTimes` the vendor app was captured sending), and the
   display messages repeat `soundTimes` as its `_set_display_switch` does.
+- Also adapted: `addon/tools/petlibro_wifi_setup.py` (LPW-240) is `tools/wifi_setup.py` (adbsmith's work in that project): the
+  setup message recorded from the Petlibro app, and the check that the address really is a device in setup mode before the Wi-Fi
+  password is sent. Its `--learn` mode is left out; LocalPaw's own broker needs no login copied across. Early beta, as there.
 - Also followed: Run schedules and Skip next feeding (`plans.py`, `runtime.py`; LPW-206) follow its `schedules_paused`
   (a paused feeder is sent an empty plan while the stored plan is kept; `storage.py`, `devices.py::send_feeding_plans`)
   and its per-plan `skipEndTime` (the end of the skipped run's local day, the vendor app's own rule;
