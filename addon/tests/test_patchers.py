@@ -473,3 +473,29 @@ def test_axera_remove_cmd_removes_opt_wrapper():
     assert "rm -f" in cmd
     assert OPT_APP_INIT_WRAPPER in cmd
     assert APP_INIT_WRAPPER not in cmd
+
+
+# --- the camera watchdog keep-alive (LPW-246) ---
+
+def test_a_w7h_camera_wrapper_resets_the_watchdog_counter_before_the_stock_init():
+    w = generate_app_init_wrapper({"camera"}, Device(device_type="w7h", petkit_id=1))
+    assert "mount --bind /app/bin/tserver /app/bin/agora" in w
+    assert "seek=12468 count=4" in w and "of=/dev/shm/config_shm" in w and "sleep 10" in w
+    assert w.index("seek=12468") < w.index(". /app/script/app_init.sh")     # it must not block the init
+    assert w.splitlines().count(next(l for l in w.splitlines() if l.startswith("( while"))) == 1
+
+
+def test_the_keep_alive_is_only_for_a_w7h_with_the_camera_patch():
+    """Four zero bytes at the wrong offset could corrupt another model's shared memory, so nothing else gets it."""
+    for device in (None, Device(device_type="t5", petkit_id=1), Device(device_type="w5", petkit_id=2)):
+        assert "config_shm" not in generate_app_init_wrapper({"camera"}, device)
+    assert "config_shm" not in generate_app_init_wrapper({"mqtt"}, Device(device_type="w7h", petkit_id=1))
+
+
+def test_the_keep_alive_survives_the_printf_upload():
+    """The wrapper is written with printf '...': quotes are escaped by the command and no percent sign may appear."""
+    device = Device(device_type="w7h", petkit_id=1)
+    block = generate_app_init_wrapper({"camera"}, device)
+    cmd = build_wrapper_upload_cmd({"camera"}, device)
+    assert "%" not in block and cmd.startswith("printf '")
+    assert "agora'\\''s" in cmd and "seek=12468" in cmd

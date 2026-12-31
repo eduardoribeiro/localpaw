@@ -567,6 +567,35 @@ PRE_INIT_BLOCKS = {
     ),
 }
 
+#: Camera watchdog keep-alive (LPW-246, from ly2xing's fork of petkit-local, GPL-3.0; upstream issue #79). The W7H's firmware
+#: watchdog keeps a liveness counter per process in /dev/shm/config_shm, and kills a process whose counter climbs to 60 without
+#: being reset. `agora` is tserver once the camera patch bind-mounts it, and tserver was built as a local
+#: streamer and never resets its own counter, so the device closed every stream about once a minute. This loop zeroes the
+#: agora counter slot (offset 0x30b4 = 12468, four bytes) every 10 s. Reported on a W7H at firmware 456 (the agora pid then
+#: held across two full cull cycles, and a viewer streamed 11 minutes); not run here, the owner has no W7H.
+#:
+#: The offset is that firmware's config_shm layout, so this is gated to `CAMERA_FEEDER_DEVICE_TYPES` rather than applied to
+#: every camera device: four zero bytes at the wrong offset on another model could corrupt its shared memory. The `[ -e ]`
+#: guard only skips a device with no such segment at all.
+CAMERA_FEEDER_BLOCK = (
+    "# Camera watchdog keep-alive: reset agora's liveness counter in config_shm\n"
+    "# so the firmware watchdog does not kill tserver (bind-mounted as agora).\n"
+    "# Offset 12468 (0x30b4) is the W7H firmware 456 counter slot.\n"
+    "( while :; do [ -e /dev/shm/config_shm ] && "
+    "dd if=/dev/zero of=/dev/shm/config_shm bs=1 seek=12468 count=4 "
+    "conv=notrunc 2>/dev/null; sleep 10; done ) &\n"
+)
+
+#: The models the keep-alive is reported for. Extend only after the counter offset is confirmed on that model.
+CAMERA_FEEDER_DEVICE_TYPES = frozenset({"w7h"})
+
+
+def camera_feeder_applies(device: Device | None) -> bool:
+    """Whether this device gets the keep-alive. No device context (the wrapper generated without one) means none: better
+    to leave it out than to guess a model's memory layout."""
+    return device is not None and (device.device_type or "").lower() in CAMERA_FEEDER_DEVICE_TYPES
+
+
 def generate_app_init_wrapper(active_patchers: set[str],
                               device: Device | None = None) -> str:
     """Generate the app_init.sh wrapper for the given set of active
@@ -588,6 +617,9 @@ def generate_app_init_wrapper(active_patchers: set[str],
     for pid in ("mqtt", "cloud", "cacert", "camera"):
         if pid in active_patchers and pid in BIND_MOUNT_TEMPLATES:
             lines.append(BIND_MOUNT_TEMPLATES[pid].format(store=store))
+    # A background loop, not a bind-mount, and only for the model it is reported for.
+    if "camera" in active_patchers and camera_feeder_applies(device):
+        lines.append(CAMERA_FEEDER_BLOCK)
     lines.append(WRAPPER_FOOTER)
     return "".join(lines)
 
