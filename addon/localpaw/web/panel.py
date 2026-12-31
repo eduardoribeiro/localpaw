@@ -54,6 +54,7 @@ from localpaw.web.api.ble import (
     api_ble_proxy, api_ble_proxy_probe, api_ble_settings, api_ble_proxy_scan, api_ble_transport,
     api_ble_relay,
 )
+from localpaw.web.api.notifications import api_notifications, api_notifications_test
 from localpaw.web.api.petlibro import (
     api_petlibro, api_petlibro_cancel, api_petlibro_pets, api_petlibro_device_get, api_petlibro_device_put,
     api_petlibro_display, api_petlibro_display_save, api_petlibro_display_delete,
@@ -301,6 +302,9 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_post("/api/petlibro/schedules", api_petlibro_schedules)
     app.router.add_get("/api/ha-mqtt", api_ha_mqtt_settings)
     app.router.add_put("/api/ha-mqtt", api_ha_mqtt_settings)
+    app.router.add_get("/api/notifications", api_notifications)
+    app.router.add_put("/api/notifications", api_notifications)
+    app.router.add_post("/api/notifications/test", api_notifications_test)
     app.router.add_get("/api/ble/settings", api_ble_settings)
     app.router.add_put("/api/ble/settings", api_ble_settings)
     app.router.add_get("/api/ble/proxy", api_ble_proxy)
