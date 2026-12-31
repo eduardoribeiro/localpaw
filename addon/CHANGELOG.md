@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.77.0
+
+- **Pick the Home Assistant notify service from a list (LPW-245).** Setup > Notifications > Home Assistant now offers the `notify` services your Home Assistant has (your phones and other targets) as you type, instead of making you remember `mobile_app_phone`. A name that is not listed can still be typed, and outside the add-on the field stays a plain text box.
+- **A D4's "Food Low" showed a problem when it had food (LPW-244).** The D4 reports `food` 1 with food in the hopper, as its owner's report and upstream's issue #70 both show, and the entity read it as "low". It now reads low as `food` 0, for the D4 only; the D4S, D4SH and D4H are unchanged. The flip to 0 on an empty hopper has not been seen here yet.
+- **A W7H's local camera stream no longer drops every minute (LPW-246).** The firmware watchdog kills the local streamer once its liveness counter climbs to 60, because that streamer never resets it. For a W7H with the camera patch, the boot wrapper now also resets that counter every 10 seconds (the fix comes from a petkit-local contributor, issue #79). Reported working on a W7H at firmware 456 and not run here, since nobody here has one; other models are untouched. Re-apply the camera patch on the device to get the new wrapper.
+- **A camera that blipped is back in go2rtc within a minute, not ten (LPW-248).** A failed stream probe was trusted for 10 minutes, so a device that was mid-reboot or briefly busy stayed out of go2rtc long after its stream recovered. A failed probe is now retried after 45 seconds; a successful one keeps the long answer. From a petkit-local contributor's fork.
+
 ## 3.76.0
 
 - **Put a Petlibro device on your Wi-Fi without the app (LPW-240).** `addon/tools/petlibro_wifi_setup.py` gives a new or reset device your Wi-Fi details and the address of LocalPaw over its setup hotspot, from adbsmith's script in Petlibro Local. Early beta: its author ran it on one RFID fountain and nobody has run it here. It is a tool you run yourself, not part of the add-on.
