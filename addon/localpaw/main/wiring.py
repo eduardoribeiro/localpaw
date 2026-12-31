@@ -302,6 +302,7 @@ def build_services(config: Config, args: argparse.Namespace) -> Services:
     app["ble_registry"] = ble_registry
     app["direct_ble"] = direct_ble
     app["ble_settings"] = ble_settings
+    app["notifier"] = notifier
     app["event_hub"] = hub
     app["event_store"] = event_store
     app["pet_registry"] = pet_registry

@@ -1,6 +1,6 @@
 # ADR-0019: A notification layer shared by every manufacturer
 
-Status: **proposed** (2026-12-23). Ticket LPW-112 (the decision), owner's choice. Amends one line of
+Status: **proposed** (2026-12-23). Slice 1 shipped (3.55.0); slice 2 (ntfy, Home Assistant, the settings API, Send test: LPW-235). Ticket LPW-112 (the decision), owner's choice. Amends one line of
 `LOCALPAW_MASTER_SPEC.md` (see Consequences).
 
 ## Context
