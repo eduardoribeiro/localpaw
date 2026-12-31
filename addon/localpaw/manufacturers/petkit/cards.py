@@ -51,6 +51,15 @@ ALERT_RULES: tuple[tuple[str, str, str, str], ...] = (
     ("replace_filter", "set", LEVEL_WARN, "Replace the filter"),
     ("low_battery", "set", LEVEL_WARN, "Battery is low"),
     ("liquid_lack", "set", LEVEL_WARN, "Liquid is low"),
+    # The Bluetooth fountains (CTW3, W5) publish their own entity keys for the same facts; without these a CTW3 never
+    # showed "Needs attention" and never produced a notification (LPW-241).
+    ("ctw3_water_lack", "set", LEVEL_BAD, "Water is low"),
+    ("w5_water_missing", "set", LEVEL_BAD, "Water is low"),
+    ("ctw3_filter_warn", "set", LEVEL_WARN, "Replace the filter"),
+    ("w5_filter_warn", "set", LEVEL_WARN, "Replace the filter"),
+    ("ctw3_low_battery", "set", LEVEL_WARN, "Battery is low"),
+    ("ctw3_breakdown", "set", LEVEL_BAD, "Fountain reports a breakdown"),
+    ("w5_breakdown", "set", LEVEL_BAD, "Fountain reports a breakdown"),
 )
 
 #: The actions a card offers per category, most useful first. The first two that the
