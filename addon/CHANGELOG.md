@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.75.0
+
+- Settings > Connection now has the device broker's TLS switch and port. They are saved at once and used the next time LocalPaw starts, and the page says when a saved value is still waiting for a restart (LPW-232).
+- **Notifications: ntfy and Home Assistant channels, a settings API and Send test (LPW-235).** A message can now go to an ntfy topic (priority follows severity, optional token) or to Home Assistant, as a persistent notification that updates instead of stacking or through a `notify.<service>` you name (only as the add-on, with the Home Assistant API access it already asks for). `GET`/`PUT /api/notifications` read and change the channels and the rules (which kinds, which devices, tell me when it clears) and `POST /api/notifications/test` sends a test through one channel. A destination's address and token are accepted but never returned or logged. The panel screen follows (LPW-236).
+- **Notifications screen in the panel (LPW-236).** Settings > Notifications adds, edits, removes and tests the places messages go (webhook, ntfy, Home Assistant) and chooses which conditions you hear about and whether a clearing is announced too. An address or token you saved is never shown again; leave the field blank to keep it. Nothing is sent until you add a destination.
+- **PetKit notifications (LPW-237).** PetKit devices and their Bluetooth accessories now feed the notification layer: a full waste bin, an empty hopper, low water, a filter to replace, a low battery, low liquid, and a device that has gone quiet, judged by the same rules as the device cards so a card and a message never disagree. Nothing is sent until you add a destination in Settings > Notifications. A full waste bin and a jammed food door are now on by default, as ADR-0019 says.
+- **Home Assistant Bluetooth route says when Home Assistant is not ready (LPW-234).** A 502, 503 or 504 while Home Assistant restarts now reads "Home Assistant is not ready (it is starting or restarting)" and is retried on the next reading, instead of a raw handshake error.
+
 ## 3.74.0
 
 - Settings > Connection now has the Home Assistant broker address, port, user and password. Saving reconnects at once, the password is never shown again, and Reset goes back to the add-on options (LPW-232).
