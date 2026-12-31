@@ -41,7 +41,8 @@ one printed on the box). `post` is the device speaking, `sub` is the server spea
 | `event` | events and state pushes | the reply to an event |
 | `service` | the reply to a command | commands |
 | `ntp` | `NTP` time request | the time answer (`NTP`, `NTP_SYNC`) |
-| `config`, `system`, `ota` | seen on some models | not used |
+| `system` | `BINDING`, and the replies to the collar commands | the reply to `BINDING` |
+| `config`, `ota` | seen on some models | not used |
 
 | Device | Serial prefix | MQTT model |
 |---|---|---|
@@ -299,6 +300,30 @@ broker, no cloud). The commands were captured from the Petlibro app's own pairin
 - A collar another pet already holds is refused before anything is paired; the tag is linked to the chosen pet (as a `petlibro` link) only
   after the feeder confirmed, and only if the pet still exists and no other pet took the tag meanwhile.
 - `DEL_RFID_SERVICE` was seen in the capture only and is not sent: pairing a new tag already stops the old one working.
+
+## The container on the fountain's scale
+
+A Dockstream's scale weighs the container along with the water. `reported` (Petlibro Local, one owner each): container off
+reads 0, container on and empty reads about 599 g on a 2.5 L Dockstream (PLWF105), 620 g on a Dockstream 2 (PLWF106) and
+**711 g on the RFID fountain (PLWF305, issue #54)**. LocalPaw takes the model's figure off by default (600 for the first two,
+711 for the RFID fountain, nothing for a model nobody has measured), and the owner's Empty container weight setting wins. The
+RFID fountain reports no low-water level of its own, so its default is 500 g of water left.
+
+## BINDING (registration)
+
+`reported`, not seen on a device here: from Petlibro Local v2026.12.7 (PR #55, adbsmith's capture of an RFID fountain,
+firmware 1.0.21), and from rgnv for camera feeders. A device registers itself on `system/post` the first time it
+connects after its Wi-Fi was set up:
+
+```json
+{"cmd":"BINDING","msgId":"..","memberId":1,"type":2,"pid":"PLWF305","mac":"..","hardwareVersion":"1.0.0","softwareVersion":"1.0.21","ts":..}
+```
+
+`memberId` is the owner's Petlibro account number (or whatever number the device was set up with): it is not kept and
+not logged. LocalPaw answers on `system/sub` with `{"cmd":"BINDING","msgId":"<same>","code":0}`. Without an answer the
+fountain hung up after 20 seconds and went back to setup mode, and camera-feeder firmware 3.1.49 and later is reported to
+wait for it before it sends `DEVICE_START_EVENT`. A message that already carries a `code` is an answer and is not answered;
+a Luma is status only and is told nothing.
 
 ## Putting a device on Wi-Fi without the app (LPW-240), early beta
 

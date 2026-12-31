@@ -174,6 +174,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
                              pet_registry=pet_registry, ha_publisher=ha_publisher,
                              direct_ble=services.direct_ble,
                              petlibro=services.petlibro,
+                             notifier=services.notifier,
+                             ble_settings=services.app.get("ble_settings"),
                              auth=_panel_auth(config, bool(services.ha_addon and os.environ.get("SUPERVISOR_TOKEN"))))
     # The panel asks the sidecar for each device's RTSP URL. Set here rather
     # than passed to `create_panel_app`, so every test that builds a panel
