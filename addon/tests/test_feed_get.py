@@ -407,3 +407,21 @@ async def test_d4h_stored_a_is_served_as_stored_not_scaled_again():
     assert [i["a"] for i in res["schedule"][0]["it"]] == [10] * 6
     assert all(e["a"] == 10 for e in res["latest"])
     assert len(res["latest"]) > 5
+
+
+@pytest.mark.parametrize("t", [68400, 68418, 0, 86399])
+def test_a_latest_entry_names_the_second_of_its_item_and_counts_down_to_that_same_second(warsaw_tz, t):
+    """localkit 1.3.0 (PR #69): a schedule item at HH:MM:18 with a countdown cut to HH:MM:00 made a
+    D4SH fire, find no item at that second and answer err_code 10 with nothing dispensed. Ours
+    builds the id and the countdown from the same `t`, so they cannot drift; this pins it, for a
+    whole minute and for a second the panel's raw editor could still store."""
+    now = time.mktime((2026, 12, 23, 6, 0, 0, 0, 0, -1))
+    feed = {"schedule": [{"re": "1,2,3,4,5,6,7",
+                          "it": [{"id": f"n_{t}", "t": t, "a1": 1, "a2": 0}]}], "v": 2}
+    today = [e for e in _build_latest(feed, now) if e["id"].startswith("s_20261223_")]
+    assert len(today) <= 1
+    if t > 6 * 3600:
+        (entry,) = today
+        midnight = time.mktime((2026, 12, 23, 0, 0, 0, 0, 0, -1))
+        assert entry["id"] == f"s_20261223_{t}"
+        assert midnight + t - now - 1 < entry["t"] <= midnight + t - now
