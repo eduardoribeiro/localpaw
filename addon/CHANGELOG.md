@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.80.0
+
+- **An opt-in estimate of what a D4 ate and what is in its bowl (LPW-250).** A D4 has no scale and sends no eating event, so this measures nothing: it is your assumption turned into a number. Switch on **Estimate Eaten Food**, set **Assumed Eating Delay** (5 to 480 minutes, default 60), and food a feed dispensed is counted as eaten that long after the feed and as in the bowl until then, in the **Estimated Eaten Today** and **Estimated Bowl Remaining** sensors (grams, using your Grams Per Portion). Press **Bowl Cleaned** when you empty the bowl: what was assumed still in it is discarded, not counted as eaten. Off by default, D4 only, refreshed with each state report. Not checked against anything, because the D4 has no app record and no eating signal.
+
 ## 3.79.0
 
 - **A D4 counts what it dispensed in portions, and in grams you set (LPW-250).** A D4 reports `real_amount` in tenths of a portion (a one-portion meal comes back 10; the signup's `factor: 10` is the divisor), so "Total Dispensed (g)" was right only for a 10 g portion. New **Portions Today** sensor and **Grams Per Portion** control (default 10, the PetKit app's figure, 1 to 30 in 0.5 steps); Total Dispensed now reads portions times that figure and follows a change at once. D4 only; the other feeders are untouched. Reported on one D4. Estimated eaten and bowl-remaining are not part of this: the D4 sends no eating event.
