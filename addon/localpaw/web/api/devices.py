@@ -31,7 +31,7 @@ from localpaw.media.go2rtc import stream_urls_with_rtsp
 from localpaw.mqtt.broker import delivery_view
 from localpaw.utils.coerce import to_float
 from localpaw.utils.timeutil import offset_hours_for_locale
-from localpaw.utils.const import device_display_name
+from localpaw.utils.const import DEVICE_TYPES_FEEDER_DUAL, device_display_name
 from localpaw.utils.dicts import dig_path
 from localpaw.web.api._common import (
     _deliver, _device_log_reason, _device_or_404, _json_body,
@@ -185,6 +185,8 @@ def _device_summary(d: Device, ble_registry: BLERegistry | None, hub: EventHub,
         "ble_relay": relay_capability(d),
         "is_camera": d.is_camera,
         "is_feeder": d.is_feeder,
+        # Two hoppers (D4S, D4SH): the panel offers a second amount only to these.
+        "is_dual_feeder": d.device_type.lower() in DEVICE_TYPES_FEEDER_DUAL,
         "supports_ai": d.supports_ai,
         "pk": d.mqtt_product_key,
         "dn": d.mqtt_device_name,
