@@ -28,6 +28,8 @@ ever taken, its licence moves into this file first.
 - What is adapted (LPW-246): the camera watchdog keep-alive in `addon/localpaw/patchers/common.py` (`CAMERA_FEEDER_BLOCK`:
   the shell loop and the 12468 (0x30b4) counter offset, and the rule to give it only to the model it was measured on). Reported
   there on a W7H at firmware 456 (upstream issue #79). Not run here.
+- Also followed (LPW-248): a failed go2rtc stream probe is retried after 45 s instead of being trusted for 10 minutes
+  (`addon/localpaw/media/go2rtc.py::PROBE_RETRY_SECONDS`). Its `logSwitch` seeding for fountains is deliberately not adopted.
 
 ## petlibro-local (Petlibro support)
 
