@@ -1087,7 +1087,7 @@ onAction('add-deferred', async el => {
   const date = form.querySelector('[data-field="date"]').value;
   const time = form.querySelector('[data-field="time"]').value;
   const a1 = parseInt(form.querySelector('[data-field="a1"]').value) || 0;
-  const a2 = parseInt(form.querySelector('[data-field="a2"]').value) || 0;
+  const a2 = parseInt(form.querySelector('[data-field="a2"]')?.value) || 0;
   if (!date || !time) {
     toast('Pick a date and time');
     return;
@@ -1633,6 +1633,10 @@ function soundsBlock(d) {
   );
 }
 
+function isDualFeeder(id) {
+  return !!DEVICES.find(x => String(x.id) === String(id))?.is_dual_feeder;
+}
+
 function deferredList(id) {
   const items = DEFERRED.get(String(id));
   if (!items) return '<p class="sub">Loading…</p>';
@@ -1642,10 +1646,12 @@ function deferredList(id) {
     .map(x => {
       const dt = new Date(x.fire_at * 1000);
       const when = `${dt.toLocaleDateString()} ${fmtClock(x.fire_at)}`;
-      const amounts = [x.a1 != null || x.a2 != null ? [x.a1, x.a2] : [x.a]]
+      const dual = isDualFeeder(id);
+      // A single hopper has no second amount to show, even though the stored feed carries an `a2` of 0.
+      const amounts = [x.a1 != null || x.a2 != null ? (dual ? [x.a1, x.a2] : [x.a1]) : [x.a]]
         .flat()
         .map(Number)
-        .map((n, i, all) => (all.length > 1 ? `Hopper ${i + 1}: ${n || 0}` : `Amount: ${n || 0}`))
+        .map((n, i, all) => (all.length > 1 ? `Hopper ${i + 1}: ${n || 0}` : `Portions: ${n || 0}`))
         .join(' · ');
       return `<li>${outlineIcon('pause')}<div class="od-fill"><b>${esc(when)}</b><div class="xs mut">${esc(amounts)}</div></div>
         <button type="button" class="act" data-action="delete-deferred" data-id="${esc(id)}" data-fid="${esc(x.id)}">Cancel</button></li>`;
@@ -1654,6 +1660,7 @@ function deferredList(id) {
 }
 function deferredBlock(d) {
   if (!d.is_feeder) return '';
+  const dual = !!d.is_dual_feeder;
   return block(
     d.id,
     'Deferred feeds',
@@ -1661,8 +1668,8 @@ function deferredBlock(d) {
     <div class="setrow-form" id="deferred-form-${esc(d.id)}">
       <label>Date <input type="date" data-field="date"></label>
       <label>Time <input type="time" data-field="time"></label>
-      <label>Hopper 1 <input type="number" data-field="a1" min="0" max="20" value="1"></label>
-      <label>Hopper 2 <input type="number" data-field="a2" min="0" max="20" value="0"></label>
+      <label>${dual ? 'Hopper 1' : 'Portions'} <input type="number" data-field="a1" min="0" max="20" value="1"></label>
+      ${dual ? '<label>Hopper 2 <input type="number" data-field="a2" min="0" max="20" value="0"></label>' : ''}
       <button type="button" class="act" data-action="add-deferred" data-id="${esc(d.id)}">${icon('plus')}Schedule a feed</button>
     </div>`,
     { sub: 'One-off feeds for a date and time. Cancel one to stop it being sent.' },

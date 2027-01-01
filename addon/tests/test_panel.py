@@ -1979,3 +1979,17 @@ async def test_raw_start_action_5_still_reaches_a_litter_box():
         assert reg.get(1).command_queue
     finally:
         await c.close()
+
+
+async def test_only_a_two_hopper_feeder_is_flagged_dual_so_the_panel_offers_one_amount_to_the_rest():
+    """LPW-253: the one-off 'Schedule a feed' row showed Hopper 2 on a single-hopper D4."""
+    app, reg, _hub = _panel()
+    for pid, dtype in ((1, "d4"), (2, "d4h"), (3, "d4s"), (4, "d4sh"), (5, "t4")):
+        reg.get_or_create(petkit_id=pid, device_type=dtype, serial_number=f"SN{pid}")
+    c = await _mk_client(app)
+    try:
+        cards = {x["id"]: x for x in await (await c.get("/api/devices")).json()}
+        assert {i: cards[i]["is_dual_feeder"] for i in cards} == {
+            1: False, 2: False, 3: True, 4: True, 5: False}
+    finally:
+        await c.close()
