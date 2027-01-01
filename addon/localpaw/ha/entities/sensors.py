@@ -328,6 +328,21 @@ FEEDER_NEXT_GEN_SENSORS = [
               entity_category="diagnostic"),
 ]
 
+#: What a D4 (the ESP32 single-hopper feeder) reports beyond the family list, from a 200 h capture of
+#: one at firmware 1.255. `Uptime` and `DC Voltage` reuse the keys the other families publish.
+FEEDER_D4_SENSORS = [
+    EntityDef(component="sensor", key="total_time", name="Uptime",
+              value_path="state.totalTime", unit="s", device_class="duration",
+              icon="mdi:timer", entity_category="diagnostic"),
+    EntityDef(component="sensor", key="dc_millivolts", name="DC Voltage",
+              value_path="state.DCV", unit="mV", device_class="voltage",
+              entity_category="diagnostic"),
+    # `other.cntd`, seconds to the next scheduled meal (state_parsers._extract_d4_countdown).
+    EntityDef(component="sensor", key="next_meal_in", name="Next Meal In",
+              value_path="state.nextMealIn", unit="s", device_class="duration",
+              icon="mdi:timer-sand"),
+]
+
 FEEDER_NEXT_GEN_HALL_SENSORS = [
     EntityDef(component="binary_sensor", key="hall_left", name="Hall: Left",
               value_path="state.left_hall", icon="mdi:electric-switch",
