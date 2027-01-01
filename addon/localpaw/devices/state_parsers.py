@@ -160,6 +160,31 @@ def _extract_feeder_next_gen(body: dict[str, Any], state: dict[str, Any],
     _extract_sensor_block(body, state, FEEDER_HALLS)
 
 
+_D4_COUNTDOWN = re.compile(r"\bcntd:(\d+)")
+#: A week: the longest a repeating schedule can be away from its next meal. Anything larger is
+#: not a countdown we understand, and is left out rather than published.
+_D4_COUNTDOWN_MAX = 7 * 24 * 3600
+
+
+def _extract_d4_countdown(body: dict[str, Any], state: dict[str, Any], device_type: str) -> None:
+    """A D4's seconds until its next scheduled meal, from `other`'s `cntd:`.
+
+    The D4 has no `feedState`, but every report carries a free-text `other` with a
+    `cntd:` counter. Over a 200 h capture of one D4 (fw 1.255, 1071 reports) it fell one
+    second per second and reached zero within a minute of the 21:00 and the 09:00 meal on
+    its schedule. Reported, not confirmed on other firmware. The rest of `other` (`inff`,
+    `rpts`, `wlp`, ...) has no known meaning and is left alone.
+    """
+    if device_type.lower() != "d4":
+        return
+    other = body.get("other")
+    if not isinstance(other, str):
+        return
+    m = _D4_COUNTDOWN.search(other)
+    if m and int(m.group(1)) <= _D4_COUNTDOWN_MAX:
+        state["nextMealIn"] = int(m.group(1))
+
+
 def _extract_d4s_status(body: dict[str, Any], state: dict[str, Any], device_type: str) -> None:
     """Interpret the D4S's reported activity and per-hopper readings.
 
@@ -518,6 +543,7 @@ def _parse_feeder(body: dict[str, Any], device_type: str = "") -> dict[str, Any]
     state: dict[str, Any] = {}
     _extract_d4s_status(body, state, device_type)
     _extract_d4_food(body, state, device_type)
+    _extract_d4_countdown(body, state, device_type)
     # Only when the device actually said so. A real D4SH report (issue #2, both
     # transports) carries no `workState` at all, so a `, 0)` default would
     # publish a Device Status of 0 the device never sent -- the same trap the

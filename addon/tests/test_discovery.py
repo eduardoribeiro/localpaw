@@ -275,3 +275,12 @@ def test_d4_food_low_reads_the_derived_flag_not_the_raw_food_key():
     # an unmeasured D4H keeps the family reading
     other = Device(device_type="d4h", petkit_id=2, serial_number="SN2")
     assert next(e for e, _ in _build_all(other) if e.key == "food_low").value_path == "state.food"
+
+
+def test_a_d4_publishes_its_uptime_dc_voltage_and_next_meal_and_the_other_feeders_do_not_gain_them():
+    from localpaw.ha.categories import CATEGORY_SPECS
+    spec = CATEGORY_SPECS["feeder"]
+    d4 = {e.key for e in spec.entities_for(False, "d4")}
+    assert {"total_time", "dc_millivolts", "next_meal_in"} <= d4
+    assert "next_meal_in" not in {e.key for e in spec.entities_for(False, "d4h")}
+    assert "next_meal_in" not in {e.key for e in spec.entities_for(False, "d4s")}

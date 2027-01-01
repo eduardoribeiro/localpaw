@@ -435,3 +435,22 @@ def test_the_d4_food_reading_is_never_guessed():
     # only the D4: a D4H has never reported, and a D4S says it with food1/food2
     assert "foodLow" not in parse_state_report("d4h", {"food": 0})
     assert parse_state_report("d4s", {"food1": 2, "food2": 2})["foodLow"] is False
+
+
+@pytest.mark.parametrize("other,expected", [
+    ("heap:97136,res:1,cntd:20356,rpts=2", 20356),
+    ("cntd:0", 0),
+    ("heap:1,cntd:999999999", None),   # not a countdown we understand
+    ("heap:1,rpts=2", None),           # no counter
+    ("cntd:abc", None),
+])
+def test_a_d4_reports_its_seconds_to_the_next_meal_in_other(other, expected):
+    state = parse_state_report("d4", {"food": 1, "other": other})
+    assert state.get("nextMealIn") == expected
+
+
+def test_only_a_d4_reads_the_countdown_and_a_non_string_other_is_ignored():
+    for model in ("d4h", "d4s", "d4sh", "feeder"):
+        assert "nextMealIn" not in parse_state_report(model, {"other": "cntd:60"})
+    assert "nextMealIn" not in parse_state_report("d4", {"other": {"cntd": 60}})
+    assert "nextMealIn" not in parse_state_report("d4", {"other": None})
