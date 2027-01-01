@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.78.0
+
+- **A D4 shows its uptime, DC voltage and the time to its next meal (LPW-249).** From a 200 h capture of a D4 (firmware 1.255): `runtime` and `DCV` were already in its state but had no entity, and its free-text `other` field carries `cntd:`, a countdown in seconds that lands on the next scheduled meal. Three new diagnostic-style sensors for the D4 only (Uptime, DC Voltage, Next Meal In). Reported on one device; the rest of `other` is not interpreted.
+
 ## 3.77.0
 
 - **Pick the Home Assistant notify service from a list (LPW-245).** Setup > Notifications > Home Assistant now offers the `notify` services your Home Assistant has (your phones and other targets) as you type, instead of making you remember `mobile_app_phone`. A name that is not listed can still be typed, and outside the add-on the field stays a plain text box.
