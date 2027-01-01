@@ -5,7 +5,7 @@ import pytest
 from localpaw.ha.categories import get_entities_for_device
 from localpaw.ha.commands import _coerce_number, _coerce_switch, handle_ha_command
 from localpaw.devices.base import Refused
-from localpaw.manufacturers.petkit.commands import ALL_ACTIONS
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS, LOCAL_ONLY_ACTIONS
 
 
 def _settable_index(device):
@@ -337,7 +337,8 @@ def test_every_button_maps_to_an_action():
         d = Device(device_type=dtype, petkit_id=99, serial_number="X")
         for e in get_entities_for_device(d):
             if e.component == "button":
-                assert e.key in ALL_ACTIONS, f"{dtype}: button '{e.key}' has no action"
+                assert e.key in ALL_ACTIONS or e.key in LOCAL_ONLY_ACTIONS, \
+                    f"{dtype}: button '{e.key}' has no action"
 
 
 def test_capability_switch_writes_config_not_settings_and_pushes_nothing():

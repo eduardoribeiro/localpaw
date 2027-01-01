@@ -25,7 +25,7 @@ from localpaw.events import codes
 from localpaw.ha.categories import get_entities_for_device
 from localpaw.ha.commands import handle_ha_command
 from localpaw.devices.base import Refused
-from localpaw.manufacturers.petkit.commands import ALL_ACTIONS, LOCAL_DEFAULTS
+from localpaw.manufacturers.petkit.commands import ALL_ACTIONS, LOCAL_DEFAULTS, LOCAL_ONLY_ACTIONS
 from localpaw.manufacturers.petkit.timezone_sync import push_timezone
 from localpaw.media.go2rtc import stream_urls_with_rtsp
 from localpaw.mqtt.broker import delivery_view
@@ -112,7 +112,7 @@ ACTION_GROUPS = {
     "pause": "Cycle", "resume": "Cycle", "reset": "Cycle",
     "maintenance_start": "Maintenance", "maintenance_stop": "Maintenance",
     "finish_litter_calibration": "Maintenance", "reset_n50": "Maintenance", "reset_n60": "Maintenance",
-    "food_replenished": "Consumables", "reset_desiccant": "Consumables", "reset_filter": "Consumables",
+    "food_replenished": "Consumables", "clean_bowl": "Consumables", "reset_desiccant": "Consumables", "reset_filter": "Consumables",
     "light": "Device", "power_on": "Device", "power_off": "Device",
 }
 ACTION_GROUP_ORDER = ("Cleaning", "Feeding", "Pump", "Cycle", "Maintenance", "Consumables", "Device", "Other")
@@ -125,7 +125,7 @@ ACTION_ICONS = {
     "play_sound": "volume", "pause_fountain": "pause", "resume_fountain": "play",
     "fountain_reset_circulation_pump": "refresh", "pause": "pause", "resume": "play", "reset": "stop",
     "maintenance_start": "tune", "maintenance_stop": "stop", "finish_litter_calibration": "check",
-    "reset_n50": "refresh", "reset_n60": "refresh", "food_replenished": "bowl",
+    "reset_n50": "refresh", "reset_n60": "refresh", "food_replenished": "bowl", "clean_bowl": "bowl",
     "reset_desiccant": "refresh", "reset_filter": "refresh", "light": "bulb", "power_on": "power",
     "power_off": "power",
 }
@@ -349,7 +349,8 @@ async def api_device_detail(request: web.Request) -> web.Response:
               "prompt": ACTION_PROMPTS.get(e.key),
               "group": ACTION_GROUPS.get(e.key, "Other"),
               "icon": ACTION_ICONS.get(e.key, "tune")}
-             for e in entities if e.component == "button" and e.key in ALL_ACTIONS),
+             for e in entities
+             if e.component == "button" and (e.key in ALL_ACTIONS or e.key in LOCAL_ONLY_ACTIONS)),
             key=lambda a: (ACTION_GROUP_ORDER.index(a["group"]), a["destructive"])),
         # The sidecars, so rendering one device costs one request. With a panel
         # per device refreshing on every WebSocket tick, four requests each was
@@ -417,7 +418,7 @@ async def api_send_command(request: web.Request) -> web.Response:
 
     if action:
         fn = ALL_ACTIONS.get(action)
-        if not fn:
+        if not fn and action not in LOCAL_ONLY_ACTIONS:
             return web.json_response({"error": f"unknown action {action}"}, status=400)
         # A named action and a `button` entity of the same key are the SAME
         # press and must have the same side effects. `handle_ha_command` is
@@ -437,6 +438,8 @@ async def api_send_command(request: web.Request) -> web.Response:
             # (upstream PR #39). A W7H runs only the jobs its own buttons name.
             return web.json_response(
                 {"error": f"{action} is not an action this device has"}, status=400)
+        if ent is None and fn is None:
+            return web.json_response({"error": f"{action} is not an action this device has"}, status=400)
         if ent is None:
             try:
                 suffix, envelope = fn(d)
@@ -449,6 +452,9 @@ async def api_send_command(request: web.Request) -> web.Response:
                 return web.json_response({"error": str(exc)}, status=400)
             reg.save()
             if result is None:
+                ha_publisher = request.app.get("ha_publisher")
+                if ha_publisher is not None:  # a local action has no device echo to trigger a publish
+                    await ha_publisher.publish_state(d)
                 hub.record_command(d.petkit_id, "local", action)
                 return web.json_response({"ok": True, "delivered": "local", "action": action})
             suffix, envelope = result

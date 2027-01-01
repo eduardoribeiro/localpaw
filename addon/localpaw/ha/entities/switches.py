@@ -321,6 +321,14 @@ PURIFIER_SWITCHES = [
 #: hold different food. When one reads empty and the other does not, that hopper's portions in
 #: every meal go to the other (`http/handlers/feed.py::hopper_redirect`); the stored schedule is
 #: untouched, so refilling restores it.
+#: A D4 only. `local.`, no device command. Off by default: it publishes an ESTIMATE, not a reading
+#: (`devices/bowl_estimate.py`).
+FEEDER_D4_SWITCHES = [
+    EntityDef(component="switch", key="eat_estimate", name="Estimate Eaten Food",
+              value_path="local.eatEstimate", icon="mdi:calculator-variant",
+              entity_category="config"),
+]
+
 FEEDER_DUAL_SWITCHES = [
     EntityDef(component="switch", key="hopper_fallback", name="Use Other Hopper When Empty",
               value_path="local.hopperFallback", icon="mdi:swap-horizontal",

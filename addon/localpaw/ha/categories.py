@@ -25,7 +25,7 @@ from localpaw.devices.base import Device
 from localpaw.events import codes
 from localpaw.ha.discovery import EntityDef
 from localpaw.ha.entities.buttons import (
-    FEEDER_BUTTONS, FEEDER_CAMERA_BUTTONS, FEEDER_DUAL_BUTTONS,
+    FEEDER_BUTTONS, FEEDER_CAMERA_BUTTONS, FEEDER_D4_BUTTONS, FEEDER_DUAL_BUTTONS,
     FOUNTAIN_BUTTONS, FOUNTAIN_W7H_BUTTONS, FOUNTAIN_W7H_RETIRED_BUTTONS,
     LITTER_BUTTONS, LITTER_CAMERA_BUTTONS, LITTER_T4_BUTTONS, LITTER_T6_BUTTONS,
 )
@@ -53,7 +53,7 @@ from localpaw.ha.entities.sensors import (
 )
 from localpaw.ha.entities.switches import (
     CAPABILITY_SWITCHES,
-    FEEDER_CAMERA_SWITCHES, FEEDER_DUAL_SWITCHES, FEEDER_SWITCHES,
+    FEEDER_CAMERA_SWITCHES, FEEDER_D4_SWITCHES, FEEDER_DUAL_SWITCHES, FEEDER_SWITCHES,
     FOUNTAIN_SWITCHES, FOUNTAIN_W7H_CAMERA_SWITCHES, FOUNTAIN_W7H_SWITCHES,
     LITTER_CAMERA_SWITCHES, LITTER_SWITCHES,
     PURIFIER_SWITCHES,
@@ -252,7 +252,7 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
             # `food1`/`food2`), like the dual buttons/numbers beside it. The D4H
             # side is GUESSED — no D4H has been captured; it bets on singular
             # `food`, not the D4SH's `food1`. See FEEDER_SINGLE_HOPPER_SENSORS.
-            ("d4", (*FEEDER_D4_SENSORS, *FEEDER_D4_NUMBERS)),
+            ("d4", (*FEEDER_D4_SENSORS, *FEEDER_D4_NUMBERS, *FEEDER_D4_SWITCHES, *FEEDER_D4_BUTTONS)),
             ("d4h", (*FEEDER_NEXT_GEN_SENSORS, *FEEDER_SINGLE_HOPPER_SENSORS,
                      *FEEDER_NEXT_GEN_HALL_SENSORS)),
             ("d4sh", (*FEEDER_NEXT_GEN_SENSORS, *FEEDER_DUAL_HOPPER_SENSORS,

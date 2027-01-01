@@ -28,6 +28,8 @@ RUNTIME_DERIVED = {
     "lastClean", "lastVisit", "lastFeed", "petWeight",
     # devices/dispensed.py::apply_dispensed, from the running feed total
     "dispensedPortions", "dispensedGrams",
+    # devices/bowl_estimate.py::apply_bowl_estimate, an opt-in estimate computed at publish
+    "estimatedEatenGrams", "estimatedBowlGrams",
     "lastDeepClean", "lastDeepCleanResult",
     # ha/publisher.py::publish_media_ready, when the media pipeline files a clip
     "lastClipPath",

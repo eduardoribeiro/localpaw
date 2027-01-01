@@ -71,6 +71,11 @@ FEEDER_BUTTONS = [
     EntityDef(component="button", key="food_replenished", name="Food Replenished", icon="mdi:food-apple"),
 ]
 
+#: A D4 only, and local: the owner emptied and washed the bowl, so food assumed still in it is gone.
+FEEDER_D4_BUTTONS = [
+    EntityDef(component="button", key="clean_bowl", name="Bowl Cleaned", icon="mdi:bowl-outline"),
+]
+
 #: Camera feeder buttons. `play_sound` plays the currently selected custom
 #: sound on the device; the sound must be uploaded and selected first (see
 #: `ha/entities/numbers.py::FEEDER_CAMERA_NUMBERS` for `selectedSound`).
