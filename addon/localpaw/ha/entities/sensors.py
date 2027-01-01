@@ -337,6 +337,11 @@ FEEDER_D4_SENSORS = [
     EntityDef(component="sensor", key="dc_millivolts", name="DC Voltage",
               value_path="state.DCV", unit="mV", device_class="voltage",
               entity_category="diagnostic"),
+    # Tenths of a portion in the device's own `real_amount`, turned into portions by the firmware's
+    # `factor` (`devices/dispensed.py`). Resets with the device's day, like Times Dispensed.
+    EntityDef(component="sensor", key="portions_today", name="Portions Today",
+              value_path="state.dispensedPortions", unit="portions", icon="mdi:counter",
+              state_class="total_increasing"),
     # `other.cntd`, seconds to the next scheduled meal (state_parsers._extract_d4_countdown).
     EntityDef(component="sensor", key="next_meal_in", name="Next Meal In",
               value_path="state.nextMealIn", unit="s", device_class="duration",

@@ -23,6 +23,7 @@ import logging
 import time
 
 from localpaw.devices.base import Device, Refused
+from localpaw.devices.dispensed import apply_dispensed
 from localpaw.devices.state_parsers import record_consumable_reset
 from localpaw.ha.discovery import EntityDef
 from localpaw.http.handlers.feed import _build_latest as _feed_latest
@@ -268,6 +269,8 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         device.config.setdefault("local", {})[field] = value
         log.info("Local %s=%s for device %d (no device command)",
                  field, value, device.petkit_id)
+        if field == "gramsPerPortion":
+            apply_dispensed(device)  # the grams shown follow the new figure straight away
         if field == "hopperFallback":
             # The schedule the device holds was built under the old setting: have it fetch again.
             device.command_queue.append({"msgType": 1, "payload": {"feed_get": "1"},
