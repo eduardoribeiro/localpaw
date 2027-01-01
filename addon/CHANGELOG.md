@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.79.0
+
+- **A D4 counts what it dispensed in portions, and in grams you set (LPW-250).** A D4 reports `real_amount` in tenths of a portion (a one-portion meal comes back 10; the signup's `factor: 10` is the divisor), so "Total Dispensed (g)" was right only for a 10 g portion. New **Portions Today** sensor and **Grams Per Portion** control (default 10, the PetKit app's figure, 1 to 30 in 0.5 steps); Total Dispensed now reads portions times that figure and follows a change at once. D4 only; the other feeders are untouched. Reported on one D4. Estimated eaten and bowl-remaining are not part of this: the D4 sends no eating event.
+- **A single-hopper feeder's "Schedule a feed" offers one amount (LPW-253).** The one-off feed row and the list of waiting feeds always showed Hopper 1 and Hopper 2, even on a Fresh Element Solo or a D4H, which have one hopper. Only the two-hopper models (D4S, D4SH) show both now; the others get a single Portions field.
+
 ## 3.78.0
 
 - **A D4 shows its uptime, DC voltage and the time to its next meal (LPW-249).** From a 200 h capture of a D4 (firmware 1.255): `runtime` and `DCV` were already in its state but had no entity, and its free-text `other` field carries `cntd:`, a countdown in seconds that lands on the next scheduled meal. Three new diagnostic-style sensors for the D4 only (Uptime, DC Voltage, Next Meal In). Reported on one device; the rest of `other` is not interpreted.
