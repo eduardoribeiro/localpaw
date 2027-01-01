@@ -34,7 +34,7 @@ from localpaw.ha.entities.events import (
     FEEDER_EVENTS, FOUNTAIN_W7H_EVENTS, LITTER_EVENTS,
 )
 from localpaw.ha.entities.numbers import (
-    FEEDER_CAMERA_NUMBERS, FEEDER_DUAL_NUMBERS, FEEDER_NUMBERS,
+    FEEDER_CAMERA_NUMBERS, FEEDER_D4_NUMBERS, FEEDER_DUAL_NUMBERS, FEEDER_NUMBERS,
     FOUNTAIN_NUMBERS, FOUNTAIN_W7H_NUMBERS,
     LITTER_CAMERA_NUMBERS, LITTER_NUMBERS,
 )
@@ -252,7 +252,7 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
             # `food1`/`food2`), like the dual buttons/numbers beside it. The D4H
             # side is GUESSED — no D4H has been captured; it bets on singular
             # `food`, not the D4SH's `food1`. See FEEDER_SINGLE_HOPPER_SENSORS.
-            ("d4", FEEDER_D4_SENSORS),
+            ("d4", (*FEEDER_D4_SENSORS, *FEEDER_D4_NUMBERS)),
             ("d4h", (*FEEDER_NEXT_GEN_SENSORS, *FEEDER_SINGLE_HOPPER_SENSORS,
                      *FEEDER_NEXT_GEN_HALL_SENSORS)),
             ("d4sh", (*FEEDER_NEXT_GEN_SENSORS, *FEEDER_DUAL_HOPPER_SENSORS,
@@ -431,6 +431,9 @@ def get_entities_for_device(device: Device) -> list[EntityDef]:
         # `food` is 1 with food in the hopper on a D4 (LPW-244), so "low" is derived by the parser, never read raw.
         entities = [replace(e, value_path="state.foodLow", unknown_if_missing=True)
                     if e.key == "food_low" else e for e in entities]
+        # `real_amount` is tenths of a portion, so grams come from the owner's grams-per-portion (LPW-250).
+        entities = [replace(e, value_path="state.dispensedGrams", unknown_if_missing=True)
+                    if e.key == "total_dispensed" else e for e in entities]
     elif device.device_type.lower() == "d4s":
         entities = [replace(e, value_path="state.feederActivity") if e.key == "device_status"
                     else replace(e, value_path="state.foodLow", unknown_if_missing=True)

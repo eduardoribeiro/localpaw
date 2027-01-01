@@ -26,6 +26,8 @@ from localpaw.utils.const import DEVICE_TYPES_ALL
 RUNTIME_DERIVED = {
     # events/normalize.py::apply_derived_state, from a completed event
     "lastClean", "lastVisit", "lastFeed", "petWeight",
+    # devices/dispensed.py::apply_dispensed, from the running feed total
+    "dispensedPortions", "dispensedGrams",
     "lastDeepClean", "lastDeepCleanResult",
     # ha/publisher.py::publish_media_ready, when the media pipeline files a clip
     "lastClipPath",

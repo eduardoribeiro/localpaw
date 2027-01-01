@@ -64,6 +64,15 @@ FEEDER_DUAL_NUMBERS = [
               min_value=0, max_value=10, step=1),
 ]
 
+#: A D4's grams per portion. Kept here (`local.`, no device command): the feeder only counts portions,
+#: so this is the owner's own figure for their kibble and only turns a portion count into grams
+#: (`devices/dispensed.py`). 10 is the PetKit app's assumption; kibble runs from about 5 to 15 g.
+FEEDER_D4_NUMBERS = [
+    EntityDef(component="number", key="grams_per_portion", name="Grams Per Portion",
+              value_path="local.gramsPerPortion", unit="g", icon="mdi:scale",
+              min_value=1, max_value=30, step=0.5, entity_category="config"),
+]
+
 FEEDER_CAMERA_NUMBERS = [
     EntityDef(component="number", key="volume", name="Volume",
               value_path="settings.volume", icon="mdi:volume-high",
