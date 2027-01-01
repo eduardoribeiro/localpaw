@@ -71,6 +71,9 @@ FEEDER_D4_NUMBERS = [
     EntityDef(component="number", key="grams_per_portion", name="Grams Per Portion",
               value_path="local.gramsPerPortion", unit="g", icon="mdi:scale",
               min_value=1, max_value=30, step=0.5, entity_category="config"),
+    EntityDef(component="number", key="eat_delay", name="Assumed Eating Delay",
+              value_path="local.eatDelayMinutes", unit="min", icon="mdi:timer-sand",
+              min_value=5, max_value=480, step=5, entity_category="config"),
 ]
 
 FEEDER_CAMERA_NUMBERS = [

@@ -36,6 +36,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from localpaw.devices.bowl_estimate import apply_bowl_estimate, record_feed
 from localpaw.devices.dispensed import apply_dispensed
 from localpaw.devices.state_parsers import (apply_consumable_state,
                                                 normalize_property_params,
@@ -613,6 +614,9 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
         (to_float(totals.get("realAmountTotal"), 0) or 0) + max(amount, 0) - previous, 1)
     device.state["feedState"] = totals
     apply_dispensed(device)
+    if previous <= 0 and amount > 0:  # a new completion, not a retried report
+        record_feed(device, event_id, to_float(content.get("completed_at"), None) or time.time(), amount)
+    apply_bowl_estimate(device)
 
 
 def _now_iso() -> str:

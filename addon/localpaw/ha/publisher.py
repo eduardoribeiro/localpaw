@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from localpaw.devices import defaults
 from localpaw.devices.base import Device
+from localpaw.devices.bowl_estimate import apply_bowl_estimate
 from localpaw.devices.ble.relay_policy import write_blocked_reason
 from localpaw.devices.liveness import device_is_stale
 from localpaw.devices.registry import DeviceRegistry
@@ -673,6 +674,7 @@ class HAPublisher:
     until the next contact even though the date is sitting in config.
         """
         apply_consumable_state(device)
+        apply_bowl_estimate(device)  # a time-based figure: recomputed at publish, like the countdowns
         state = device.state or {}
         # Derived here for the same reason the consumable countdown is: it
         # depends on things no state report carries — the device's IP, whether it

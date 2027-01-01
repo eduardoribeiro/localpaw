@@ -342,6 +342,15 @@ FEEDER_D4_SENSORS = [
     EntityDef(component="sensor", key="portions_today", name="Portions Today",
               value_path="state.dispensedPortions", unit="portions", icon="mdi:counter",
               state_class="total_increasing"),
+    # ESTIMATES, and named so: the D4 has no scale and sends no eating event, so these are the owner's
+    # assumption (food is eaten `Assumed Eating Delay` minutes after a feed), not a reading. Unknown
+    # until the owner switches "Estimate Eaten Food" on (`devices/bowl_estimate.py`).
+    EntityDef(component="sensor", key="estimated_eaten", name="Estimated Eaten Today",
+              value_path="state.estimatedEatenGrams", unit="g", icon="mdi:food-drumstick",
+              unknown_if_missing=True),
+    EntityDef(component="sensor", key="estimated_bowl", name="Estimated Bowl Remaining",
+              value_path="state.estimatedBowlGrams", unit="g", icon="mdi:bowl-mix",
+              unknown_if_missing=True),
     # `other.cntd`, seconds to the next scheduled meal (state_parsers._extract_d4_countdown).
     EntityDef(component="sensor", key="next_meal_in", name="Next Meal In",
               value_path="state.nextMealIn", unit="s", device_class="duration",
