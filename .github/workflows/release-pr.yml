@@ -10,6 +10,13 @@ name: release-pr
 # write) is set. Without it the PR still works; it only changes version files and the changelog, which the tests of the
 # commit it is built on already cover. Needs "Allow GitHub Actions to create and approve pull requests" in the
 # repository's Actions settings.
+#
+# LPW-153. The version only becomes visible to Home Assistant when this PR is merged (config.yaml on main), and the image
+# for it used to be built only after that, so an update check in between failed with "manifest unknown". The jobs below
+# build the image for the version on release/next while the PR is still open and tag it X.Y.Z, and nothing else: no
+# `latest`, no `dev`, no git tag, no GitHub Release. Those stay with publish.yml on the merge, which rebuilds and
+# re-tags X.Y.Z from the exact merged commit, so what was pre-built only ever covers the gap. The build runs here, not
+# in a workflow on `push: release/next`, because a push made with the default token starts no other workflow.
 
 on:
   push:
@@ -19,6 +26,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  packages: write
 
 # Never two at once, and never drop a queued run: the last one sees the newest main.
 concurrency:
@@ -28,6 +36,11 @@ concurrency:
 jobs:
   release-pr:
     runs-on: ubuntu-latest
+    # What the image jobs build: the commit release/next now points at, and the version it carries. Empty when nothing
+    # is pending, and then they do not run.
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
     env:
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
     steps:
@@ -50,6 +63,7 @@ jobs:
             gh pr close "$n" --delete-branch --comment "No changelog fragment is pending on main, so there is nothing to release."
           done
       - name: Build the release on release/next
+        id: release
         if: steps.plan.outputs.pending == 'true'
         run: |
           set -eu
@@ -62,6 +76,8 @@ jobs:
           git commit -m "Release ${version}"
           # The branch is the bot's own and is rebuilt from main each time, so it is replaced, never merged.
           git push --force origin release/next
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python3 - "$version" > "$RUNNER_TEMP/body.md" <<'PY'
           import re, sys
           version = sys.argv[1]
@@ -76,3 +92,96 @@ jobs:
           else
             gh pr create --base main --head release/next --title "Release ${version}" --body-file "$RUNNER_TEMP/body.md"
           fi
+
+  # The image for the version on release/next, one job per architecture on a machine of its own, pushed by digest as in
+  # publish.yml (the same cache scopes, so the merge's build reuses these layers).
+  image:
+    needs: release-pr
+    if: needs.release-pr.outputs.version != ''
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm}
+          - {platform: linux/arm/v7, runner: ubuntu-24.04-arm}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.release-pr.outputs.sha }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Registry path
+        id: image
+        run: |
+          set -eu
+          image=$(sed -n 's/^image: *"\(.*\)"$/\1/p' addon/config.yaml)
+          test -n "$image"
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ./addon
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.release-pr.outputs.sha }}
+          outputs: type=image,name=${{ steps.image.outputs.ref }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+      - name: Hand the digest to the manifest job
+        run: |
+          set -eu
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-digest-${{ strategy.job-index }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Name it X.Y.Z, and only that. The Release PR's version is what config.yaml will say once it is merged.
+  image-manifest:
+    needs: [release-pr, image]
+    if: needs.release-pr.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.release-pr.outputs.sha }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: /tmp/digests
+          pattern: release-digest-*
+          merge-multiple: true
+      - name: Assemble the manifest under the release version
+        env:
+          VERSION: ${{ needs.release-pr.outputs.version }}
+        run: |
+          set -eu
+          image=$(sed -n 's/^image: *"\(.*\)"$/\1/p' addon/config.yaml)
+          declared=$(sed -n 's/^version: *"\(.*\)"$/\1/p' addon/config.yaml)
+          test -n "$image"
+          # The commit built is the Release PR's own: its config.yaml must name the version being tagged.
+          test "$declared" = "$VERSION"
+          sources=""
+          for d in /tmp/digests/*; do
+            sources="$sources ${image}@sha256:$(basename "$d")"
+          done
+          # shellcheck disable=SC2086
+          docker buildx imagetools create -t "${image}:${VERSION}" $sources
+          docker buildx imagetools inspect "${image}:${VERSION}"
