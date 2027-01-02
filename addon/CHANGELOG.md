@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.80.1
+
+- **The device drawer's header follows its device (LPW-178).** The status, connection and "heard" line at the top of an open drawer was painted once, when the drawer opened, so a device that went offline, came back or moved to MQTT kept its old status there until the drawer was closed and reopened. It now updates with the cards.
+- **Photos for the YumShare Dual-Hopper and the Dockstream 2 Cordless (LPW-186).** A D4SH card asked for `d4sh.png`, which did not exist, and fell back to a line icon with a 404 in the log; the Petlibro Dockstream 2 Cordless had no photo either. Both now show the product.
+
 ## 3.80.0
 
 - **An opt-in estimate of what a D4 ate and what is in its bowl (LPW-250).** A D4 has no scale and sends no eating event, so this measures nothing: it is your assumption turned into a number. Switch on **Estimate Eaten Food**, set **Assumed Eating Delay** (5 to 480 minutes, default 60), and food a feed dispensed is counted as eaten that long after the feed and as in the bowl until then, in the **Estimated Eaten Today** and **Estimated Bowl Remaining** sensors (grams, using your Grams Per Portion). Press **Bowl Cleaned** when you empty the bowl: what was assumed still in it is discarded, not counted as eaten. Off by default, D4 only, refreshed with each state report. Not checked against anything, because the D4 has no app record and no eating signal.
