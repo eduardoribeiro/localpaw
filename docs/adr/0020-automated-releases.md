@@ -49,6 +49,13 @@ there. What is wrong is only who writes it, and when.
   when the Release PR is merged rather than when the PR is.
 - The pull-request check cannot tell a docs-only PR from a code one, so the author labels it. A forgotten label fails
   the check and is fixed by labelling; a forgotten fragment on a code PR fails it the same way. Nothing ships silently.
+- The image for the new version is built while the Release PR is open (LPW-153). `config.yaml` on main is what Home
+  Assistant reads, and it only names the version once the PR is merged, so building the image after the merge left a
+  window in which an update check failed with "manifest unknown". `release-pr.yml` now builds the image from the tip of
+  `release/next` and tags it `X.Y.Z`, and only that: `latest`, `dev`, the git tag and the GitHub Release stay with
+  `publish.yml`, which on the merge rebuilds from the exact merged commit and re-tags `X.Y.Z`, so the early image only
+  ever covers the gap. The build lives in `release-pr.yml` because a push made with the default token starts no other
+  workflow. It costs a build per merge to main while a release is pending; the layer cache is shared with `publish.yml`.
 - If the release script breaks, nothing ships. `publish.yml` still refuses a version with no changelog notes, so a
   half-built release fails loudly.
 
