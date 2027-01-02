@@ -127,6 +127,8 @@ function bodyHtml() {
 
 function renderCards(list) {
   CARDS = Array.isArray(list) ? list : [];
+  // An open drawer's header moves with its device: offline, back online, moved to MQTT, renamed (LPW-178).
+  if (SELECTED !== null) paintDrawerHeader(CARDS.find(x => keyOf(x) === SELECTED));
   const box = document.getElementById('devCards');
   const sum = document.getElementById('devSummary');
   if (!box) return;
@@ -282,6 +284,16 @@ function headerState(c) {
     <span class="mut">${heard}</span>`;
 }
 
+// The drawer header's text: name, model, and the status / link / "heard" line. Text only, so it is safe to
+// call on every live update without touching focus, scroll or the photo (LPW-178).
+function paintDrawerHeader(c) {
+  const title = document.getElementById('drTitle');
+  if (!title) return;
+  title.textContent = c ? c.name : '';
+  document.getElementById('drSub').textContent = c ? `${c.type.toUpperCase()} · #${c.id}` : '';
+  document.getElementById('drState').innerHTML = c ? headerState(c) : '';
+}
+
 function applySelection() {
   const drawer = document.getElementById('devDrawer');
   if (!drawer) return;
@@ -296,8 +308,7 @@ function applySelection() {
   document.getElementById('drawerScrim').classList.toggle('hidden', !open);
   document.body.classList.toggle('drawer-open', open);
   const c = CARDS.find(x => keyOf(x) === SELECTED);
-  document.getElementById('drTitle').textContent = c ? c.name : '';
-  document.getElementById('drSub').textContent = c ? `${c.type.toUpperCase()} · #${c.id}` : '';
+  paintDrawerHeader(c);
   // The device's photo when there is one (the icon underneath until it loads, and for good when there is
   // none), as on its card. Rebuilt only for a different device, or it would reload on every repaint.
   const iconBox = document.getElementById('drIcon');
@@ -308,7 +319,6 @@ function applySelection() {
       ? `<span class="dicon">${icon(CATEGORY_ICON[c.category] || 'device')}</span><img class="dimg hide-on-error" src="static/devices/${esc(c.image || c.type)}.png" alt="">`
       : '';
   }
-  document.getElementById('drState').innerHTML = c ? headerState(c) : '';
   if (open && !DRAWER_OPEN) {
     RETURN_TO = document.activeElement;
     const close = document.getElementById('drClose');

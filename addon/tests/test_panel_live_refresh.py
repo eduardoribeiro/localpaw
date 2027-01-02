@@ -64,3 +64,15 @@ def test_the_card_grid_is_rebuilt_only_when_its_layout_changes():
 
 def test_the_skeleton_is_only_for_the_first_load():
     assert "LAST_LAYOUT === null" in _body(_js("cards.js"), "function showSkeleton(")
+
+
+def test_an_open_drawers_header_follows_its_device_on_every_update():
+    # LPW-178: the status / link / "heard" line was painted only by applySelection(), so it went stale
+    cards = _js("cards.js")
+    render = _body(cards, "function renderCards(")
+    assert "paintDrawerHeader(" in render and "SELECTED !== null" in render
+    header = _body(cards, "function paintDrawerHeader(")
+    assert "headerState(c)" in header
+    # text only: no focus, scroll or photo work, so it is safe on every live update
+    assert "focus" not in header and "scroll" not in header and "drIcon" not in header
+    assert "paintDrawerHeader(" in _body(cards, "function applySelection(")
