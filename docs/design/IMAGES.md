@@ -23,9 +23,11 @@ every brand the wizard lists has a logo.
 | `devices/d4s.png` | Fresh Element Gemini | the phone mock-up in the source was cropped out (a few pixels of the bowl's edge with it) |
 | `devices/d3.png` | Feeder D3 | the silver-topped feeder (identified by the owner); a small source, 225 px |
 | `devices/ctw3.png` | EverSweet Max 2 | |
+| `devices/d4sh.png` | YumShare Dual-Hopper | |
+| `devices/plwf116.png` | Petlibro Dockstream 2 Cordless | a Petlibro card asks for the lowercased model code |
 | `brands/petkit.png`, `petlibro.png`, `tuya.png` | brand logos | |
 
-Still without a photo: T3, T7, the other feeders (D4H, D4SH, Feeder / Feeder Mini), the other
+Still without a photo: T3, T7, the other feeders (D4H, Feeder / Feeder Mini), the other
 fountains (W4, W5, CTW2, W7H) and the K2 / K3 purifiers.
 
 ## Rights

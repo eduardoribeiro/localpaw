@@ -1,6 +1,7 @@
 """Product photos and brand logos: every file is for a model or brand the panel knows."""
 from pathlib import Path
 
+from localpaw.manufacturers.petlibro.cards import NAMES as PETLIBRO_MODELS
 from localpaw.utils.const import DEVICE_TYPES_ALL
 
 STATIC = Path(__file__).resolve().parents[1] / "localpaw" / "web" / "static"
@@ -13,7 +14,9 @@ def test_every_device_photo_is_named_after_a_codename_the_panel_serves():
     assert files, "expected product photos"
     for f in files:
         assert f.suffix == ".png", f"{f.name}: the panel only asks for .png"
-        assert f.stem in DEVICE_TYPES_ALL, f"{f.name} is not a known device codename"
+        # a Petlibro card asks for `<model>.png` lowercased, and `<model>-<colour>.png` for a colour
+        known = DEVICE_TYPES_ALL | {m.lower() for m in PETLIBRO_MODELS}
+        assert f.stem.split("-")[0] in known, f"{f.name} is not a known device codename"
 
 
 def test_every_brand_the_wizard_lists_has_a_logo():
